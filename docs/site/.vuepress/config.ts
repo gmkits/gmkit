@@ -83,6 +83,14 @@ export default defineUserConfig({
         ],
       },
       { text: '项目维护', link: '/maintenance/' },
+      {
+        text: '关联站点',
+        children: [
+          { text: '密码标准文档库 (bz.gmkit.cn)', link: 'https://bz.gmkit.cn' },
+          { text: '尺素工作台 & API (api.oldletter.cn)', link: 'https://api.oldletter.cn' },
+          { text: '沐木技术博客 (oldletter.cn)', link: 'https://oldletter.cn' },
+        ],
+      },
     ],
 
     sidebar: {
@@ -318,7 +326,7 @@ export default defineUserConfig({
     },
     lastUpdated: true,
     footer:
-      'Apache-2.0 Licensed | Copyright © 2026 mumu | <a class="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">备案号：京ICP备2023009505号-2</a>',
+      '<a href="https://bz.gmkit.cn" target="_blank" rel="noopener noreferrer">密码标准文档库</a> · <a href="https://api.oldletter.cn" target="_blank" rel="noopener noreferrer">尺素工作台 &amp; API</a> · <a href="https://oldletter.cn" target="_blank" rel="noopener noreferrer">沐木技术博客</a><br>Apache-2.0 Licensed | Copyright © 2026 mumu | <a class="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">备案号：京ICP备2023009505号-2</a>',
     displayFooter: true,
     author: { name: 'mumu', email: 'yulin.1996@foxmail.com' },
     metaLocales: { editLink: '在 GitHub 上编辑此页' },
