@@ -48,7 +48,7 @@ jobs:
           - os: macos-15-intel
             platform: darwin-x86_64
             generator: ''
-          - os: macos-14
+          - os: macos-15
             platform: darwin-aarch64
             generator: ''
           - os: windows-2022
@@ -98,9 +98,9 @@ jobs:
           node --test scripts/test-sm9-linux-abi.mjs
           node scripts/verify-sm9-linux-abi.mjs \
             --dir "packages/java/target/sm9-native/${{ matrix.platform }}/runtime" \
-            --max-glibc 2.39
+            --max-glibc 2.34
 
-      - name: Smoke test packaged JAR in Ubuntu 24.04 baseline container
+      - name: Smoke test packaged JAR in glibc 2.34 minimum-baseline container
         if: startsWith(matrix.platform, 'linux-')
         shell: bash
         run: |
@@ -111,7 +111,10 @@ jobs:
             -e LC_ALL=C.UTF-8 \
             -v "${{ github.workspace }}:/work:ro" \
             -w /work \
-            eclipse-temurin:17-jre-noble \
-            java -Dgmkit.sm9.requireNative=true \
-            -cp "${jar_rel}:packages/java/gmkit-sm9/target/test-classes" \
-            cn.gmkit.sm9.SM9PackagedRuntimeSmoke
+            eclipse-temurin:17-jre-ubi9-minimal \
+            sh -ec '
+              glibc_ver=$(getconf GNU_LIBC_VERSION)
+              echo "Baseline container libc: $glibc_ver"
+              test "$glibc_ver" = "glibc 2.34"
+              java -Dgmkit.sm9.requireNative=true -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
+            '

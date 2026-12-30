@@ -21,41 +21,41 @@ Dynamic section at offset 0x5d80 contains 26 entries:
 const VALID_VERSION_INFO = `
 Version needs section '.gnu.version_r' contains 1 entries:
   0x0000: Version: 1  File: libc.so.6  Cnt: 4
-  0x0010:   Name: GLIBC_2.38  Flags: none  Version: 5
+  0x0010:   Name: GLIBC_2.34  Flags: none  Version: 5
   0x0020:   Name: GLIBC_2.17  Flags: none  Version: 4
   0x0030:   Name: GLIBC_2.14  Flags: none  Version: 3
   0x0040:   Name: GLIBC_2.2.5  Flags: none  Version: 2
 `;
 
-test('接受符合 GLIBC <= 2.39 且动态依赖在白名单内的 libgmssl.so.3 与 libgmkitsm9.so', () => {
+test('接受符合 GLIBC <= 2.34 且动态依赖在白名单内的 libgmssl.so.3 与 libgmkitsm9.so', () => {
   const gmssl = verifyLinuxElfText({
     fileName: 'libgmssl.so.3',
     dynamicText: VALID_GMSSL_DYNAMIC,
     versionText: VALID_VERSION_INFO,
-    maxGlibc: '2.39',
+    maxGlibc: '2.34',
   });
-  assert.equal(gmssl.maxObservedGlibc, '2.38');
+  assert.equal(gmssl.maxObservedGlibc, '2.34');
   assert.deepEqual(gmssl.needed, ['libc.so.6']);
 
   const bridge = verifyLinuxElfText({
     fileName: 'libgmkitsm9.so',
     dynamicText: VALID_BRIDGE_DYNAMIC,
-    versionText: `${VALID_VERSION_INFO}\n  0x0050:   Name: GLIBC_2.39  Flags: none  Version: 6\n`,
-    maxGlibc: '2.39',
+    versionText: VALID_VERSION_INFO,
+    maxGlibc: '2.34',
   });
-  assert.equal(bridge.maxObservedGlibc, '2.39');
+  assert.equal(bridge.maxObservedGlibc, '2.34');
   assert.deepEqual(bridge.needed, ['libc.so.6', 'libgmssl.so.3']);
 });
 
-test('拒绝超出声明基线的 GLIBC_2.40 / Ubuntu 26 漂移符号', () => {
+test('拒绝超出声明基线的 GLIBC_2.35+ 漂移符号', () => {
   assert.throws(
     () => verifyLinuxElfText({
       fileName: 'libgmssl.so.3',
       dynamicText: VALID_GMSSL_DYNAMIC,
-      versionText: `${VALID_VERSION_INFO}\n  0x0050:   Name: GLIBC_2.41  Flags: none  Version: 7\n`,
-      maxGlibc: '2.39',
+      versionText: `${VALID_VERSION_INFO}\n  0x0050:   Name: GLIBC_2.38  Flags: none  Version: 7\n`,
+      maxGlibc: '2.34',
     }),
-    /依赖高于基线 GLIBC_2\.39 的符号版本：GLIBC_2\.41/,
+    /依赖高于基线 GLIBC_2\.34 的符号版本：GLIBC_2\.38/,
   );
 });
 

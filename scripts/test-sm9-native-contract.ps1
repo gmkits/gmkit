@@ -47,7 +47,7 @@ try {
     }
     Write-RuntimeManifest $resourceRoot
     $propertiesText = Get-Content -LiteralPath (Join-Path $resourceRoot 'META-INF/gmkit/sm9-native.properties') -Raw
-    if ($propertiesText -notmatch 'linux\.build\.baseline=ubuntu-24\.04' -or $propertiesText -notmatch 'linux\.glibc\.max=2\.39') {
+    if ($propertiesText -notmatch 'linux\.build\.baseline=ubuntu-24\.04' -or $propertiesText -notmatch 'linux\.glibc\.max=2\.34') {
         throw 'properties 缺少 Linux 构建基线或 GLIBC 上限声明'
     }
     $manifest = Get-Content -LiteralPath (Join-Path $resourceRoot 'META-INF/gmkit/sm9-native.sha256')

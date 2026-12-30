@@ -88,7 +88,7 @@ async function verifySm9Jar(jarFile, gmsslCommit) {
     if (!properties.includes(`gmssl.commit=${gmsslCommit}`)) {
       throw new Error(`SM9 JAR 未记录 GmSSL commit ${gmsslCommit}`)
     }
-    if (!properties.includes('linux.build.baseline=ubuntu-24.04') || !properties.includes('linux.glibc.max=2.39')) {
+    if (!properties.includes('linux.build.baseline=ubuntu-24.04') || !properties.includes('linux.glibc.max=2.34')) {
       throw new Error('SM9 JAR 未记录 Linux 构建基线与 GLIBC 符号上限元数据')
     }
 
@@ -101,7 +101,7 @@ async function verifySm9Jar(jarFile, gmsslCommit) {
     }
     if (hasReadelf) {
       for (const linuxPlatform of ['linux-x86_64', 'linux-aarch64']) {
-        verifyLinuxRuntimeDirectory(join(extractDir, 'native', linuxPlatform), '2.39')
+        verifyLinuxRuntimeDirectory(join(extractDir, 'native', linuxPlatform), '2.34')
       }
     }
 

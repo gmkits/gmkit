@@ -47,7 +47,7 @@ export function parseReadelfOutput(dynamicText, versionText) {
   };
 }
 
-export function verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlibc = '2.39' }) {
+export function verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlibc = '2.34' }) {
   const maxTuple = parseVersionTuple(maxGlibc);
   const { needed, glibcVersions } = parseReadelfOutput(dynamicText, versionText);
   if (needed.length === 0) {
@@ -89,7 +89,7 @@ export function verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlib
   };
 }
 
-export function verifyLinuxRuntimeDirectory(directory, maxGlibc = '2.39') {
+export function verifyLinuxRuntimeDirectory(directory, maxGlibc = '2.34') {
   const results = [];
   for (const fileName of ['libgmssl.so.3', 'libgmkitsm9.so']) {
     const fullPath = path.join(directory, fileName);
@@ -103,13 +103,13 @@ export function verifyLinuxRuntimeDirectory(directory, maxGlibc = '2.39') {
 async function main() {
   const args = process.argv.slice(2);
   let dir = '';
-  let maxGlibc = '2.39';
+  let maxGlibc = '2.34';
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index];
     const value = args[index + 1];
     if (flag === '--dir' && value) dir = path.resolve(value);
     else if (flag === '--max-glibc' && value) maxGlibc = value;
-    else throw new Error(`用法: node scripts/verify-sm9-linux-abi.mjs --dir <runtimeDir> [--max-glibc 2.39]`);
+    else throw new Error(`用法: node scripts/verify-sm9-linux-abi.mjs --dir <runtimeDir> [--max-glibc 2.34]`);
   }
   if (!dir || !(await stat(dir).catch(() => null))?.isDirectory()) {
     throw new Error(`无效的 Linux runtime 目录：${dir || '<empty>'}`);
