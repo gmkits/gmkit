@@ -136,12 +136,14 @@ const resultStatus = ref<'success' | 'error' | 'info'>('info');
 const optionValues = ref<ToolValues>({});
 const outputFields = ref<ToolOutputField[]>([]);
 const visibleSecrets = ref<Record<string, boolean>>({});
+let activeRunToken = 0;
 
 const visibleOptions = computed<ToolOption[]>(() => props.tool.options.filter((option) => !option.tabs || option.tabs.includes(activeTab.value)));
 
 watch(
   () => props.tool.id,
   () => {
+    activeRunToken += 1;
     activeTab.value = props.tool.tabs[0]?.key ?? '';
     input.value = '';
     output.value = '';
@@ -155,6 +157,7 @@ watch(
 );
 
 watch(activeTab, () => {
+  activeRunToken += 1;
   output.value = '';
   outputFields.value = [];
   visibleSecrets.value = {};
@@ -167,6 +170,7 @@ function setOption(key: string, value: string | boolean): void {
 }
 
 async function run(): Promise<void> {
+  const runToken = ++activeRunToken;
   result.value = '执行中...';
   resultStatus.value = 'info';
   const next = await runStudioTool({
@@ -176,6 +180,9 @@ async function run(): Promise<void> {
     output: output.value,
     options: optionValues.value,
   });
+  if (runToken !== activeRunToken) {
+    return;
+  }
   output.value = next.output;
   outputFields.value = next.fields ?? [];
   visibleSecrets.value = {};
@@ -187,6 +194,7 @@ async function run(): Promise<void> {
 }
 
 function fillSample(): void {
+  activeRunToken += 1;
   input.value = props.tool.sample;
   outputFields.value = [];
   result.value = '已填入示例';
@@ -194,6 +202,7 @@ function fillSample(): void {
 }
 
 function clear(): void {
+  activeRunToken += 1;
   input.value = '';
   output.value = '';
   outputFields.value = [];
@@ -202,22 +211,32 @@ function clear(): void {
   resultStatus.value = 'info';
 }
 
+async function writeClipboard(text: string, successMessage: string): Promise<void> {
+  if (!navigator.clipboard?.writeText) {
+    result.value = '当前浏览器上下文不支持剪贴板 API';
+    resultStatus.value = 'error';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    result.value = successMessage;
+    resultStatus.value = 'success';
+  } catch {
+    result.value = '复制失败：浏览器拒绝了剪贴板权限';
+    resultStatus.value = 'error';
+  }
+}
+
 async function copy(): Promise<void> {
-  await navigator.clipboard?.writeText(outputFields.value.length ? serializeFields() : output.value || result.value);
-  result.value = '已复制';
-  resultStatus.value = 'success';
+  await writeClipboard(outputFields.value.length ? serializeFields() : output.value || result.value, '已复制');
 }
 
 async function copyField(field: ToolOutputField): Promise<void> {
-  await navigator.clipboard?.writeText(field.value);
-  result.value = `已复制：${field.label}`;
-  resultStatus.value = 'success';
+  await writeClipboard(field.value, `已复制：${field.label}`);
 }
 
 async function copyAllFields(): Promise<void> {
-  await navigator.clipboard?.writeText(serializeFields());
-  result.value = '已复制全部字段';
-  resultStatus.value = 'success';
+  await writeClipboard(serializeFields(), '已复制全部字段');
 }
 
 function swap(): void {

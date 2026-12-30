@@ -16,7 +16,7 @@ tag:
 
 # TypeScript API 说明书
 
-`gmkitx` 是面向 TypeScript 和 JavaScript 的密码工具包，当前发布版为 `0.10.1`。本说明书覆盖包根入口和公开类成员，并说明选项字段、默认值、编码、状态变化和失败行为。当前导出数量由构建产物生成：<ApiPackageSummary package-id="typescript" />。
+`gmkitx` 是面向 TypeScript 和 JavaScript 的密码工具包，当前发布版为 `0.10.2`。本说明书覆盖包根入口和公开类成员，并说明选项字段、默认值、编码、状态变化和失败行为。当前导出数量由构建产物生成：<ApiPackageSummary package-id="typescript" />。
 
 先安装并运行固定向量，确认包入口和运行环境正常。查具体方法时，可直接从下方 API 目录进入对应算法页。应用代码只从 `gmkitx` 包根导入；不要依赖仓库 `src/*` 或 Node/bundler 的 `dist/*` 深度路径。
 
@@ -27,7 +27,7 @@ tag:
 ## 安装
 
 ```bash
-npm install gmkitx@0.10.1
+npm install gmkitx@0.10.2
 ```
 
 发布包要求 Node.js 18 或更高版本，同时提供 ESM、CommonJS、浏览器 IIFE 和 TypeScript 声明。项目自身的文档构建 Node 版本不改变发布包的消费边界。
@@ -134,7 +134,7 @@ import { SM2, SM3, SM4, SHA256, ZUC } from 'gmkitx';
 不经过 bundler 时可加载固定版本的 IIFE：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.1/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.2/dist/index.global.js"></script>
 <script>
   // 1. 准备固定向量：浏览器样例使用公开的 SM3 abc 结果。
   const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
@@ -225,7 +225,7 @@ if (!env.hasTextEncoder || !env.hasTextDecoder) {
 | 原始二进制 | `Uint8Array` | 不要经过字符串中转 |
 | 输出编码 | 没有跨算法统一默认值 | 每个函数页列出确切默认值；跨系统调用显式传格式 |
 | 文本解密 | 返回 `string` | 二进制使用 `sm2DecryptBytes`、`sm4DecryptBytes`、`zucDecryptBytes` |
-| SM2 验签不接受 | 返回 `false` | 0.10.1 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
+| SM2 验签不接受 | 返回 `false` | 0.10.2 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
 | AEAD 认证失败 | 抛出 `Error` | 不返回未认证明文 |
 | 其他参数错误 | 抛出 `Error` | 不使用 `null` 作为通用失败值 |
 

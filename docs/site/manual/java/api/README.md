@@ -16,7 +16,7 @@ tag:
 
 # Java API 说明书
 
-GMKit Java 当前版本为 `0.10.1`，由主包 `cn.gmkit:gmkit` 和独立 SM9 包 `cn.gmkit:gmkit-sm9` 组成。本说明书覆盖公开顶层类型、构造器、方法重载、Builder 字段、默认值、异常和资源生命周期。当前类型数量由构建产物生成：<ApiPackageSummary package-id="java" />。
+GMKit Java 当前版本为 `0.10.2`，由主包 `cn.gmkit:gmkit` 和独立 SM9 包 `cn.gmkit:gmkit-sm9` 组成。本说明书覆盖公开顶层类型、构造器、方法重载、Builder 字段、默认值、异常和资源生命周期。当前类型数量由构建产物生成：<ApiPackageSummary package-id="java" />。
 
 第一次接入先按 [Java 使用手册](/manual/java/) 完成安装、自检、成功与失败案例；需要核对某个方法的参数、重载或异常时，再从下方目录进入对应 API 页。应用代码只使用发布 JAR 中的 public 类型，不依赖 package-private 实现。
 
@@ -34,7 +34,7 @@ GMKit Java 当前版本为 `0.10.1`，由主包 `cn.gmkit:gmkit` 和独立 SM9 �
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.1</version>
+  <version>0.10.2</version>
 </dependency>
 ```
 
@@ -46,7 +46,7 @@ GMKit Java 当前版本为 `0.10.1`，由主包 `cn.gmkit:gmkit` 和独立 SM9 �
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.1</version>
+  <version>0.10.2</version>
 </dependency>
 ```
 

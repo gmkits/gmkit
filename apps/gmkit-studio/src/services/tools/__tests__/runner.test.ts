@@ -128,4 +128,46 @@ describe('studio tool runners', () => {
     expect(roundTrip.status).toBe('success');
     expect(field(roundTrip, 'pem').value.replace(/\s+/g, '')).toBe(csrPem.replace(/\s+/g, ''));
   });
+
+  it('preserves Base64 digest casing regardless of Lower/Upper hex case option', async () => {
+    // SM3('abc') in Base64 is Zsfw9GLu7dnR8tRr3BDk4kFn... (mixed case!)
+    const lowerOpt = await run('sm3', '摘要', 'abc', { outputEncoding: 'Base64', case: 'Lower' });
+    const upperOpt = await run('sm3', '摘要', 'abc', { outputEncoding: 'Base64', case: 'Upper' });
+    expect(field(lowerOpt, 'digest').value).toBe('Zsfw9GLu7dnR8tRr3BDk4kFnxIdc8veiKX2gK49LqOA=');
+    expect(field(upperOpt, 'digest').value).toBe('Zsfw9GLu7dnR8tRr3BDk4kFnxIdc8veiKX2gK49LqOA=');
+  });
+
+  it('computes genuine RFC 2202 HMAC-SHA1 instead of falling back to HMAC-SHA256', async () => {
+    const res = await run('sha1', 'HMAC', 'what do ya want for nothing?', {
+      key: 'Jefe',
+      outputEncoding: 'Hex',
+      case: 'Lower',
+    });
+    expect(res.status).toBe('success');
+    expect(field(res, 'digest').value).toBe('effcdf6ae5eb2fa2d27416d5f184df9c259a7c79');
+  });
+
+  it('computes ZUC EEA3 ciphertext over full UTF-8 byte length for CJK/Emoji messages', async () => {
+    const res = await run('zuc', 'EEA3', '国密😊', {
+      key: '00112233445566778899aabbccddeeff',
+      count: '1',
+      bearer: '2',
+      direction: '0',
+    });
+    expect(res.status).toBe('success');
+    // '国密😊' is 3 + 3 + 4 = 10 UTF-8 bytes = 20 hex chars
+    expect(field(res, 'ciphertext').value).toHaveLength(20);
+  });
+
+  it('round-trips supplementary-plane Emoji in Unicode escape and unescape', async () => {
+    const encoded = await run('unicode', '编码', '国密😊');
+    expect(encoded.status).toBe('success');
+    expect(field(encoded, 'escaped').value).toBe('\\u56fd\\u5bc6\\ud83d\\ude0a');
+
+    const decoded = await run('unicode', '解码', field(encoded, 'escaped').value);
+    expect(field(decoded, 'text').value).toBe('国密😊');
+
+    const decodedBrace = await run('unicode', '解码', '\\u{1f60a}');
+    expect(field(decodedBrace, 'text').value).toBe('😊');
+  });
 });

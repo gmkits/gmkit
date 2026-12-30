@@ -36,9 +36,22 @@ function runHex(request: ToolRunRequest): ToolRunResult {
 
 function runUnicode(request: ToolRunRequest): ToolRunResult {
   if (request.tab === '解码') {
-    return okFields([outputField('text', '解码文本', request.input.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))), 'text', { primary: true })], 'Unicode 反转义完成');
+    const decoded = request.input
+      .replace(/\\u\{([0-9a-fA-F]{1,6})\}/g, (_, hex: string) => {
+        const codePoint = Number.parseInt(hex, 16);
+        if (codePoint > 0x10ffff) {
+          throw new Error(`无效的 Unicode 码位: \\u{${hex}}`);
+        }
+        return String.fromCodePoint(codePoint);
+      })
+      .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+    return okFields([outputField('text', '解码文本', decoded, 'text', { primary: true })], 'Unicode 反转义完成');
   }
-  return okFields([outputField('escaped', 'Unicode 转义', Array.from(request.input).map((char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''), 'text', { primary: true })], 'Unicode 转义完成');
+  let escaped = '';
+  for (let i = 0; i < request.input.length; i++) {
+    escaped += `\\u${request.input.charCodeAt(i).toString(16).padStart(4, '0')}`;
+  }
+  return okFields([outputField('escaped', 'Unicode 转义', escaped, 'text', { primary: true })], 'Unicode 转义完成');
 }
 
 function runHtmlEntity(request: ToolRunRequest): ToolRunResult {

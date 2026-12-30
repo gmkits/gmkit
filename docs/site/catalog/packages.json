@@ -7,7 +7,7 @@
       "status": "published",
       "ecosystem": "npm",
       "coordinates": "gmkitx",
-      "version": "0.10.1",
+      "version": "0.10.2",
       "tagPrefix": "ts-v",
       "guide": "/guide/typescript.html",
       "manual": "/manual/typescript/",
@@ -31,7 +31,7 @@
         "cn.gmkit:gmkit",
         "cn.gmkit:gmkit-sm9"
       ],
-      "version": "0.10.1",
+      "version": "0.10.2",
       "tagPrefix": "java-v",
       "guide": "/guide/java.html",
       "manual": "/manual/java/",

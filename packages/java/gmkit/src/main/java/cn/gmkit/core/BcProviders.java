@@ -76,6 +76,7 @@ public final class BcProviders {
      * @return JVM 中最终可用的 Provider 实例
      */
     public static Provider registerIfNeeded(Provider provider) {
+        Checks.requireNonNull(provider, "security provider");
         Provider existing = Security.getProvider(provider.getName());
         if (existing != null) {
             return existing;

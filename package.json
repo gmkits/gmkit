@@ -1,6 +1,6 @@
 {
   "name": "gmkit-monorepo",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "description": "GMKit polyglot monorepo for Java and TypeScript packages",
   "workspaces": [
@@ -29,9 +29,11 @@
     "docs:check-layout": "npm run check:layout -w docs/site",
     "docs:verify": "npm run build:ts && npm run docs:generate-api && npm run docs:check-api && npm run docs:check && npm run docs:check-deploy && npm run docs:test-examples && npm run docs:build && npm run docs:check-links && npm run docs:check-layout",
     "docs:dev": "npm run docs:generate-api && npm run dev -w docs/site",
-    "studio:build": "npm run build -w apps/gmkit-studio",
-    "studio:dev": "npm run dev -w apps/gmkit-studio --",
-    "studio:type-check": "npm run type-check -w apps/gmkit-studio"
+    "studio:build": "npm run build:ts && npm run build -w apps/gmkit-studio",
+    "studio:dev": "npm run build:ts && npm run dev -w apps/gmkit-studio --",
+    "studio:type-check": "npm run build:ts && npm run type-check -w apps/gmkit-studio",
+    "studio:test": "npm run build:ts && npm run test:unit -w apps/gmkit-studio",
+    "studio:verify": "npm run build:ts && npm run type-check -w apps/gmkit-studio && npm run test:unit -w apps/gmkit-studio && npm run build -w apps/gmkit-studio"
   },
   "engines": {
     "node": ">=22.15.0"

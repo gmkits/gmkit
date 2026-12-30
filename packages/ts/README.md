@@ -7,7 +7,7 @@
 ## 安装
 
 ```bash
-npm install gmkitx@0.10.1
+npm install gmkitx@0.10.2
 ```
 
 发布包支持 Node.js 18+、ESM、CommonJS、浏览器 IIFE 和 TypeScript 声明。应用从 `gmkitx` 根入口使用具名导出，不导入 `dist/*` 或 `src/*`。

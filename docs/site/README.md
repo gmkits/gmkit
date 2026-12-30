@@ -1,7 +1,7 @@
 ---
 home: true
 title: GMKit 文档
-description: GMKit 0.10.1 的 Java 与 TypeScript 快速入门、任务手册、API 参数和跨语言协议文档。
+description: GMKit 0.10.2 的 Java 与 TypeScript 快速入门、任务手册、API 参数和跨语言协议文档。
 heroText: GMKit
 tagline: Java 与 TypeScript 国密多语言工具库 · 先跑通固定向量，再对齐跨端协议边界
 actions:
@@ -32,9 +32,9 @@ features:
 
 | 发布包 | 当前版本 | 入口 | 当前实现范围 |
 |:--|:--|:--|:--|
-| `cn.gmkit:gmkit` | `0.10.1` | [Java 快速入门](/guide/java.html) | SM2、SM3、SM4、ZUC |
-| `cn.gmkit:gmkit-sm9` | `0.10.1` | [Java SM9 手册](/manual/java/sm9.html) | Java API 与 JAR 内五平台 JNI/GmSSL 运行库 |
-| `gmkitx` | `0.10.1` | [TypeScript 快速入门](/guide/typescript.html) | SM2、SM3、SM4、ZUC、SHA；不包含 SM9 |
+| `cn.gmkit:gmkit` | `0.10.2` | [Java 快速入门](/guide/java.html) | SM2、SM3、SM4、ZUC |
+| `cn.gmkit:gmkit-sm9` | `0.10.2` | [Java SM9 手册](/manual/java/sm9.html) | Java API 与 JAR 内五平台 JNI/GmSSL 运行库 |
+| `gmkitx` | `0.10.2` | [TypeScript 快速入门](/guide/typescript.html) | SM2、SM3、SM4、ZUC、SHA；不包含 SM9 |
 
 </ApiTable>
 
@@ -115,11 +115,12 @@ GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和�
       </div>
       <span class="gmkit-eco-badge">标准全文检索</span>
     </div>
-    <p class="gmkit-eco-desc">收录 64 部 GB/T 密码国家标准、178 部现行 GM/T 行业标准与 15 部国际标准，核对算法参数时可按标准号直达原文分页阅读。</p>
+    <p class="gmkit-eco-desc">收录 311 份标准文档，含 93 部 GB/T 密码国家标准、160 部现行 GM/T 行业标准（已同步至 2025 版，另将 19 部历史替代标准独立归入废止对照）、16 份 GM/Y 研究报告与 15 份英文标准，核对算法参数时可按标准号直达原文分页阅读。</p>
     <div class="gmkit-eco-links">
       <a href="https://bz.gmkit.cn/?q=SM2" target="_blank" rel="noopener noreferrer">SM2 标准 ↗</a>
-      <a href="https://bz.gmkit.cn/?q=SM4" target="_blank" rel="noopener noreferrer">SM4 标准 ↗</a>
+      <a href="https://bz.gmkit.cn/?q=0044" target="_blank" rel="noopener noreferrer">SM9 标准 ↗</a>
       <a href="https://bz.gmkit.cn/?q=0009" target="_blank" rel="noopener noreferrer">GM/T 0009 ↗</a>
+      <a href="https://bz.gmkit.cn/?q=0031" target="_blank" rel="noopener noreferrer">GM/T 0031 ↗</a>
       <a href="https://bz.gmkit.cn" target="_blank" rel="noopener noreferrer">全部标准 ↗</a>
     </div>
   </article>

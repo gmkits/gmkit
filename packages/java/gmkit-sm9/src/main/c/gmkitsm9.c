@@ -22,6 +22,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <io.h>
+#include <sys/stat.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 /* 将 jlong 句柄还原为对应类型的指针。 */
@@ -71,14 +77,25 @@ static void secure_clear(void *value, size_t length)
 	}
 }
 
-static void secure_free(char *value, size_t length)
+static void secure_free(void *value, size_t length)
 {
-	secure_clear(value, length);
-	free(value);
+	if (value != NULL) {
+		secure_clear(value, length);
+		free(value);
+	}
 }
 
-/* Java 侧统一传标准 UTF-8。Windows 用宽字符路径，POSIX 直接使用 UTF-8 路径。 */
-static FILE *open_file(JNIEnv *env, jbyteArray jfile, const char *mode)
+static int close_output_file(FILE *fp, int ok)
+{
+	if (fclose(fp) != 0) {
+		return 0;
+	}
+	return ok == 1 ? 1 : 0;
+}
+
+/* Java 侧统一传标准 UTF-8。Windows 用宽字符路径，POSIX 直接使用 UTF-8 路径。
+ * private_write 非 0 时将导出私钥 PEM 的文件权限限制为当前用户读写（0600）。 */
+static FILE *open_file(JNIEnv *env, jbyteArray jfile, const char *mode, int private_write)
 {
 	char *path;
 	size_t path_length;
@@ -99,15 +116,28 @@ static FILE *open_file(JNIEnv *env, jbyteArray jfile, const char *mode)
 				&& MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1,
 					wide_path, wide_length) == wide_length) {
 				fp = _wfopen(wide_path, wide_mode);
+				if (fp != NULL && private_write) {
+					(void)_wchmod(wide_path, _S_IREAD | _S_IWRITE);
+				}
 			}
 			free(wide_path);
 		}
 	}
 #else
-	fp = fopen(path, mode);
+	if (private_write && strcmp(mode, "wb") == 0) {
+		int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+		if (fd >= 0) {
+			(void)fchmod(fd, S_IRUSR | S_IWUSR);
+			fp = fdopen(fd, "wb");
+			if (fp == NULL) {
+				close(fd);
+			}
+		}
+	} else {
+		fp = fopen(path, mode);
+	}
 #endif
-	free(path);
-	(void)path_length;
+	secure_free(path, path_length);
 	return fp;
 }
 
@@ -209,7 +239,7 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterKeyGenerate(JNIEnv *env, jclass c
 		return 0;
 	}
 	if (sm9_sign_master_key_generate(msk) != 1) {
-		free(msk);
+		secure_free(msk, sizeof(SM9_SIGN_MASTER_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(msk);
@@ -219,10 +249,7 @@ JNIEXPORT void JNICALL
 Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterKeyFree(JNIEnv *env, jclass cls, jlong handle)
 {
 	SM9_SIGN_MASTER_KEY *msk = HANDLE_PTR(SM9_SIGN_MASTER_KEY, handle);
-	if (msk != NULL) {
-		memset(msk, 0, sizeof(SM9_SIGN_MASTER_KEY));
-		free(msk);
-	}
+	secure_free(msk, sizeof(SM9_SIGN_MASTER_KEY));
 }
 
 JNIEXPORT jint JNICALL
@@ -238,19 +265,18 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterKeyInfoEncryptToPem0(JNIEnv *env,
 	if (msk == NULL || jpass == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "wb");
-	if (fp == NULL) {
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
+		return 0;
+	}
+	fp = open_file(env, jfile, "wb", 1);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
 		return 0;
 	}
 	ret = sm9_sign_master_key_info_encrypt_to_pem(msk, pass, fp);
 	secure_free(pass, pass_length);
-	fclose(fp);
-	return ret == 1 ? 1 : 0;
+	return close_output_file(fp, ret);
 }
 
 JNIEXPORT jlong JNICALL
@@ -266,29 +292,26 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterKeyInfoDecryptFromPem0(JNIEnv *en
 	if (jpass == NULL) {
 		return 0;
 	}
-	msk = (SM9_SIGN_MASTER_KEY *)calloc(1, sizeof(SM9_SIGN_MASTER_KEY));
-	if (msk == NULL) {
-		return 0;
-	}
-	fp = open_file(env, jfile, "rb");
-	if (fp == NULL) {
-		memset(msk, 0, sizeof(SM9_SIGN_MASTER_KEY));
-		free(msk);
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
-		memset(msk, 0, sizeof(SM9_SIGN_MASTER_KEY));
-		free(msk);
+		return 0;
+	}
+	msk = (SM9_SIGN_MASTER_KEY *)calloc(1, sizeof(SM9_SIGN_MASTER_KEY));
+	if (msk == NULL) {
+		secure_free(pass, pass_length);
+		return 0;
+	}
+	fp = open_file(env, jfile, "rb", 0);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
+		secure_free(msk, sizeof(SM9_SIGN_MASTER_KEY));
 		return 0;
 	}
 	ret = master_key_info_decrypt_from_pem(msk, 1, pass, fp);
 	secure_free(pass, pass_length);
 	fclose(fp);
 	if (ret != 1) {
-		memset(msk, 0, sizeof(SM9_SIGN_MASTER_KEY));
-		free(msk);
+		secure_free(msk, sizeof(SM9_SIGN_MASTER_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(msk);
@@ -305,13 +328,12 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterPublicKeyToPem0(JNIEnv *env, jcla
 	if (mpk == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "wb");
+	fp = open_file(env, jfile, "wb", 0);
 	if (fp == NULL) {
 		return 0;
 	}
 	ret = sm9_sign_master_public_key_to_pem(mpk, fp);
-	fclose(fp);
-	return ret == 1 ? 1 : 0;
+	return close_output_file(fp, ret);
 }
 
 JNIEXPORT jlong JNICALL
@@ -326,15 +348,15 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterPublicKeyFromPem0(JNIEnv *env, jc
 	if (mpk == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "rb");
+	fp = open_file(env, jfile, "rb", 0);
 	if (fp == NULL) {
-		free(mpk);
+		secure_free(mpk, sizeof(SM9_SIGN_MASTER_KEY));
 		return 0;
 	}
 	ret = sm9_sign_master_public_key_from_pem(mpk, fp);
 	fclose(fp);
 	if (ret != 1) {
-		free(mpk);
+		secure_free(mpk, sizeof(SM9_SIGN_MASTER_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(mpk);
@@ -359,21 +381,18 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignMasterKeyExtractKey(JNIEnv *env, jclass
 	}
 	idlen = (*env)->GetArrayLength(env, jid);
 	if (idlen <= 0) {
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
 	id = (*env)->GetByteArrayElements(env, jid, NULL);
 	if (id == NULL) {
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
 	ret = sm9_sign_master_key_extract_key(msk, (const char *)id, (size_t)idlen, key);
 	(*env)->ReleaseByteArrayElements(env, jid, id, JNI_ABORT);
 	if (ret != 1) {
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(key);
@@ -387,10 +406,7 @@ JNIEXPORT void JNICALL
 Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignKeyFree(JNIEnv *env, jclass cls, jlong handle)
 {
 	SM9_SIGN_KEY *key = HANDLE_PTR(SM9_SIGN_KEY, handle);
-	if (key != NULL) {
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
-	}
+	secure_free(key, sizeof(SM9_SIGN_KEY));
 }
 
 JNIEXPORT jint JNICALL
@@ -406,19 +422,18 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignKeyInfoEncryptToPem0(JNIEnv *env, jclas
 	if (key == NULL || jpass == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "wb");
-	if (fp == NULL) {
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
+		return 0;
+	}
+	fp = open_file(env, jfile, "wb", 1);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
 		return 0;
 	}
 	ret = sm9_sign_key_info_encrypt_to_pem(key, pass, fp);
 	secure_free(pass, pass_length);
-	fclose(fp);
-	return ret == 1 ? 1 : 0;
+	return close_output_file(fp, ret);
 }
 
 JNIEXPORT jlong JNICALL
@@ -434,29 +449,26 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignKeyInfoDecryptFromPem0(JNIEnv *env, jcl
 	if (jpass == NULL) {
 		return 0;
 	}
-	key = (SM9_SIGN_KEY *)calloc(1, sizeof(SM9_SIGN_KEY));
-	if (key == NULL) {
-		return 0;
-	}
-	fp = open_file(env, jfile, "rb");
-	if (fp == NULL) {
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
+		return 0;
+	}
+	key = (SM9_SIGN_KEY *)calloc(1, sizeof(SM9_SIGN_KEY));
+	if (key == NULL) {
+		secure_free(pass, pass_length);
+		return 0;
+	}
+	fp = open_file(env, jfile, "rb", 0);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
+		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
 	ret = sm9_sign_key_info_decrypt_from_pem(key, pass, fp);
 	secure_free(pass, pass_length);
 	fclose(fp);
 	if (ret != 1) {
-		memset(key, 0, sizeof(SM9_SIGN_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(key);
@@ -477,10 +489,7 @@ JNIEXPORT void JNICALL
 Java_cn_gmkit_sm9_SM9NativeBridge_sm9SignCtxFree(JNIEnv *env, jclass cls, jlong handle)
 {
 	SM9_SIGN_CTX *ctx = HANDLE_PTR(SM9_SIGN_CTX, handle);
-	if (ctx != NULL) {
-		memset(ctx, 0, sizeof(SM9_SIGN_CTX));
-		free(ctx);
-	}
+	secure_free(ctx, sizeof(SM9_SIGN_CTX));
 }
 
 JNIEXPORT jint JNICALL
@@ -626,8 +635,7 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterKeyGenerate(JNIEnv *env, jclass cl
 		return 0;
 	}
 	if (sm9_enc_master_key_generate(msk) != 1) {
-		memset(msk, 0, sizeof(SM9_ENC_MASTER_KEY));
-		free(msk);
+		secure_free(msk, sizeof(SM9_ENC_MASTER_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(msk);
@@ -637,10 +645,7 @@ JNIEXPORT void JNICALL
 Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterKeyFree(JNIEnv *env, jclass cls, jlong handle)
 {
 	SM9_ENC_MASTER_KEY *msk = HANDLE_PTR(SM9_ENC_MASTER_KEY, handle);
-	if (msk != NULL) {
-		memset(msk, 0, sizeof(SM9_ENC_MASTER_KEY));
-		free(msk);
-	}
+	secure_free(msk, sizeof(SM9_ENC_MASTER_KEY));
 }
 
 JNIEXPORT jint JNICALL
@@ -656,19 +661,18 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterKeyInfoEncryptToPem0(JNIEnv *env, 
 	if (msk == NULL || jpass == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "wb");
-	if (fp == NULL) {
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
+		return 0;
+	}
+	fp = open_file(env, jfile, "wb", 1);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
 		return 0;
 	}
 	ret = sm9_enc_master_key_info_encrypt_to_pem(msk, pass, fp);
 	secure_free(pass, pass_length);
-	fclose(fp);
-	return ret == 1 ? 1 : 0;
+	return close_output_file(fp, ret);
 }
 
 JNIEXPORT jlong JNICALL
@@ -684,29 +688,26 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterKeyInfoDecryptFromPem0(JNIEnv *env
 	if (jpass == NULL) {
 		return 0;
 	}
-	msk = (SM9_ENC_MASTER_KEY *)calloc(1, sizeof(SM9_ENC_MASTER_KEY));
-	if (msk == NULL) {
-		return 0;
-	}
-	fp = open_file(env, jfile, "rb");
-	if (fp == NULL) {
-		memset(msk, 0, sizeof(SM9_ENC_MASTER_KEY));
-		free(msk);
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
-		memset(msk, 0, sizeof(SM9_ENC_MASTER_KEY));
-		free(msk);
+		return 0;
+	}
+	msk = (SM9_ENC_MASTER_KEY *)calloc(1, sizeof(SM9_ENC_MASTER_KEY));
+	if (msk == NULL) {
+		secure_free(pass, pass_length);
+		return 0;
+	}
+	fp = open_file(env, jfile, "rb", 0);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
+		secure_free(msk, sizeof(SM9_ENC_MASTER_KEY));
 		return 0;
 	}
 	ret = master_key_info_decrypt_from_pem(msk, 0, pass, fp);
 	secure_free(pass, pass_length);
 	fclose(fp);
 	if (ret != 1) {
-		memset(msk, 0, sizeof(SM9_ENC_MASTER_KEY));
-		free(msk);
+		secure_free(msk, sizeof(SM9_ENC_MASTER_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(msk);
@@ -723,13 +724,12 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterPublicKeyToPem0(JNIEnv *env, jclas
 	if (mpk == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "wb");
+	fp = open_file(env, jfile, "wb", 0);
 	if (fp == NULL) {
 		return 0;
 	}
 	ret = sm9_enc_master_public_key_to_pem(mpk, fp);
-	fclose(fp);
-	return ret == 1 ? 1 : 0;
+	return close_output_file(fp, ret);
 }
 
 JNIEXPORT jlong JNICALL
@@ -744,15 +744,15 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterPublicKeyFromPem0(JNIEnv *env, jcl
 	if (mpk == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "rb");
+	fp = open_file(env, jfile, "rb", 0);
 	if (fp == NULL) {
-		free(mpk);
+		secure_free(mpk, sizeof(SM9_ENC_MASTER_KEY));
 		return 0;
 	}
 	ret = sm9_enc_master_public_key_from_pem(mpk, fp);
 	fclose(fp);
 	if (ret != 1) {
-		free(mpk);
+		secure_free(mpk, sizeof(SM9_ENC_MASTER_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(mpk);
@@ -777,21 +777,18 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncMasterKeyExtractKey(JNIEnv *env, jclass 
 	}
 	idlen = (*env)->GetArrayLength(env, jid);
 	if (idlen <= 0) {
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
 	id = (*env)->GetByteArrayElements(env, jid, NULL);
 	if (id == NULL) {
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
 	ret = sm9_enc_master_key_extract_key(msk, (const char *)id, (size_t)idlen, key);
 	(*env)->ReleaseByteArrayElements(env, jid, id, JNI_ABORT);
 	if (ret != 1) {
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(key);
@@ -805,10 +802,7 @@ JNIEXPORT void JNICALL
 Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncKeyFree(JNIEnv *env, jclass cls, jlong handle)
 {
 	SM9_ENC_KEY *key = HANDLE_PTR(SM9_ENC_KEY, handle);
-	if (key != NULL) {
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
-	}
+	secure_free(key, sizeof(SM9_ENC_KEY));
 }
 
 JNIEXPORT jint JNICALL
@@ -824,19 +818,18 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncKeyInfoEncryptToPem0(JNIEnv *env, jclass
 	if (key == NULL || jpass == NULL) {
 		return 0;
 	}
-	fp = open_file(env, jfile, "wb");
-	if (fp == NULL) {
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
+		return 0;
+	}
+	fp = open_file(env, jfile, "wb", 1);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
 		return 0;
 	}
 	ret = sm9_enc_key_info_encrypt_to_pem(key, pass, fp);
 	secure_free(pass, pass_length);
-	fclose(fp);
-	return ret == 1 ? 1 : 0;
+	return close_output_file(fp, ret);
 }
 
 JNIEXPORT jlong JNICALL
@@ -852,29 +845,26 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9EncKeyInfoDecryptFromPem0(JNIEnv *env, jcla
 	if (jpass == NULL) {
 		return 0;
 	}
-	key = (SM9_ENC_KEY *)calloc(1, sizeof(SM9_ENC_KEY));
-	if (key == NULL) {
-		return 0;
-	}
-	fp = open_file(env, jfile, "rb");
-	if (fp == NULL) {
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
-		return 0;
-	}
 	pass = copy_c_string(env, jpass, &pass_length);
 	if (pass == NULL) {
-		fclose(fp);
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
+		return 0;
+	}
+	key = (SM9_ENC_KEY *)calloc(1, sizeof(SM9_ENC_KEY));
+	if (key == NULL) {
+		secure_free(pass, pass_length);
+		return 0;
+	}
+	fp = open_file(env, jfile, "rb", 0);
+	if (fp == NULL) {
+		secure_free(pass, pass_length);
+		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
 	ret = sm9_enc_key_info_decrypt_from_pem(key, pass, fp);
 	secure_free(pass, pass_length);
 	fclose(fp);
 	if (ret != 1) {
-		memset(key, 0, sizeof(SM9_ENC_KEY));
-		free(key);
+		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
 	return PTR_HANDLE(key);

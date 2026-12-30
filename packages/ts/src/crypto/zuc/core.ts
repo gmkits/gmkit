@@ -2,7 +2,7 @@
  * ZUC 流密码算法 - 核心实现
  *
  * 参考标准：
- * - GM/T 0001-2012: ZUC-128 流密码算法
+ * - GM/T 0001.1-2012: 祖冲之序列密码算法 第1部分：算法描述（对应 GB/T 33133.1-2016）
  * - 官方网站：http://www.oscca.gov.cn/
  *
  * ZUC 是一个面向字的流密码算法，专为 3GPP LTE 加密和完整性保护设计。
@@ -51,7 +51,7 @@ const S1: Uint8Array = new Uint8Array([
   0x64, 0xbe, 0x85, 0x9b, 0x2f, 0x59, 0x8a, 0xd7, 0xb0, 0x25, 0xac, 0xaf, 0x12, 0x03, 0xe2, 0xf2,
 ]);
 
-// ZUC-128 LFSR 初始化常量 D（GM/T 0001-2012 / 3GPP TS 35.222 标准值，每个 15 位）
+// ZUC-128 LFSR 初始化常量 D（GM/T 0001.1-2012 / GB/T 33133.1-2016 / 3GPP TS 35.222 标准值，每个 15 位）
 const D_128: Uint16Array = new Uint16Array([
   0x44D7, 0x26BC, 0x626B, 0x135E, 0x5789, 0x35E2, 0x7135, 0x09AF,
   0x4D78, 0x2F13, 0x6BC4, 0x1AF1, 0x5E26, 0x3C4D, 0x789A, 0x47AC,

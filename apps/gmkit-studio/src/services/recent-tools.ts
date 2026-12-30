@@ -12,10 +12,18 @@ export function readRecentToolIds(): string[] {
 }
 
 export function saveRecentToolId(id: string): void {
-  const next = [id, ...readRecentToolIds().filter((item) => item !== id)].slice(0, MAX_RECENT);
-  localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  try {
+    const next = [id, ...readRecentToolIds().filter((item) => item !== id)].slice(0, MAX_RECENT);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // 无痕模式或存储配额耗尽时静默降级，不阻断工具正常打开。
+  }
 }
 
 export function clearRecentToolIds(): void {
-  localStorage.removeItem(RECENT_KEY);
+  try {
+    localStorage.removeItem(RECENT_KEY);
+  } catch {
+    // 无痕模式或禁用存储时静默降级。
+  }
 }

@@ -1,6 +1,6 @@
 ---
 title: Java SM2 + SM4 混合加密
-description: 使用 GMKit Java 0.10.1 组合 SM2 与 SM4-GCM 保护会话密钥和大消息。
+description: 使用 GMKit Java 0.10.2 组合 SM2 与 SM4-GCM 保护会话密钥和大消息。
 pageInfo: false
 contributors: false
 editLink: false
@@ -40,11 +40,11 @@ tag: [SM2, SM4-GCM, 混合加密]
 |:--|:--|:--|:--|
 | `encryptedKey` | SM2-C1C3C2 保护后的 SM4 会话 key | Base64 | 是 |
 | `ciphertext` | SM4 业务密文 | Base64 | 是 |
-| `iv` | IV/nonce | Base64 或固定 Hex | 除 ECB 外 |
+| `iv` | AEAD nonce | Base64 或固定 Hex | 是（GCM 12 字节，CCM 7–13 字节） |
 | `aad` | 附加认证数据 | Base64；若协议定义 UTF-8 也可保存文本 | GCM/CCM 可为空，但两端必须一致 |
-| `tag` | AEAD 认证标签 | Base64 | GCM/CCM |
-| `mode` | SM4 工作模式 | 稳定协议枚举 | 是 |
-| `padding` | SM4 填充 | 稳定协议枚举 | 是 |
+| `tag` | AEAD 认证标签 | Base64 | 是（GCM 固定 16 字节） |
+| `mode` | SM4 AEAD 工作模式（`GCM` 或 `CCM`） | 稳定协议枚举 | 是 |
+| `padding` | SM4 填充（固定 `NONE`） | 稳定协议枚举 | 是 |
 
 </ApiTable>
 
@@ -67,7 +67,7 @@ tag: [SM2, SM4-GCM, 混合加密]
 }
 ```
 
-这只是字段约定示例，不是 0.10.1 自动实现的序列化格式。上线前固定 JSON 规范、字段大小写、未知字段策略和版本升级规则。
+这只是字段约定示例，不是 0.10.2 自动实现的序列化格式。上线前固定 JSON 规范、字段大小写、未知字段策略和版本升级规则。
 
 ## 默认值与显式选项
 

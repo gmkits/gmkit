@@ -381,34 +381,47 @@ function expandKey(key: Uint8Array): number[] {
  */
 function encryptBlock(input: Uint8Array, roundKeys: number[]): Uint8Array {
   const x = BLOCK_BUF;
-  x[0] = bytes4ToUint32BE(input, 0);
-  x[1] = bytes4ToUint32BE(input, 4);
-  x[2] = bytes4ToUint32BE(input, 8);
-  x[3] = bytes4ToUint32BE(input, 12);
+  try {
+    x[0] = bytes4ToUint32BE(input, 0);
+    x[1] = bytes4ToUint32BE(input, 4);
+    x[2] = bytes4ToUint32BE(input, 8);
+    x[3] = bytes4ToUint32BE(input, 12);
 
-  for (let i = 0; i < 32; i++) {
-    const a = (x[i + 1] ^ x[i + 2] ^ x[i + 3] ^ roundKeys[i]) >>> 0;
-    x[i + 4] = (x[i]
-      ^ T0[(a >>> 24) & 0xff]
-      ^ T1[(a >>> 16) & 0xff]
-      ^ T2[(a >>> 8) & 0xff]
-      ^ T3[a & 0xff]) >>> 0;
+    for (let i = 0; i < 32; i++) {
+      const a = (x[i + 1] ^ x[i + 2] ^ x[i + 3] ^ roundKeys[i]) >>> 0;
+      x[i + 4] = (x[i]
+        ^ T0[(a >>> 24) & 0xff]
+        ^ T1[(a >>> 16) & 0xff]
+        ^ T2[(a >>> 8) & 0xff]
+        ^ T3[a & 0xff]) >>> 0;
+    }
+
+    const output = new Uint8Array(16);
+    output.set(uint32ToBytes4BE(x[35]), 0);
+    output.set(uint32ToBytes4BE(x[34]), 4);
+    output.set(uint32ToBytes4BE(x[33]), 8);
+    output.set(uint32ToBytes4BE(x[32]), 12);
+    return output;
+  } finally {
+    x.fill(0);
   }
-
-  const output = new Uint8Array(16);
-  output.set(uint32ToBytes4BE(x[35]), 0);
-  output.set(uint32ToBytes4BE(x[34]), 4);
-  output.set(uint32ToBytes4BE(x[33]), 8);
-  output.set(uint32ToBytes4BE(x[32]), 12);
-  return output;
 }
 
-/**
- * 解密单个数据块（128 位）
- */
-function decryptBlock(input: Uint8Array, roundKeys: number[]): Uint8Array {
-  const reversedKeys = roundKeys.slice().reverse();
-  return encryptBlock(input, reversedKeys);
+function resolveAadBytes(aad?: string | Uint8Array): Uint8Array {
+  if (aad === undefined) {
+    return new Uint8Array(0);
+  }
+  if (typeof aad === 'string') {
+    return normalizeInput(aad);
+  }
+  if (aad instanceof Uint8Array) {
+    return new Uint8Array(aad);
+  }
+  throw new Error('Invalid AAD: expected string or Uint8Array');
+}
+
+function isCipherResultObject(value: unknown): value is SM4CipherResult {
+  return typeof value === 'object' && value !== null && !(value instanceof Uint8Array) && 'ciphertext' in value;
 }
 
 /**
@@ -681,7 +694,8 @@ function decodeCipherString(input: string, format: InputFormatType | undefined, 
   }
 
   const trimmed = input.trim();
-  if (isHexString(trimmed)) {
+  const withoutPrefix = (trimmed.startsWith('0x') || trimmed.startsWith('0X')) ? trimmed.slice(2) : trimmed;
+  if (withoutPrefix.length % 2 === 0 && (withoutPrefix.length === 0 || isHexString(withoutPrefix))) {
     return decodeStrictHex(trimmed, label);
   }
   if (isBase64String(trimmed)) {
@@ -900,10 +914,7 @@ export function encrypt(
     }
 
     // 处理附加认证数据（AAD）
-    let aadBytes: Uint8Array = new Uint8Array(0);
-    if (options.aad) {
-      aadBytes = typeof options.aad === 'string' ? normalizeInput(options.aad) : new Uint8Array(options.aad);
-    }
+    const aadBytes = resolveAadBytes(options.aad);
 
     // 将 AAD 和密文补齐到 16 字节供 GHASH 使用
     const aadLen = aadBytes.length;
@@ -958,10 +969,7 @@ export function encrypt(
 
     const tagLength = resolveCcmTagLength(options.tagLength);
 
-    let aadBytes: Uint8Array = new Uint8Array(0);
-    if (options.aad) {
-      aadBytes = typeof options.aad === 'string' ? normalizeInput(options.aad) : new Uint8Array(options.aad);
-    }
+    const aadBytes = resolveAadBytes(options.aad);
 
     const mac = computeCCMMac(roundKeys, nonceBytes, dataBytes, aadBytes, tagLength, qLength);
     const s0 = encryptBlock(buildCCMCounterBlock(nonceBytes, qLength, 0), roundKeys);
@@ -1064,7 +1072,7 @@ export function decryptBytes(
   let authTag: Uint8Array | undefined;
 
   if (mode === 'gcm' || mode === 'ccm') {
-    if (typeof encryptedData === 'object' && 'ciphertext' in encryptedData) {
+    if (isCipherResultObject(encryptedData)) {
       ciphertextInput = encryptedData.ciphertext;
       if (!encryptedData.tag) {
         throw new Error(`${mode.toUpperCase()} mode requires authentication tag`);
@@ -1079,12 +1087,15 @@ export function decryptBytes(
       throw new Error(`${mode.toUpperCase()} mode requires authentication tag`);
     }
   } else {
-    ciphertextInput = typeof encryptedData === 'object' && 'ciphertext' in encryptedData
+    if (encryptedData === null || encryptedData === undefined) {
+      throw new Error('Invalid ciphertext: expected string, Uint8Array, or SM4CipherResult');
+    }
+    ciphertextInput = isCipherResultObject(encryptedData)
       ? encryptedData.ciphertext
       : encryptedData;
   }
 
-  const dataBytes = typeof encryptedData === 'object' && 'ciphertext' in encryptedData
+  const dataBytes = isCipherResultObject(encryptedData)
     ? decodeWithOptionalFormat(ciphertextInput, encryptedData.format)
     : decodeWithOptionalFormat(ciphertextInput, inputFormat);
 
@@ -1095,12 +1106,13 @@ export function decryptBytes(
   }
 
   const roundKeys = expandKey(keyBytes);
+  const reversedRoundKeys = (mode === 'ecb' || mode === 'cbc') ? roundKeys.slice().reverse() : roundKeys;
   const result = new Uint8Array(dataBytes.length);
 
   if (mode === 'ecb') {
     for (let i = 0; i < dataBytes.length; i += 16) {
       const block = dataBytes.slice(i, i + 16);
-      const decrypted = decryptBlock(block, roundKeys);
+      const decrypted = encryptBlock(block, reversedRoundKeys);
       result.set(decrypted, i);
     }
   } else if (mode === 'cbc') {
@@ -1114,7 +1126,7 @@ export function decryptBytes(
 
     for (let i = 0; i < dataBytes.length; i += 16) {
       const block = dataBytes.slice(i, i + 16);
-      const decrypted = decryptBlock(block, roundKeys);
+      const decrypted = encryptBlock(block, reversedRoundKeys);
       const xored = xor(decrypted, ivBytes);
       result.set(xored, i);
       ivBytes = block;
@@ -1210,10 +1222,7 @@ export function decryptBytes(
     const preCounterBlock = encryptBlock(j0, roundKeys);
 
     // 处理附加认证数据（AAD）
-    let aadBytes: Uint8Array = new Uint8Array(0);
-    if (options.aad) {
-      aadBytes = typeof options.aad === 'string' ? normalizeInput(options.aad) : new Uint8Array(options.aad);
-    }
+    const aadBytes = resolveAadBytes(options.aad);
 
     // 将 AAD 和密文补齐到 16 字节供 GHASH 使用
     const aadLen = aadBytes.length;
@@ -1292,10 +1301,7 @@ export function decryptBytes(
     const plaintext = ccmCtrCrypt(roundKeys, nonceBytes, qLength, dataBytes);
     result.set(plaintext);
 
-    let aadBytes: Uint8Array = new Uint8Array(0);
-    if (options.aad) {
-      aadBytes = typeof options.aad === 'string' ? normalizeInput(options.aad) : new Uint8Array(options.aad);
-    }
+    const aadBytes = resolveAadBytes(options.aad);
 
     // 重算并校验标签
     const mac = computeCCMMac(roundKeys, nonceBytes, plaintext, aadBytes, authTag.length, qLength);

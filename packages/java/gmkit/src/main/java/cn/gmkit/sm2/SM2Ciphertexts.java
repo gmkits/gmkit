@@ -77,16 +77,13 @@ public final class SM2Ciphertexts {
         byte[] c1x = Bytes.copyOfRange(c1, 1, 1 + SM2Domain.CURVE_LENGTH);
         byte[] c1y = Bytes.copyOfRange(c1, 1 + SM2Domain.CURVE_LENGTH, c1.length);
 
+        // GM/T 0009-2023 §7.2 SM2Cipher ASN.1 结构始终固定为 SEQUENCE { XCoordinate, YCoordinate, HASH(C3), CipherText(C2) }，
+        // 输入 mode 仅描述原始字节串 ciphertext 的切分方式，不能反转 ASN.1 DER 序列内的 HASH 与 CipherText 顺序。
         ASN1EncodableVector vector = new ASN1EncodableVector();
         vector.add(new ASN1Integer(new BigInteger(1, c1x)));
         vector.add(new ASN1Integer(new BigInteger(1, c1y)));
-        if (resolvedMode == SM2CipherMode.C1C3C2) {
-            vector.add(new DEROctetString(parsed.c3()));
-            vector.add(new DEROctetString(parsed.c2()));
-        } else {
-            vector.add(new DEROctetString(parsed.c2()));
-            vector.add(new DEROctetString(parsed.c3()));
-        }
+        vector.add(new DEROctetString(parsed.c3()));
+        vector.add(new DEROctetString(parsed.c2()));
         try {
             return new DERSequence(vector).getEncoded();
         } catch (IOException ex) {
@@ -138,21 +135,21 @@ public final class SM2Ciphertexts {
             }
             byte[] c1x = coordinateBytes(ASN1Integer.getInstance(sequence.getObjectAt(0)), "x");
             byte[] c1y = coordinateBytes(ASN1Integer.getInstance(sequence.getObjectAt(1)), "y");
-            byte[] first = ASN1OctetString.getInstance(sequence.getObjectAt(2)).getOctets();
-            byte[] second = ASN1OctetString.getInstance(sequence.getObjectAt(3)).getOctets();
+            byte[] c3 = ASN1OctetString.getInstance(sequence.getObjectAt(2)).getOctets();
+            byte[] c2 = ASN1OctetString.getInstance(sequence.getObjectAt(3)).getOctets();
 
             byte[] c1 = Bytes.concat(new byte[]{0x04}, c1x, c1y);
             SM2KeyOps.toPublicKeyPoint(HexCodec.encode(c1));
             SM2CipherMode resolvedMode = SM2Domain.cipherMode(mode);
-            byte[] c2 = resolvedMode == SM2CipherMode.C1C3C2 ? second : first;
-            byte[] c3 = resolvedMode == SM2CipherMode.C1C3C2 ? first : second;
             if (c3.length != SM2.SM3_DIGEST_LENGTH) {
                 throw new GmkitException(Messages.bilingual(
                     "SM2 密文 C3 必须为 32 字节",
                     "SM2 ciphertext C3 must be 32 bytes"));
             }
             Bytes.requireNonEmpty(c2, "SM2 ciphertext C2");
-            return Bytes.concat(c1, first, second);
+            return resolvedMode == SM2CipherMode.C1C3C2
+                ? Bytes.concat(c1, c3, c2)
+                : Bytes.concat(c1, c2, c3);
         } catch (IOException | IllegalArgumentException ex) {
             throw new GmkitException(Messages.bilingual("SM2 密文 ASN.1 DER 编码无效", "Invalid SM2 ciphertext ASN.1 DER encoding"), ex);
         }

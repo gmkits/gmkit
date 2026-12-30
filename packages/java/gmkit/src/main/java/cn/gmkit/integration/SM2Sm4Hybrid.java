@@ -4,6 +4,8 @@ import cn.gmkit.core.Bytes;
 import cn.gmkit.core.Checks;
 import cn.gmkit.core.GmSecurityContext;
 import cn.gmkit.core.GmSecurityContexts;
+import cn.gmkit.core.GmkitException;
+import cn.gmkit.core.Messages;
 import cn.gmkit.core.SM2CipherMode;
 import cn.gmkit.core.SM4CipherMode;
 import cn.gmkit.core.SM4Padding;
@@ -14,6 +16,7 @@ import cn.gmkit.sm4.SM4CipherResult;
 import cn.gmkit.sm4.SM4Options;
 
 import java.nio.charset.Charset;
+import java.util.Arrays;
 
 /**
  * 面向后端场景的 SM2 + SM4 混合加密入口。
@@ -23,7 +26,7 @@ import java.nio.charset.Charset;
  * 调用方仍需定义带版本的字段编码和密钥标识，不能把该对象当作稳定的线协议。
  * <p>
  * 默认情况下使用 {@code SM4-GCM + 随机 nonce + 16 字节 tag}，
- * 也可以显式传入 {@link SM4Options} 覆盖模式、IV、AAD 和 tag 长度等参数。
+ * 也可以显式传入 {@link SM4Options} 选择受认证的 AEAD 模式（{@code GCM} 或 {@code CCM}）并指定 IV、AAD 等参数。
  */
 public final class SM2Sm4Hybrid {
 
@@ -101,16 +104,21 @@ public final class SM2Sm4Hybrid {
         byte[] plain = Bytes.requireNonNull(plaintext, "hybrid plaintext");
         SM4Options resolvedOptions = resolveEncryptOptions(options);
         byte[] sessionKey = sm4.generateKey();
-        SM4CipherResult cipherResult = sm4.encrypt(sessionKey, plain, resolvedOptions);
-        byte[] encryptedKey = sm2.encrypt(publicKeyHex, sessionKey, SM2CipherMode.C1C3C2);
-        return new SM2Sm4HybridPayload(
-            encryptedKey,
-            cipherResult.ciphertext(),
-            resolvedOptions.iv(),
-            resolvedOptions.aad(),
-            cipherResult.tag(),
-            resolvedOptions.mode(),
-            resolvedOptions.padding());
+        try {
+            // 先使用接收方公钥封装 16 字节会话密钥，确保非法公钥在对大报文做对称加密前快速失败。
+            byte[] encryptedKey = sm2.encrypt(publicKeyHex, sessionKey, SM2CipherMode.C1C3C2);
+            SM4CipherResult cipherResult = sm4.encrypt(sessionKey, plain, resolvedOptions);
+            return new SM2Sm4HybridPayload(
+                encryptedKey,
+                cipherResult.ciphertext(),
+                resolvedOptions.iv(),
+                resolvedOptions.aad(),
+                cipherResult.tag(),
+                resolvedOptions.mode(),
+                resolvedOptions.padding());
+        } finally {
+            Arrays.fill(sessionKey, (byte) 0);
+        }
     }
 
     /**
@@ -123,8 +131,13 @@ public final class SM2Sm4Hybrid {
     public byte[] decrypt(String privateKeyHex, SM2Sm4HybridPayload payload) {
         Checks.requireNonBlank(privateKeyHex, "SM2 private key");
         Checks.requireNonNull(payload, "hybrid payload");
+        SM4Options decryptOptions = optionsFromPayload(payload);
         byte[] sessionKey = sm2.decrypt(privateKeyHex, payload.encryptedKey(), SM2CipherMode.C1C3C2);
-        return sm4.decrypt(sessionKey, payload.ciphertext(), optionsFromPayload(payload));
+        try {
+            return sm4.decrypt(sessionKey, payload.ciphertext(), decryptOptions);
+        } finally {
+            Arrays.fill(sessionKey, (byte) 0);
+        }
     }
 
     /**
@@ -161,25 +174,44 @@ public final class SM2Sm4Hybrid {
                 .build();
         }
 
+        SM4CipherMode mode = requireHybridAeadMode(options.mode());
+        int resolvedTagLength = options.tagLength() > 0 ? options.tagLength() : DEFAULT_TAG_LENGTH;
+        if (mode == SM4CipherMode.GCM && resolvedTagLength != DEFAULT_TAG_LENGTH) {
+            throw new GmkitException(Messages.bilingual(
+                "SM2+SM4 混合加密在 GCM 模式下固定要求 16 字节认证标签",
+                "SM2Sm4Hybrid requires a 16-byte authentication tag in GCM mode"));
+        }
         byte[] iv = options.iv();
-        if (requiresIv(options.mode()) && !Checks.hasBytes(iv)) {
-            iv = generateIv(options.mode());
+        if (requiresIv(mode) && !Checks.hasBytes(iv)) {
+            iv = generateIv(mode);
         }
         return SM4Options.builder()
-            .mode(options.mode())
-            .padding(options.padding())
+            .mode(mode)
+            .padding(SM4Padding.NONE)
             .iv(iv)
             .aad(options.aad())
-            .tagLength(options.tagLength())
+            .tagLength(resolvedTagLength)
             .tag(options.tag())
             .securityContext(Checks.defaultIfNull(options.securityContext(), securityContext))
             .build();
     }
 
     private SM4Options optionsFromPayload(SM2Sm4HybridPayload payload) {
+        SM4CipherMode mode = requireHybridAeadMode(payload.mode());
+        if (!payload.hasTag()) {
+            throw new GmkitException(Messages.bilingual(
+                "SM2+SM4 混合解密载荷缺少 AEAD 认证标签",
+                "SM2Sm4Hybrid payload is missing required AEAD authentication tag"));
+        }
+        byte[] tag = payload.tag();
+        if (mode == SM4CipherMode.GCM && tag.length != DEFAULT_TAG_LENGTH) {
+            throw new GmkitException(Messages.bilingual(
+                "SM2+SM4 混合解密在 GCM 模式下要求 16 字节认证标签",
+                "SM2Sm4Hybrid requires a 16-byte authentication tag in GCM mode"));
+        }
         SM4Options.Builder builder = SM4Options.builder()
-            .mode(payload.mode())
-            .padding(payload.padding())
+            .mode(mode)
+            .padding(SM4Padding.NONE)
             .securityContext(securityContext);
         if (payload.hasIv()) {
             builder.iv(payload.iv());
@@ -187,10 +219,17 @@ public final class SM2Sm4Hybrid {
         if (payload.hasAad()) {
             builder.aad(payload.aad());
         }
-        if (payload.hasTag()) {
-            builder.tag(payload.tag()).tagLength(payload.tag().length);
-        }
+        builder.tag(tag).tagLength(tag.length);
         return builder.build();
+    }
+
+    private static SM4CipherMode requireHybridAeadMode(SM4CipherMode mode) {
+        if (mode != SM4CipherMode.GCM && mode != SM4CipherMode.CCM) {
+            throw new GmkitException(Messages.bilingual(
+                "SM2+SM4 混合加密仅允许受认证的 AEAD 模式（GCM 或 CCM），拒绝未认证模式: " + mode,
+                "SM2Sm4Hybrid requires an authenticated AEAD mode (GCM or CCM), rejected mode: " + mode));
+        }
+        return mode;
     }
 
     private boolean requiresIv(SM4CipherMode mode) {

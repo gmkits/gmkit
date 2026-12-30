@@ -30,6 +30,7 @@ import type { BytesLike } from '../../core/utils';
 export class SM4 {
   private key: BytesLike;
   private mode: CipherModeType;
+  private implicitEcb: boolean;
   private padding: PaddingModeType;
   private iv?: BytesLike;
 
@@ -53,6 +54,7 @@ export class SM4 {
     iv?: BytesLike;
   }) {
     this.key = key;
+    this.implicitEcb = options?.mode === undefined;
     this.mode = options?.mode || CipherMode.ECB;
     this.padding = options?.padding || PaddingMode.PKCS7;
     this.iv = options?.iv;
@@ -79,6 +81,7 @@ export class SM4 {
    * @param mode - 加密模式（ECB、CBC、CTR、CFB、OFB、GCM、CCM）
    */
   setMode(mode: CipherModeType): void {
+    this.implicitEcb = false;
     this.mode = mode;
   }
 
@@ -117,7 +120,7 @@ export class SM4 {
    */
   encrypt(data: string | Uint8Array, options?: Partial<FuncSM4Options>): SM4CipherResult {
     const mergedOptions: FuncSM4Options = {
-      mode: this.mode,
+      mode: this.implicitEcb ? undefined : this.mode,
       padding: this.padding,
       iv: this.iv,
       ...options,
@@ -134,7 +137,7 @@ export class SM4 {
    */
   decrypt(encryptedData: BytesLike | SM4CipherResult, options?: Partial<FuncSM4DecryptOptions>): string {
     const mergedOptions: FuncSM4DecryptOptions = {
-      mode: this.mode,
+      mode: this.implicitEcb ? undefined : this.mode,
       padding: this.padding,
       iv: this.iv,
       ...options,
@@ -151,7 +154,7 @@ export class SM4 {
    */
   decryptBytes(encryptedData: BytesLike | SM4CipherResult, options?: Partial<FuncSM4DecryptOptions>): Uint8Array {
     const mergedOptions: FuncSM4DecryptOptions = {
-      mode: this.mode,
+      mode: this.implicitEcb ? undefined : this.mode,
       padding: this.padding,
       iv: this.iv,
       ...options,

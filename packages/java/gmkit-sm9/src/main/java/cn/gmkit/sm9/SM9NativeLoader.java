@@ -129,45 +129,93 @@ final class SM9NativeLoader {
 
         // 两个文件全部通过完整性检查后再加载，避免桥接库已损坏时先执行依赖库代码。
         String dependency = dependencyLibFileName();
-        Map<String, String> hashes = loadHashManifest();
-        Path dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
         String bridge = bridgeLibFileName();
-        Path bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
-        if (dependencyFile == null || bridgeFile == null) {
-            throw new SM9UnsupportedPlatformException(
-                    SM9Messages.nativeUnavailable(new IllegalStateException(
-                            "缺少 native 资源 / missing native resource: "
-                                    + RESOURCE_ROOT + "/" + platform + "/"
-                                    + (dependencyFile == null ? dependency : bridge))));
+        Path dependencyFile = null;
+        Path bridgeFile = null;
+        boolean success = false;
+        try {
+            Map<String, String> hashes = loadHashManifest();
+            dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
+            bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
+            if (dependencyFile == null || bridgeFile == null) {
+                throw new SM9UnsupportedPlatformException(
+                        SM9Messages.nativeUnavailable(new IllegalStateException(
+                                "缺少 native 资源 / missing native resource: "
+                                        + RESOURCE_ROOT + "/" + platform + "/"
+                                        + (dependencyFile == null ? dependency : bridge))));
+            }
+            Throwable dependencyError = tryLoadFromFile(dependencyFile);
+            if (dependencyError != null) {
+                throw new SM9Exception(SM9Messages.nativeUnavailable(dependencyError), dependencyError);
+            }
+            try {
+                System.load(bridgeFile.toAbsolutePath().toString());
+            } catch (UnsatisfiedLinkError | SecurityException ex) {
+                throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
+            }
+            success = true;
+        } finally {
+            if (!success) {
+                deleteQuietly(bridgeFile);
+                deleteQuietly(dependencyFile);
+                deleteQuietly(tempDir);
+            }
         }
-        Throwable dependencyError = tryLoadFromFile(dependencyFile);
-        if (dependencyError != null) {
-            throw new SM9Exception(SM9Messages.nativeUnavailable(dependencyError), dependencyError);
+    }
+
+    private static InputStream openResource(String resource) {
+        ClassLoader loader = SM9NativeLoader.class.getClassLoader();
+        return loader != null
+                ? loader.getResourceAsStream(resource)
+                : ClassLoader.getSystemResourceAsStream(resource);
+    }
+
+    private static void deleteQuietly(Path path) {
+        if (path == null) {
+            return;
         }
         try {
-            System.load(bridgeFile.toAbsolutePath().toString());
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
-            throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // Windows 上已加载 DLL 可能仍被进程占用，回退给 deleteOnExit 处理。
         }
     }
 
     private static Path extractIfPresent(
             String platform, String fileName, Path targetDir, Map<String, String> hashes) {
         String resource = RESOURCE_ROOT + "/" + platform + "/" + fileName;
-        ClassLoader loader = SM9NativeLoader.class.getClassLoader();
-        try (InputStream in = loader.getResourceAsStream(resource)) {
+        try (InputStream in = openResource(resource)) {
             if (in == null) {
                 return null;
             }
-            Path target = targetDir.resolve(fileName);
-            // 校验失败的文件也应在 JVM 退出时清理。
-            target.toFile().deleteOnExit();
-            try (OutputStream out = Files.newOutputStream(target)) {
-                copy(in, out);
+            if (hashes == null) {
+                throw new SM9Exception("SM9 native 未提供 SHA-256 清单 / native hash manifest is unavailable");
             }
-            verifyResourceHash(resource, target, hashes);
+            String expected = hashes.get(resource);
+            if (expected == null) {
+                throw new SM9Exception("SM9 native 未登记 SHA-256: " + resource
+                        + " / native resource is not listed in the hash manifest");
+            }
+            Path target = targetDir.resolve(fileName);
+            target.toFile().deleteOnExit();
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (OutputStream out = Files.newOutputStream(target)) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    digest.update(buffer, 0, read);
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+            }
+            String actual = toHex(digest.digest());
+            if (!expected.equals(actual)) {
+                deleteQuietly(target);
+                throw new SM9Exception("SM9 native SHA-256 校验失败: " + resource
+                        + "，期望 " + expected + "，实际 " + actual);
+            }
             return target;
-        } catch (IOException e) {
+        } catch (NoSuchAlgorithmException | IOException e) {
             throw new SM9Exception(SM9Messages.nativeUnavailable(e), e);
         }
     }
@@ -196,8 +244,7 @@ final class SM9NativeLoader {
     }
 
     private static Map<String, String> loadHashManifest() {
-        ClassLoader loader = SM9NativeLoader.class.getClassLoader();
-        try (InputStream in = loader.getResourceAsStream(HASH_MANIFEST)) {
+        try (InputStream in = openResource(HASH_MANIFEST)) {
             if (in == null) {
                 throw new SM9Exception("SM9 JAR 缺少 native SHA-256 清单 / native hash manifest is missing");
             }
@@ -228,27 +275,6 @@ final class SM9NativeLoader {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         copy(in, out);
         return out.toByteArray();
-    }
-
-    private static void verifyResourceHash(String resource, Path file, Map<String, String> hashes) {
-        if (hashes == null) {
-            throw new SM9Exception("SM9 native 未提供 SHA-256 清单 / native hash manifest is unavailable");
-        }
-        String expected = hashes.get(resource);
-        if (expected == null) {
-            throw new SM9Exception("SM9 native 未登记 SHA-256: " + resource
-                    + " / native resource is not listed in the hash manifest");
-        }
-        try {
-            byte[] actualBytes = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file));
-            String actual = toHex(actualBytes);
-            if (!expected.equals(actual)) {
-                throw new SM9Exception("SM9 native SHA-256 校验失败: " + resource
-                        + "，期望 " + expected + "，实际 " + actual);
-            }
-        } catch (NoSuchAlgorithmException | IOException ex) {
-            throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
-        }
     }
 
     private static String toHex(byte[] bytes) {

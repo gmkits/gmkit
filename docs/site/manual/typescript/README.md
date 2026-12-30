@@ -1,6 +1,6 @@
 ---
 title: TypeScript 使用手册
-description: 从安装校验开始，按业务任务使用 gmkitx 0.10.1 的 SM2、SM3、SM4、ZUC 和 SHA-2。
+description: 从安装校验开始，按业务任务使用 gmkitx 0.10.2 的 SM2、SM3、SM4、ZUC 和 SHA-2。
 pageInfo: false
 contributors: false
 editLink: false
@@ -16,14 +16,14 @@ tag:
 
 # TypeScript 使用手册
 
-本手册只描述 `gmkitx 0.10.1` 已发布行为。一次性密码操作使用带算法前缀的具名导出；类用于保存密钥、配置或增量摘要状态。
+本手册只描述 `gmkitx 0.10.2` 已发布行为。一次性密码操作使用带算法前缀的具名导出；类用于保存密钥、配置或增量摘要状态。
 
 ## 安装
 
 Node.js 最低版本为 18。依赖锁定文件应与项目一同提交：
 
 ```bash
-npm install gmkitx@0.10.1
+npm install gmkitx@0.10.2
 ```
 
 <ApiTable label="TypeScript 加载方式" min-width="58rem">
@@ -39,7 +39,7 @@ npm install gmkitx@0.10.1
 浏览器脚本可固定到已发布版本：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.1/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.2/dist/index.global.js"></script>
 ```
 
 不要深度导入未写入 `exports` 的 `dist/*` 文件。稳定的包入口只有 `gmkitx` 和 `gmkitx/package.json`。

@@ -63,19 +63,15 @@ public final class ByteEncodings {
         }
         String trimmed = input.trim();
         String normalizedHex = HexCodec.normalize(trimmed, label);
-        if (looksLikeHexInput(trimmed, normalizedHex)) {
+        if ((normalizedHex.length() & 1) == 0 && HexCodec.isHex(normalizedHex)) {
             return HexCodec.decodeStrict(normalizedHex, label);
         }
         if (Base64Codec.looksLikeBase64(trimmed)) {
             return Base64Codec.decode(trimmed, label);
         }
-        throw new GmkitException(Messages.invalidHexOrBase64(label));
-    }
-
-    private static boolean looksLikeHexInput(String originalInput, String normalizedHex) {
-        if (originalInput.startsWith("0x") || originalInput.startsWith("0X")) {
-            return true;
+        if (HexCodec.isHex(normalizedHex)) {
+            throw new GmkitException(Messages.invalidHexEven(label));
         }
-        return HexCodec.isHex(normalizedHex);
+        throw new GmkitException(Messages.invalidHexOrBase64(label));
     }
 }

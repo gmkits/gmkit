@@ -19,6 +19,9 @@ const HEX_NIBBLES: Int8Array = (() => {
  * @returns 十六进制字符串的 Uint8Array 表示
  */
 export function hexToBytes(hex: string): Uint8Array {
+  if (typeof hex !== 'string') {
+    throw new Error('Invalid hex input: expected string');
+  }
   let start = 0;
   let len = hex.length;
   if (len >= 2 && hex.charCodeAt(0) === 48 /* '0' */) {
@@ -26,6 +29,9 @@ export function hexToBytes(hex: string): Uint8Array {
     if (c1 === 120 /* 'x' */ || c1 === 88 /* 'X' */) {
       start = 2;
       len -= 2;
+      if (len === 0) {
+        throw new Error(`Invalid hex string: ${hex}`);
+      }
     }
   }
 
@@ -39,14 +45,17 @@ export function hexToBytes(hex: string): Uint8Array {
   let bi = 0;
   let i = start;
   if (oddPad) {
-    const lo = HEX_NIBBLES[hex.charCodeAt(i)];
+    const code = hex.charCodeAt(i);
+    const lo = code < 256 ? HEX_NIBBLES[code] : -1;
     if (lo < 0) throw new Error(`Invalid hex string: ${hex}`);
     bytes[bi++] = lo;
     i += 1;
   }
   for (; bi < bytes.length; bi++) {
-    const hi = HEX_NIBBLES[hex.charCodeAt(i)];
-    const lo = HEX_NIBBLES[hex.charCodeAt(i + 1)];
+    const codeHi = hex.charCodeAt(i);
+    const codeLo = hex.charCodeAt(i + 1);
+    const hi = codeHi < 256 ? HEX_NIBBLES[codeHi] : -1;
+    const lo = codeLo < 256 ? HEX_NIBBLES[codeLo] : -1;
     if (hi < 0 || lo < 0) throw new Error(`Invalid hex string: ${hex}`);
     bytes[bi] = (hi << 4) | lo;
     i += 2;
@@ -326,7 +335,9 @@ export function bytesToString(bytes: Uint8Array): string {
  * @returns Uint8Array
  */
 export function normalizeInput(data: string | Uint8Array): Uint8Array {
-  return typeof data === 'string' ? stringToBytes(data) : data;
+  if (typeof data === 'string') return stringToBytes(data);
+  if (data instanceof Uint8Array) return data;
+  throw new Error('Invalid input: expected string or Uint8Array');
 }
 
 /**
@@ -338,9 +349,12 @@ export function normalizeInput(data: string | Uint8Array): Uint8Array {
  */
 export function decodeInput(data: BytesLike, inputFormat: InputFormatType = InputFormat.HEX): Uint8Array {
   if (data instanceof Uint8Array) return data;
+  if (typeof data !== 'string') {
+    throw new Error('Invalid input: expected string or Uint8Array');
+  }
   if (inputFormat === InputFormat.BASE64) return base64ToBytes(data);
   if (inputFormat === InputFormat.HEX) return hexToBytes(data);
-  throw new Error(`Unsupported input format: ${inputFormat}`);
+  throw new Error(`Unsupported input format: ${String(inputFormat)}`);
 }
 
 /**
@@ -350,7 +364,9 @@ export function decodeInput(data: BytesLike, inputFormat: InputFormatType = Inpu
  * @returns 小写 Hex 或标准 Base64 字符串
  */
 export function encodeOutput(bytes: Uint8Array, outputFormat: OutputFormatType = OutputFormat.HEX): string {
-  return outputFormat === OutputFormat.BASE64 ? bytesToBase64(bytes) : bytesToHex(bytes);
+  if (outputFormat === OutputFormat.BASE64) return bytesToBase64(bytes);
+  if (outputFormat === OutputFormat.HEX) return bytesToHex(bytes);
+  throw new Error(`Unsupported output format: ${String(outputFormat)}`);
 }
 
 /**
@@ -591,13 +607,22 @@ export function isBase64String(str: string): boolean {
  * @throws 输入既不是规范 Hex 也不是规范 Base64 时抛出错误
  */
 export function autoDecodeString(str: string): Uint8Array {
-  if (isHexString(str)) {
-    return hexToBytes(str);
-  } else if (isBase64String(str)) {
-    return base64ToBytes(str);
+  if (typeof str !== 'string') {
+    throw new Error('Invalid encoded input: expected string');
   }
-  // 默认尝试十六进制解码
-  return hexToBytes(str);
+  const trimmed = str.trim();
+  if (trimmed.length === 0) {
+    return new Uint8Array(0);
+  }
+  const hasHexPrefix = trimmed.startsWith('0x') || trimmed.startsWith('0X');
+  const hexCandidate = hasHexPrefix ? trimmed.slice(2) : trimmed;
+  if (hexCandidate.length > 0 && hexCandidate.length % 2 === 0 && isHexString(hexCandidate)) {
+    return hexToBytes(hexCandidate);
+  }
+  if (isBase64String(trimmed)) {
+    return base64ToBytes(trimmed);
+  }
+  throw new Error('Invalid encoded string: expected hexadecimal or Base64');
 }
 
 
@@ -686,7 +711,11 @@ function tryWebCrypto(len: number): Uint8Array | null {
       }
       return buf;
     }
-  } catch (_) {}
+  } catch (err) {
+    if (err instanceof RangeError) {
+      throw err;
+    }
+  }
   return null;
 }
 
@@ -702,8 +731,21 @@ function tryNodeCrypto(len: number): Uint8Array | null {
         return new Uint8Array(randomBytes(len));
       }
     }
-  } catch (_) {}
+  } catch (err) {
+    if (err instanceof RangeError) {
+      throw err;
+    }
+  }
   return null;
+}
+
+let fallbackCounter = 0;
+
+function chachaQuarterRound(s: Uint32Array, a: number, b: number, c: number, d: number): void {
+  s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 16);
+  s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 12);
+  s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 8);
+  s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 7);
 }
 
 function unsafeFallbackRandom(len: number, warn: boolean): Uint8Array {
@@ -714,20 +756,57 @@ function unsafeFallbackRandom(len: number, warn: boolean): Uint8Array {
     unsafeFallbackWarningShown = true;
   }
   const out = new Uint8Array(len);
-  let seed = (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
-  let i = 0;
-  while (i < len) {
-    // 状态推进 (Weyl Sequence)
-    seed = (seed + 0x9e3779b9) | 0;
-    let z = seed;
-    z = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
-    z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
-    z = z ^ (z >>> 16);
-    if (i < len) out[i++] = z & 0xff;
-    if (i < len) out[i++] = (z >>> 8) & 0xff;
-    if (i < len) out[i++] = (z >>> 16) & 0xff;
-    if (i < len) out[i++] = (z >>> 24) & 0xff;
+  // 采集多次独立 53-bit Math.random 尾数、高低精度时钟与单调计数器，避免退化到单一 32-bit 种子空间。
+  // 注意：该降级路径仅用于无 CSPRNG 的受限环境兼容，仍不具备密码学安全性。
+  const state = new Uint32Array(16);
+  state[0] = 0x61707865;
+  state[1] = 0x3320646e;
+  state[2] = 0x79622d32;
+  state[3] = 0x6b206574;
+  for (let k = 0; k < 4; k++) {
+    const mantissa = Math.floor(Math.random() * 0x20000000000000);
+    const extra = Math.floor(Math.random() * 0x20000000000000);
+    state[4 + k * 2] = (mantissa ^ ((extra / 0x100000000) >>> 0)) >>> 0;
+    state[5 + k * 2] = (((mantissa / 0x100000000) >>> 0) ^ (extra >>> 0)) >>> 0;
   }
+  const now = Date.now();
+  const perfNow = typeof (globalThis as any).performance?.now === 'function'
+    ? Math.floor((globalThis as any).performance.now() * 1000)
+    : 0;
+  fallbackCounter = (fallbackCounter + 1) >>> 0;
+  state[12] = fallbackCounter;
+  state[13] = (now >>> 0) ^ (Math.floor(Math.random() * 0x100000000) >>> 0);
+  state[14] = (Math.floor(now / 0x100000000) >>> 0) ^ (perfNow >>> 0);
+  state[15] = (Math.floor(perfNow / 0x100000000) >>> 0) ^ (Math.floor(Math.random() * 0x100000000) >>> 0);
+
+  const working = new Uint32Array(16);
+  let offset = 0;
+  while (offset < len) {
+    working.set(state);
+    for (let r = 0; r < 10; r++) {
+      chachaQuarterRound(working, 0, 4, 8, 12);
+      chachaQuarterRound(working, 1, 5, 9, 13);
+      chachaQuarterRound(working, 2, 6, 10, 14);
+      chachaQuarterRound(working, 3, 7, 11, 15);
+      chachaQuarterRound(working, 0, 5, 10, 15);
+      chachaQuarterRound(working, 1, 6, 11, 12);
+      chachaQuarterRound(working, 2, 7, 8, 13);
+      chachaQuarterRound(working, 3, 4, 9, 14);
+    }
+    for (let j = 0; j < 16 && offset < len; j++) {
+      const word = (working[j] + state[j]) >>> 0;
+      if (offset < len) out[offset++] = word & 0xff;
+      if (offset < len) out[offset++] = (word >>> 8) & 0xff;
+      if (offset < len) out[offset++] = (word >>> 16) & 0xff;
+      if (offset < len) out[offset++] = (word >>> 24) & 0xff;
+    }
+    state[12] = (state[12] + 1) >>> 0;
+    if (state[12] === 0) {
+      state[13] = (state[13] + 1) >>> 0;
+    }
+  }
+  working.fill(0);
+  state.fill(0);
   return out;
 }
 /**

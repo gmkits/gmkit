@@ -1,6 +1,6 @@
 ---
 title: Java SM2 使用手册
-description: 使用 GMKit Java 0.10.1 完成标准 Z 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
+description: 使用 GMKit Java 0.10.2 完成标准 Z 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
 pageInfo: false
 contributors: false
 editLink: false
@@ -62,7 +62,7 @@ tag: [SM2, 签名, 加密]
 
 Java 兼容 `x || y || C3 || C2` 等省略点前缀 `04` 的既有协议。当前源码通过完整 C1 曲线点校验识别；若带前缀和补前缀解释均为合法点，优先保留带前缀布局。格式转换不能替代解密时的 C3 完整性校验。
 
-**版本边界：** 已发布 `0.10.1` 在 X 坐标首字节恰为 `04` 时存在误判，推荐对接端传入明确包含 `04 || x || y` 的密文。本次修复尚未发布；固定标量回归见 `SM2PrefixCompatibilityTest`，它是项目回归，不是标准向量，测试固定随机源不能用于业务。
+**版本边界：** 已发布 `0.10.2` 在 X 坐标首字节恰为 `04` 时存在误判，推荐对接端传入明确包含 `04 || x || y` 的密文。本次修复尚未发布；固定标量回归见 `SM2PrefixCompatibilityTest`，它是项目回归，不是标准向量，测试固定随机源不能用于业务。
 
 ## 公钥和格式转换
 
@@ -96,7 +96,7 @@ Java 兼容 `x || y || C3 || C2` 等省略点前缀 `04` 的既有协议。当�
 4. B 调用 `confirmResponder(responder.s2(), initiator.s2())`。
 5. 两次确认和共享 key 比对全部成功后，双方才接受会话。
 
-`keyBits` 单位是 bit，默认 128。确认失败在 0.10.1 中由 BC 抛出 `IllegalStateException`。失败后丢弃派生 key 和临时私钥，不继续协议。
+`keyBits` 单位是 bit，默认 128。确认失败在 0.10.2 中由 BC 抛出 `IllegalStateException`。失败后丢弃派生 key 和临时私钥，不继续协议。
 
 ## 兼容边界
 

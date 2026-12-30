@@ -1,16 +1,23 @@
 # CHANGELOG
 
-## 未发布
+## 0.10.2 - 2026-12-30
 
+### Security & Critical Fixes
+
+- **Java `SM2Sm4Hybrid` 阻断未认证模式降级与 GCM 标签截断**：加密与解密侧均强制要求 AEAD 模式（`GCM` 固定 16 字节认证标签，或 `CCM`），在执行 SM2 私钥解封前拦截篡改 `mode` 为 `CTR`/`CBC` 等未认证模式的载荷；同时前置校验接收方公钥并在 `finally` 中清零一次性 SM4 会话密钥。
+- **Java `gmkit-sm9` 句柄并发安全与公开主密钥防护**：为 `SM9SignMasterKey`、`SM9EncMasterKey`、`SM9SignKey`、`SM9EncKey` 与 `SM9Signature` 引入读写锁保护，消除并发 `close()` 导致的底层重复释放与悬垂指针风险；拦截对 `importPublicMasterKeyPem` 仅公开主密钥调用私钥派生或加密导出的误用。
+- **SM9 JNI 原生层（`gmkitsm9.c`）与加载器加固**：全量改用基于 `volatile` 的 `secure_free` 防止编译器优化消除密钥清零；私钥 PEM 导出前先校验口令并在类 Unix/Windows 下收紧文件权限至用户读写（`0600`），检查 `fclose` 刷盘返回值；`SM9NativeBridge` 及时清零口令字节数组；`SM9NativeLoader` 支持引导类加载器回退、流式 SHA-256 校验并在校验或加载失败时立即清理临时目录。
+- **Java `SM2Ciphertexts` ASN.1 DER `C1C2C3` 标准序修复**：严格遵循 `GM/T 0009-2023` §7.2 `SM2Cipher ::= SEQUENCE { XCoordinate, YCoordinate, HASH, CipherText }`，消除 `C1C2C3` 原始输入下 `encodeDer` / `decodeDer` 误反转 `C3` 与 `C2` ASN.1 元素顺序的互操作缺陷。
+- **TypeScript 输入校验、侧信道防护与编码消歧**：修复 `hexToBytes` 对非 ASCII 字符静默产出零字节的问题；为 `sm2Sign` 私钥模逆 `(1 + d)^-1` 引入随机标量盲化；统一修复双端自动解码（`autoDecodeString` / `ByteEncodings.decodeAuto`）将 `0x` 开头合法 Base64 误判为 Hex 的缺陷；支持 `auto` 验签模式识别 64 字节规范化 DER 签名并拒绝全零 Raw 签名与空 `C2` ASN.1 密文；清零 SM3/SM4 模块级复用工作缓冲区；将无 CSPRNG 受限环境的兼容降级池升级为多源 256 位混洗状态并保留 `RangeError`。
+- **依赖与制品合规**：升级 Java `bcprov-jdk15to18` 至 `1.87`，移除 `gmkit` 主包未使用的 `bcpkix`/`bcutil` 依赖并补齐 `Automatic-Module-Name`；修正 Apache-2.0 许可证版权署名并独立打包上游 GmSSL 许可证；拆分 `gmkitx` ESM/CJS TypeScript 类型声明入口（`.d.ts` / `.d.cts`）。
+- **GMKit Studio 修复并纳入 CI 门禁**：保留 Base64 摘要大小写、补齐真实 `HMAC-SHA1` 实现、修正 ZUC `EEA3` 多字节 UTF-8 比特长度与 Unicode 代理对转义，并在 CI 中新增独立 `studio` 验证任务。
+- **2025 版国密标准文档同步**：更新文档库统计与标准对照表，同步 `GM/T 0031-2025`（安全电子签章，替代废止的 2014 版）、`GM/T 0044.1~4-2025`（SM9，替代废止的 2016 版）、`GM/T 0006-2023`、`GM/T 0028-2024` 与 `GM/Y 5001-2025` 版本依据及实现边界。
 - 修复 TypeScript SM4-CTR 与 SM4-GCM 计数器跨 `0xff` 字节进位丢失问题：此前对 `Uint8Array` 执行 `++counter[i] !== 0` 因返回未截断的 `256` 导致高位不进位（影响 CTR 跨字节边界互操作及 GCM 单消息超过 4064 字节后的计数器进位）。新增 OpenSSL 3 交叉核验共享向量与 4112 字节 GCM 进位回归。
 - 强化 Java `SM2Signatures.derToRaw` 的规范化 DER 回编等价校验并统一封装 `GmkitException`，同时将 `SM2KeyOps` 非曲线公钥点解码异常统一包装为 `GmkitException`。
 - 补齐 RFC 8998 SM4-GCM/CCM、OpenSSL 3 SM4 CTR/CFB/OFB、ETSI/SAGE 128-EIA3 577-bit 非整字节标准向量及双端固定种子畸形输入与差分回归套件。
-
 - 修复 Java SM2 无点前缀密文的格式误判：X 坐标首字节为 `04` 时仍按完整曲线点校验恢复前缀，保留 C1C3C2/C1C2C3 兼容与 C3 完整性校验。新增固定临时标量项目回归，不改公开 API。
-
 - 修复 SM9 主密钥 PEM 导入：兼容 DER 省略标量前导零的规范编码，并拒绝原加密主密钥解析路径误报成功的错误输入。公开 API 和导出格式不变。
 - 增加固定标量、错误密码、非法标量、损坏封装与 PRF 省略兼容回归。这些是项目回归样本，不是 SM9 国标向量；native 行为由五平台 Action 验证。
-- 此处记录尚未发布的源码改动，不覆盖或替换已发布的 `0.10.1` 制品。
 
 ## 0.10.1 - 2026-07-20
 
