@@ -24,7 +24,7 @@ env:
 
 jobs:
   verify-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -73,7 +73,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux-x86_64
             generator: ''
           - os: ubuntu-24.04-arm
@@ -82,7 +82,7 @@ jobs:
           - os: macos-15-intel
             platform: darwin-x86_64
             generator: ''
-          - os: macos-14
+          - os: macos-15
             platform: darwin-aarch64
             generator: ''
           - os: windows-2022
@@ -114,6 +114,18 @@ jobs:
             $scriptArgs.Generator = '${{ matrix.generator }}'
           }
           ./scripts/sm9-native.ps1 @scriptArgs
+      - name: Setup Node for Linux ABI verification
+        if: startsWith(matrix.platform, 'linux-')
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - name: Verify Linux ELF dependencies and GLIBC baseline
+        if: startsWith(matrix.platform, 'linux-')
+        shell: bash
+        run: |
+          node scripts/verify-sm9-linux-abi.mjs \
+            --dir "packages/java/target/sm9-native/${{ matrix.platform }}/runtime" \
+            --max-glibc 2.34
       - name: Upload native runtime
         uses: actions/upload-artifact@v7
         with:
@@ -126,7 +138,7 @@ jobs:
     needs:
       - verify-release
       - build-native-runtimes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v5
@@ -187,13 +199,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux-x86_64
           - os: ubuntu-24.04-arm
             platform: linux-aarch64
           - os: macos-15-intel
             platform: darwin-x86_64
-          - os: macos-14
+          - os: macos-15
             platform: darwin-aarch64
           - os: windows-2022
             platform: windows-x86_64
@@ -226,6 +238,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw 'gmkit-sm9 aggregate JAR smoke test failed'
           }
+      - name: Smoke test aggregate JAR in glibc 2.34 minimum-baseline container
+        if: startsWith(matrix.platform, 'linux-')
+        shell: bash
+        run: |
+          jar_rel=$(ls aggregate/gmkit-sm9-*.jar | head -n 1)
+          test -n "$jar_rel"
+          docker run --rm \
+            -e LANG=C.UTF-8 \
+            -e LC_ALL=C.UTF-8 \
+            -v "${{ github.workspace }}:/work:ro" \
+            -w /work \
+            eclipse-temurin:17-jre-ubi9-minimal \
+            sh -ec '
+              glibc_ver=$(getconf GNU_LIBC_VERSION)
+              echo "Baseline container libc: $glibc_ver"
+              test "$glibc_ver" = "glibc 2.34"
+              java -Dgmkit.sm9.requireNative=true -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
+            '
 
   maven-central:
     if: >-
@@ -234,7 +264,7 @@ jobs:
     needs:
       - verify-release
       - test-packaged-runtime
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: maven-central
     steps:
       - uses: actions/checkout@v7

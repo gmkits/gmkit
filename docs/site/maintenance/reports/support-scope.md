@@ -38,7 +38,7 @@ tag: [支持矩阵, TypeScript, Java]
 - `gmkitx` 包声明 Node.js 18 及以上；CI 在 Node.js 18、20、22 上执行类型、测试和构建。
 - Monorepo 安装和文档构建使用 Node.js 22.15 及以上。
 - Java 主包保持 Java 8 API/字节码基线；CI 在 JDK 8、11、17、21、25 上测试。
-- SM9 native CI 覆盖 Linux x86_64/aarch64、macOS x86_64/aarch64、Windows x86_64。未进入矩阵的平台不属于已验证范围。
+- SM9 native CI 覆盖 Linux x86_64/aarch64（锁定 Ubuntu 24.04 LTS 构建基线，符号门禁 `GLIBC <= 2.34`，支持 `glibc >= 2.34` 的发行版如 RHEL 9 / Rocky 9、Ubuntu 22.04+、Debian 12+，不支持 Alpine/musl 或更低 glibc 预编译运行）、macOS x86_64/aarch64、Windows x86_64。未进入矩阵的平台不属于已验证范围。
 
 ## 不作出的承诺
 

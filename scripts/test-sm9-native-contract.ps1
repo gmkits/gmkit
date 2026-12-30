@@ -46,6 +46,10 @@ try {
         [IO.File]::WriteAllText((Join-Path $native $file), "fixture:$file")
     }
     Write-RuntimeManifest $resourceRoot
+    $propertiesText = Get-Content -LiteralPath (Join-Path $resourceRoot 'META-INF/gmkit/sm9-native.properties') -Raw
+    if ($propertiesText -notmatch 'linux\.build\.baseline=ubuntu-24\.04' -or $propertiesText -notmatch 'linux\.glibc\.max=2\.34') {
+        throw 'properties 缺少 Linux 构建基线或 GLIBC 上限声明'
+    }
     $manifest = Get-Content -LiteralPath (Join-Path $resourceRoot 'META-INF/gmkit/sm9-native.sha256')
     foreach ($file in @($nativeInfo.Bridge, $nativeInfo.Gmssl)) {
         $hash = (Get-FileHash -LiteralPath (Join-Path $native $file) -Algorithm SHA256).Hash.ToLowerInvariant()

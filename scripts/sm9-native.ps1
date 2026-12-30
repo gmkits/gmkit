@@ -213,6 +213,8 @@ function Write-RuntimeManifest {
         'bundle.format=1'
         'gmssl.version=3.1.1'
         "gmssl.commit=$GmsslRef"
+        'linux.build.baseline=ubuntu-24.04'
+        'linux.glibc.max=2.34'
         "platforms=$($platforms -join ',')"
         ''
     ) -join "`n"

@@ -53,6 +53,34 @@ public final class SM9PackagedRuntimeSmoke {
             if (!SM9.verify(imported, "用户-发布", message, signature)) {
                 throw new IllegalStateException("SM9 packaged Unicode PEM round-trip failed");
             }
+
+            String userKeyFile = pemDirectory.resolve("用户签名私钥.pem").toString();
+            signKey.exportEncryptedPrivateKeyInfoPem(password, userKeyFile);
+            try (SM9SignKey importedUserKey =
+                     SM9SignKey.importEncryptedPrivateKeyInfoPem(password, userKeyFile, "用户-发布");
+                 SM9Signature streaming = new SM9Signature(true)) {
+                streaming.update(message, 0, 10);
+                streaming.update(message, 10, message.length - 10);
+                byte[] streamedSig = streaming.sign(importedUserKey);
+                streaming.reset(false);
+                streaming.update(message);
+                if (!streaming.verify(streamedSig, imported, "用户-发布")) {
+                    throw new IllegalStateException("SM9 packaged streaming signature/reset verification failed");
+                }
+            }
+        }
+
+        SM9SignMasterKey closedHandle = SM9.generateSignMasterKey();
+        closedHandle.close();
+        closedHandle.close();
+        boolean postCloseRejected = false;
+        try {
+            closedHandle.extractKey("closed-check");
+        } catch (SM9Exception expected) {
+            postCloseRejected = true;
+        }
+        if (!postCloseRejected) {
+            throw new IllegalStateException("Closed SM9 handle must reject native operations");
         }
 
         System.out.println("SM9 packaged runtime passed: " + SM9.nativePlatform());

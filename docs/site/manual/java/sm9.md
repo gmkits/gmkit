@@ -21,15 +21,17 @@ SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.1`，依赖随 JAR 分发的本�
 
 <ApiTable label="SM9 本地动态库平台" min-width="62rem">
 
-| 平台标识 | 操作系统 | CPU |
-|:--|:--|:--|
-| `linux-x86_64` | Linux | x86-64 |
-| `linux-aarch64` | Linux | AArch64 |
-| `darwin-x86_64` | macOS | Intel x86-64 |
-| `darwin-aarch64` | macOS | Apple Silicon |
-| `windows-x86_64` | Windows | x86-64 |
+| 平台标识 | 操作系统 | CPU | 构建与最低 ABI 基线 |
+|:--|:--|:--|:--|
+| `linux-x86_64` | Linux (glibc) | x86-64 | Ubuntu 24.04 LTS 构建，`glibc >= 2.34` |
+| `linux-aarch64` | Linux (glibc) | AArch64 | Ubuntu 24.04 LTS 构建，`glibc >= 2.34` |
+| `darwin-x86_64` | macOS | Intel x86-64 | `macos-15-intel` 构建 |
+| `darwin-aarch64` | macOS | Apple Silicon | `macos-15` 构建 |
+| `windows-x86_64` | Windows | x86-64 | `windows-2022` MSVC x64 构建 |
 
 </ApiTable>
+
+**Linux ABI 边界：** 预编译 Linux 动态库在锁定的 `ubuntu-24.04` / `ubuntu-24.04-arm` 环境中构建，CI 通过 `readelf` 强制校验动态库仅依赖系统基础 `libc/libm/libdl/libpthread` 与内置 `libgmssl.so.3`，且所需符号版本不高于 `GLIBC_2.34`（信息写入 JAR 内 `META-INF/gmkit/sm9-native.properties`），同时在最低基线容器 `eclipse-temurin:17-jre-ubi9-minimal`（`glibc 2.34`，覆盖 RHEL 9 / Rocky 9、Ubuntu 22.04+、Debian 12+）与现代 Ubuntu 24.04（`glibc 2.39`）双环境中执行聚合 JAR 消费冒烟测试。Alpine Linux（`musl`）及低于 `glibc 2.34` 的旧发行版不在预编译 JAR 支持范围内；在这类环境部署时需自行按锁定 GmSSL commit 编译并通过 `-Dgmkit.sm9.native.path` 指定本地库。
 
 应用启动时按顺序记录：
 
