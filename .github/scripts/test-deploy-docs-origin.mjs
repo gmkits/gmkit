@@ -20,7 +20,7 @@ function bashPath(file) {
   return normalized.replace(/^([A-Za-z]):\//, (_, drive) => `/${drive.toLowerCase()}/`);
 }
 
-function run(envOverrides) {
+function run(envOverrides, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(gitBashCommand(), [script], {
       cwd: repoRoot,
@@ -37,6 +37,7 @@ function run(envOverrides) {
         DOCS_DEPLOY_MODE: envOverrides.mode ?? 'site',
         API_LANGUAGE: envOverrides.language ?? 'typescript',
         API_VERSION: envOverrides.version ?? '0.10.1',
+        ...extraEnv,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -58,6 +59,16 @@ try {
 
   const valid = await run({ sourceDir: site, remoteDir: '/home/gmkit-site/www/' });
   assert.equal(valid.code, 0, valid.stderr);
+
+  const scanFailure = path.join(temporary, 'scan-failure.sh');
+  await writeFile(scanFailure, 'ssh-keyscan() { echo "fixture: resolution failed" >&2; return 1; }\n');
+  const failedScan = await run({ sourceDir: site, remoteDir: '/home/gmkit-site/www/' }, {
+    DOCS_VALIDATE_ONLY: 'false',
+    BASH_ENV: bashPath(scanFailure),
+  });
+  assert.equal(failedScan.code, 1);
+  assert.match(failedScan.stderr, /fixture: resolution failed/);
+  assert.match(failedScan.stderr, /ssh-keyscan failed/);
 
   const wrongRemote = await run({ sourceDir: site, remoteDir: '/tmp/site/' });
   assert.notEqual(wrongRemote.code, 0);

@@ -110,7 +110,10 @@ touch "$observed_fingerprints"
 printf '%s\n' "$SSH_PRIVATE_KEY" > "$key_file"
 chmod 600 "$key_file"
 
-ssh-keyscan -T 15 "$SSH_REMOTE_HOST" > "$scan_file" 2>/dev/null
+ssh-keyscan -T 15 "$SSH_REMOTE_HOST" > "$scan_file" || {
+  echo "ssh-keyscan failed to retrieve the origin's SSH host key" >&2
+  exit 1
+}
 while IFS= read -r host_key; do
   [[ -n "$host_key" ]] || continue
   printf '%s\n' "$host_key" > "$temporary/host.key"
