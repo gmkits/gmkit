@@ -1,14 +1,18 @@
 package cn.gmkit.sm9;
 
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
 /**
  * SM9 用户签名私钥。
  * <p>
  * 由 {@link SM9SignMasterKey#extractKey(String)} 派生，或从加密 PEM 文件导入。
  * 持有一个指向 native 资源的句柄，使用完毕后应调用 {@link #close()} 释放（推荐使用
  * try-with-resources）。
- * 实例不是并发安全对象；{@code close()} 不得与实例的其它方法并发执行，调用方必须自行同步。
+ * 内部通过读写锁协调句柄访问与 {@link #close()}，避免并发释放导致底层悬垂指针或重复释放。
  */
 public final class SM9SignKey implements AutoCloseable {
+
+    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     private final String id;
 
@@ -40,9 +44,14 @@ public final class SM9SignKey implements AutoCloseable {
     public void exportEncryptedPrivateKeyInfoPem(String password, String file) {
         SM9Checks.requireNonBlank(password, "password");
         SM9Checks.requireNonBlank(file, "file");
-        int code = SM9NativeBridge.sm9SignKeyInfoEncryptToPem(handle(), password, file);
-        if (code != 1) {
-            throw new SM9Exception(SM9Messages.pemIo("sign key export", file));
+        lock.readLock().lock();
+        try {
+            int code = SM9NativeBridge.sm9SignKeyInfoEncryptToPem(handleLocked(), password, file);
+            if (code != 1) {
+                throw new SM9Exception(SM9Messages.pemIo("sign key export", file));
+            }
+        } finally {
+            lock.readLock().unlock();
         }
     }
 
@@ -66,7 +75,11 @@ public final class SM9SignKey implements AutoCloseable {
         return new SM9SignKey(handle, id);
     }
 
-    long handle() {
+    ReentrantReadWriteLock.ReadLock readLock() {
+        return lock.readLock();
+    }
+
+    long handleLocked() {
         if (closed || handle == 0L) {
             throw new SM9Exception(SM9Messages.handleClosed("SM9SignKey"));
         }
@@ -78,10 +91,19 @@ public final class SM9SignKey implements AutoCloseable {
      */
     @Override
     public void close() {
-        if (!closed && handle != 0L) {
-            SM9NativeBridge.sm9SignKeyFree(handle);
-            handle = 0L;
+        lock.writeLock().lock();
+        try {
+            if (!closed && handle != 0L) {
+                long toFree = handle;
+                handle = 0L;
+                closed = true;
+                SM9NativeBridge.sm9SignKeyFree(toFree);
+            } else {
+                handle = 0L;
+                closed = true;
+            }
+        } finally {
+            lock.writeLock().unlock();
         }
-        closed = true;
     }
 }

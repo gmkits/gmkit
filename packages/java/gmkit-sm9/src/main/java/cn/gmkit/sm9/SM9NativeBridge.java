@@ -131,18 +131,25 @@ final class SM9NativeBridge {
     static native void sm9SignMasterKeyFree(long masterKey);
 
     static int sm9SignMasterKeyInfoEncryptToPem(long masterKey, String pass, String file) {
-        return sm9SignMasterKeyInfoEncryptToPem0(
-                masterKey,
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9SignMasterKeyInfoEncryptToPem0(masterKey, passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native int sm9SignMasterKeyInfoEncryptToPem0(long masterKey, byte[] pass, byte[] file);
 
     static long sm9SignMasterKeyInfoDecryptFromPem(String pass, String file) {
-        return sm9SignMasterKeyInfoDecryptFromPem0(
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9SignMasterKeyInfoDecryptFromPem0(passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native long sm9SignMasterKeyInfoDecryptFromPem0(byte[] pass, byte[] file);
@@ -168,18 +175,25 @@ final class SM9NativeBridge {
     static native void sm9SignKeyFree(long signKey);
 
     static int sm9SignKeyInfoEncryptToPem(long signKey, String pass, String file) {
-        return sm9SignKeyInfoEncryptToPem0(
-                signKey,
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9SignKeyInfoEncryptToPem0(signKey, passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native int sm9SignKeyInfoEncryptToPem0(long signKey, byte[] pass, byte[] file);
 
     static long sm9SignKeyInfoDecryptFromPem(String pass, String file) {
-        return sm9SignKeyInfoDecryptFromPem0(
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9SignKeyInfoDecryptFromPem0(passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native long sm9SignKeyInfoDecryptFromPem0(byte[] pass, byte[] file);
@@ -213,18 +227,25 @@ final class SM9NativeBridge {
     static native void sm9EncMasterKeyFree(long masterKey);
 
     static int sm9EncMasterKeyInfoEncryptToPem(long masterKey, String pass, String file) {
-        return sm9EncMasterKeyInfoEncryptToPem0(
-                masterKey,
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9EncMasterKeyInfoEncryptToPem0(masterKey, passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native int sm9EncMasterKeyInfoEncryptToPem0(long masterKey, byte[] pass, byte[] file);
 
     static long sm9EncMasterKeyInfoDecryptFromPem(String pass, String file) {
-        return sm9EncMasterKeyInfoDecryptFromPem0(
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9EncMasterKeyInfoDecryptFromPem0(passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native long sm9EncMasterKeyInfoDecryptFromPem0(byte[] pass, byte[] file);
@@ -250,18 +271,25 @@ final class SM9NativeBridge {
     static native void sm9EncKeyFree(long encKey);
 
     static int sm9EncKeyInfoEncryptToPem(long encKey, String pass, String file) {
-        return sm9EncKeyInfoEncryptToPem0(
-                encKey,
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9EncKeyInfoEncryptToPem0(encKey, passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native int sm9EncKeyInfoEncryptToPem0(long encKey, byte[] pass, byte[] file);
 
     static long sm9EncKeyInfoDecryptFromPem(String pass, String file) {
-        return sm9EncKeyInfoDecryptFromPem0(
-                SM9Checks.utf8CString(pass, "password"),
-                SM9Checks.utf8CString(file, "file"));
+        byte[] passBytes = SM9Checks.utf8CString(pass, "password");
+        byte[] fileBytes = SM9Checks.utf8CString(file, "file");
+        try {
+            return sm9EncKeyInfoDecryptFromPem0(passBytes, fileBytes);
+        } finally {
+            java.util.Arrays.fill(passBytes, (byte) 0);
+        }
     }
 
     private static native long sm9EncKeyInfoDecryptFromPem0(byte[] pass, byte[] file);

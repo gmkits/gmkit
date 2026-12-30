@@ -30,6 +30,7 @@ public final class SM2Signatures {
      */
     public static byte[] normalizeToRequested(byte[] signature, SM2SignatureFormat format) {
         if (format == SM2SignatureFormat.DER) {
+            derToRaw(signature);
             return signature;
         }
         return derToRaw(signature);
@@ -45,17 +46,26 @@ public final class SM2Signatures {
      */
     public static byte[] normalizeToDer(byte[] signature, SM2SignatureInputFormat inputFormat) {
         if (inputFormat == SM2SignatureInputFormat.DER) {
+            derToRaw(signature);
             return signature;
         }
         if (inputFormat == SM2SignatureInputFormat.RAW) {
             return rawToDer(signature);
         }
         Checks.requireNonNull(signature, "Invalid SM2 signature: input");
+        if (looksLikeDerSignature(signature)) {
+            try {
+                derToRaw(signature);
+                return signature;
+            } catch (GmkitException ex) {
+                if (signature.length == SM2Domain.RAW_SIGNATURE_LENGTH) {
+                    return rawToDer(signature);
+                }
+                throw ex;
+            }
+        }
         if (signature.length == SM2Domain.RAW_SIGNATURE_LENGTH) {
             return rawToDer(signature);
-        }
-        if (looksLikeDerSignature(signature)) {
-            return signature;
         }
         throw new GmkitException(Messages.invalidSm2Signature());
     }
@@ -106,16 +116,24 @@ public final class SM2Signatures {
             throw new GmkitException(Messages.invalidSm2RawSignatureLength(SM2Domain.RAW_SIGNATURE_LENGTH));
         }
         try {
-            java.math.BigInteger[] rs = PlainDSAEncoding.INSTANCE.decode(SM2Domain.DOMAIN_PARAMS.getN(), rawSignature);
-            return StandardDSAEncoding.INSTANCE.encode(SM2Domain.DOMAIN_PARAMS.getN(), rs[0], rs[1]);
+            java.math.BigInteger n = SM2Domain.DOMAIN_PARAMS.getN();
+            java.math.BigInteger[] rs = PlainDSAEncoding.INSTANCE.decode(n, rawSignature);
+            if (rs == null || rs.length != 2 || rs[0] == null || rs[1] == null
+                || rs[0].signum() <= 0 || rs[1].signum() <= 0
+                || rs[0].compareTo(n) >= 0 || rs[1].compareTo(n) >= 0) {
+                throw new GmkitException(Messages.invalidSm2RawSignatureEncoding());
+            }
+            return StandardDSAEncoding.INSTANCE.encode(n, rs[0], rs[1]);
+        } catch (GmkitException ex) {
+            throw ex;
         } catch (IOException | RuntimeException ex) {
             throw new GmkitException(Messages.invalidSm2RawSignatureEncoding(), ex);
         }
     }
 
     static boolean looksLikeDerSignature(byte[] signature) {
-        return signature.length > 8
-            && signature.length != SM2Domain.RAW_SIGNATURE_LENGTH
+        return signature.length >= 8
+            && signature.length <= 72
             && signature[0] == 0x30;
     }
 }

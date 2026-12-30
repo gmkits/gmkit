@@ -70,4 +70,9 @@ final class SM9Messages {
         return "SM9 " + operation + " 处理 PEM 文件失败：" + file
                 + " / SM9 " + operation + " failed for PEM file: " + file;
     }
+
+    static String publicOnlyMasterKey(String operation) {
+        return "当前 SM9 主密钥仅包含公开部分，不支持执行 " + operation
+                + " / public-only SM9 master key cannot perform " + operation;
+    }
 }

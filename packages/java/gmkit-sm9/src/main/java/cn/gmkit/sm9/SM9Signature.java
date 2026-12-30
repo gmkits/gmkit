@@ -1,11 +1,13 @@
 package cn.gmkit.sm9;
 
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
 /**
  * SM9 签名 / 验签上下文，支持流式 {@code update} 处理大数据。
  * <p>
  * 创建时通过 {@code doSign} 指定模式：{@code true} 为签名，{@code false} 为验签。
  * 使用完毕后应调用 {@link #close()} 释放 native 资源（推荐使用 try-with-resources）。
- * 同一个上下文不能与 {@code close()} 并发使用；调用方应在单线程或外部同步下管理句柄。
+ * 内部使用独占锁串行化状态变更与 {@link #close()}，防止并发释放引发底层悬垂指针。
  *
  * <h2>典型用法</h2>
  * <pre>{@code
@@ -20,6 +22,8 @@ package cn.gmkit.sm9;
  * }</pre>
  */
 public final class SM9Signature implements AutoCloseable {
+
+    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     private long ctx;
 
@@ -71,23 +75,28 @@ public final class SM9Signature implements AutoCloseable {
      * @throws SM9Exception 上下文已关闭或 native 初始化失败时抛出
      */
     public void reset(boolean doSign) {
-        ctx();
-        // 先初始化新的 native context；失败时保留旧句柄和旧状态，避免半初始化对象继续被使用。
-        long next = SM9NativeBridge.sm9SignCtxNew();
-        if (next == 0L) {
-            throw new SM9Exception(SM9Messages.operationReturnedNull("sign ctx reset"));
-        }
+        lock.writeLock().lock();
         try {
-            init(next, doSign);
-        } catch (RuntimeException ex) {
-            SM9NativeBridge.sm9SignCtxFree(next);
-            throw ex;
+            ctxLocked();
+            // 先初始化新的 native context；失败时保留旧句柄和旧状态，避免半初始化对象继续被使用。
+            long next = SM9NativeBridge.sm9SignCtxNew();
+            if (next == 0L) {
+                throw new SM9Exception(SM9Messages.operationReturnedNull("sign ctx reset"));
+            }
+            try {
+                init(next, doSign);
+            } catch (RuntimeException ex) {
+                SM9NativeBridge.sm9SignCtxFree(next);
+                throw ex;
+            }
+            long previous = ctx;
+            ctx = next;
+            SM9NativeBridge.sm9SignCtxFree(previous);
+            this.doSign = doSign;
+            this.finished = false;
+        } finally {
+            lock.writeLock().unlock();
         }
-        long previous = ctx;
-        ctx = next;
-        SM9NativeBridge.sm9SignCtxFree(previous);
-        this.doSign = doSign;
-        this.finished = false;
     }
 
     /**
@@ -113,17 +122,22 @@ public final class SM9Signature implements AutoCloseable {
      */
     public SM9Signature update(byte[] data, int offset, int length) {
         SM9Checks.requireRange(data, offset, length, "data range");
-        ensureReady();
-        if (length == 0) {
+        lock.writeLock().lock();
+        try {
+            ensureReadyLocked();
+            if (length == 0) {
+                return this;
+            }
+            int code = doSign
+                    ? SM9NativeBridge.sm9SignUpdate(ctx, data, offset, length)
+                    : SM9NativeBridge.sm9VerifyUpdate(ctx, data, offset, length);
+            if (code != 1) {
+                throw new SM9Exception(SM9Messages.operationFailed(doSign ? "sign update" : "verify update", code));
+            }
             return this;
+        } finally {
+            lock.writeLock().unlock();
         }
-        int code = doSign
-                ? SM9NativeBridge.sm9SignUpdate(ctx, data, offset, length)
-                : SM9NativeBridge.sm9VerifyUpdate(ctx, data, offset, length);
-        if (code != 1) {
-            throw new SM9Exception(SM9Messages.operationFailed(doSign ? "sign update" : "verify update", code));
-        }
-        return this;
     }
 
     /**
@@ -136,16 +150,26 @@ public final class SM9Signature implements AutoCloseable {
      * @throws SM9Exception 私钥为空/已关闭、模式错误、上下文已完成/关闭或 native 签名失败时抛出
      */
     public byte[] sign(SM9SignKey signKey) {
-        ensureMode(true, "sign");
-        SM9Checks.requireNonNull(signKey, "signKey");
-        long keyHandle = signKey.handle();
-        // 参数/句柄检查失败时尚未调用 JNI finish，保留累计消息以便用有效密钥重试。
-        finished = true;
-        byte[] signature = SM9NativeBridge.sm9SignFinish(ctx, keyHandle);
-        if (signature == null) {
-            throw new SM9Exception(SM9Messages.operationReturnedNull("sign finish"));
+        lock.writeLock().lock();
+        try {
+            ensureModeLocked(true, "sign");
+            SM9Checks.requireNonNull(signKey, "signKey");
+            signKey.readLock().lock();
+            try {
+                long keyHandle = signKey.handleLocked();
+                // 参数/句柄检查失败时尚未调用 JNI finish，保留累计消息以便用有效密钥重试。
+                finished = true;
+                byte[] signature = SM9NativeBridge.sm9SignFinish(ctx, keyHandle);
+                if (signature == null) {
+                    throw new SM9Exception(SM9Messages.operationReturnedNull("sign finish"));
+                }
+                return signature;
+            } finally {
+                signKey.readLock().unlock();
+            }
+        } finally {
+            lock.writeLock().unlock();
         }
-        return signature;
     }
 
     /**
@@ -160,33 +184,42 @@ public final class SM9Signature implements AutoCloseable {
      * @throws SM9Exception 参数无效、主公钥已关闭、模式错误或上下文已完成/关闭时抛出
      */
     public boolean verify(byte[] signature, SM9SignMasterKey masterPublicKey, String id) {
-        ensureMode(false, "verify");
-        SM9Checks.requireNonEmpty(signature, "signature");
-        SM9Checks.requireNonNull(masterPublicKey, "masterPublicKey");
-        String userId = SM9Checks.requireNonBlank(id, "id");
-        long keyHandle = masterPublicKey.handle();
-        byte[] idBytes = SM9Checks.utf8Bytes(userId);
-        finished = true;
-        int code = SM9NativeBridge.sm9VerifyFinish(
-            ctx, signature, keyHandle, idBytes);
-        return code == 1;
+        lock.writeLock().lock();
+        try {
+            ensureModeLocked(false, "verify");
+            SM9Checks.requireNonEmpty(signature, "signature");
+            SM9Checks.requireNonNull(masterPublicKey, "masterPublicKey");
+            String userId = SM9Checks.requireNonBlank(id, "id");
+            byte[] idBytes = SM9Checks.utf8Bytes(userId);
+            masterPublicKey.readLock().lock();
+            try {
+                long keyHandle = masterPublicKey.handleLocked();
+                finished = true;
+                int code = SM9NativeBridge.sm9VerifyFinish(ctx, signature, keyHandle, idBytes);
+                return code == 1;
+            } finally {
+                masterPublicKey.readLock().unlock();
+            }
+        } finally {
+            lock.writeLock().unlock();
+        }
     }
 
-    private void ensureReady() {
-        ctx();
+    private void ensureReadyLocked() {
+        ctxLocked();
         if (finished) {
             throw new SM9Exception(SM9Messages.signatureFinished());
         }
     }
 
-    private void ensureMode(boolean requiredMode, String operation) {
-        ensureReady();
+    private void ensureModeLocked(boolean requiredMode, String operation) {
+        ensureReadyLocked();
         if (doSign != requiredMode) {
             throw new SM9Exception(SM9Messages.wrongSignatureMode(operation, doSign));
         }
     }
 
-    private long ctx() {
+    private long ctxLocked() {
         if (closed || ctx == 0L) {
             throw new SM9Exception(SM9Messages.handleClosed("SM9Signature"));
         }
@@ -198,10 +231,19 @@ public final class SM9Signature implements AutoCloseable {
      */
     @Override
     public void close() {
-        if (!closed && ctx != 0L) {
-            SM9NativeBridge.sm9SignCtxFree(ctx);
-            ctx = 0L;
+        lock.writeLock().lock();
+        try {
+            if (!closed && ctx != 0L) {
+                long toFree = ctx;
+                ctx = 0L;
+                closed = true;
+                SM9NativeBridge.sm9SignCtxFree(toFree);
+            } else {
+                ctx = 0L;
+                closed = true;
+            }
+        } finally {
+            lock.writeLock().unlock();
         }
-        closed = true;
     }
 }
