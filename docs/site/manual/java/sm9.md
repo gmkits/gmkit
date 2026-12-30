@@ -1,6 +1,6 @@
 ---
 title: Java SM9 使用手册
-description: 使用 GMKit Java 0.10.1 检查平台，管理 KGC、身份密钥、签名、IBE、PEM 和本地句柄。
+description: 使用 GMKit Java 0.10.2 检查平台，管理 KGC、身份密钥、签名、IBE、PEM 和本地句柄。
 pageInfo: false
 contributors: false
 editLink: false
@@ -11,13 +11,13 @@ tag: [SM9, IBE, PEM]
 
 # Java SM9 使用手册
 
-SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.1`，依赖随 JAR 分发的本地动态库。0.10.1 提供签名/验签和基于身份的加密（IBE），不提供 SM9 密钥交换。
+SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.2`，依赖随 JAR 分发的本地动态库。0.10.2 提供签名/验签和基于身份的加密（IBE），不提供 SM9 密钥交换。
 
 在采用 SM9 前，先确认对端实现、密钥生成中心（KGC）职责、主密钥保管、身份编码、支持平台和合规要求。不能只因为 API 可调用就省略协议设计。
 
 ## 支持平台与启动检查
 
-0.10.1 构建流水线覆盖：
+0.10.2 构建流水线覆盖：
 
 <ApiTable label="SM9 本地动态库平台" min-width="62rem">
 
@@ -88,7 +88,7 @@ SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.1`，依赖随 JAR 分发的本�
 3. 使用 SM9 IBE 保护短 SM4 会话 key。
 4. 接收方以身份私钥恢复会话 key，再完成 GCM 认证解密。
 
-GMKit 0.10.1 没有公开 SM9 + SM4 组合载荷类型；应用必须定义带 schema 版本的协议。
+GMKit 0.10.2 没有公开 SM9 + SM4 组合载荷类型；应用必须定义带 schema 版本的协议。
 
 ## PEM
 

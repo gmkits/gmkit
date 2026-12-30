@@ -80,6 +80,7 @@ TypeScript 与 Java 使用同一份共享向量验证长 EEA3 输出，页面不
 
 ## 验证依据
 
+- `GB/T 33133.1-2016` / `GB/T 33133.2~3-2021` / `GM/T 0001.1~3-2012`（注：新增的 `GM/T 0001.4-2024` 鉴别式加密机制与 ZUC-256 当前不在实现范围内）
 - [3GPP TS 35.221 - 128-EEA3](https://www.3gpp.org/DynaReport/35221.htm)
 - [3GPP TS 35.222 - 128-EIA3](https://www.3gpp.org/DynaReport/35222.htm)
 - [共享互操作向量](/standards/interop-vectors)

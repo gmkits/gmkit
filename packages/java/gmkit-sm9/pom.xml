@@ -7,7 +7,7 @@
     <parent>
         <groupId>cn.gmkit</groupId>
         <artifactId>gmkit-parent</artifactId>
-        <version>0.10.1</version>
+        <version>0.10.2</version>
     </parent>
 
     <artifactId>gmkit-sm9</artifactId>
@@ -36,18 +36,11 @@
                 <directory>${project.build.directory}/generated-resources/sm9-runtime</directory>
             </resource>
             <resource>
-                <directory>${maven.multiModuleProjectDirectory}</directory>
+                <directory>${project.basedir}/..</directory>
                 <includes>
                     <include>LICENSE</include>
                 </includes>
                 <targetPath>META-INF</targetPath>
-            </resource>
-            <resource>
-                <directory>${maven.multiModuleProjectDirectory}</directory>
-                <includes>
-                    <include>LICENSE</include>
-                </includes>
-                <targetPath>META-INF/licenses/gmssl</targetPath>
             </resource>
         </resources>
         <plugins>
@@ -62,6 +55,17 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Automatic-Module-Name>cn.gmkit.sm9</Automatic-Module-Name>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

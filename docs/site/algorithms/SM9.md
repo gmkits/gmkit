@@ -9,7 +9,7 @@ tag: [SM9, Java, JNI, GmSSL]
 
 # SM9 标识密码算法
 
-SM9 使用身份字符串参与密钥派生和密码运算。GMKit 当前只通过 Java 制品 `cn.gmkit:gmkit-sm9:0.10.1` 提供签名、验签、基于身份的加密（IBE）、PEM 和流式签名；底层由 JNI 调用随 JAR 分发的 GmSSL 本地动态库。`gmkitx` 不提供 SM9、WASM 占位或浏览器降级实现。
+SM9 使用身份字符串参与密钥派生和密码运算。对应现行标准为 `GB/T 38635.1~2-2020`、`GM/T 0044.1~4-2025`（替代已废止的 `GM/T 0044.1~4-2016`）以及参数定义标准 `GM/T 0044.5-2016`。GMKit 当前只通过 Java 制品 `cn.gmkit:gmkit-sm9:0.10.2` 提供签名、验签、基于身份的加密（IBE）、PEM 和流式签名；底层由 JNI 调用随 JAR 分发的 GmSSL 本地动态库。`gmkitx` 不提供 SM9、WASM 占位或浏览器降级实现。
 
 <div class="doc-path-grid doc-path-grid-compact">
   <a class="doc-path-card" href="/manual/java/api/sm9.html">
@@ -104,7 +104,8 @@ IBE 的 255 字节上限适合保护短会话材料，不适合直接处理文�
 ## 句柄与 PEM 边界
 
 - 主密钥、用户私钥和签名上下文持有 native handle，使用 try-with-resources；`close()` 可重复调用。
-- 所有 native 句柄对象都不是并发安全类型；`close()` 不得与任何实例方法并发执行，调用方负责外部同步或所有权转移。
+- 句柄封装内部通过读写锁协调 JNI 调用与 `close()`，防止并发关闭造成底层悬垂指针或重复释放；`SM9Signature` 流式上下文在单次签名或验签任务中仍应按单任务独占使用。
+- 通过 `importPublicMasterKeyPem` 导入的公开主密钥只用于验签或 IBE 加密；对其调用 `extractKey` 或 `exportEncryptedMasterKeyInfoPem` 会直接抛出 `SM9Exception`。
 - 关闭后再次执行 native 操作会抛 `SM9Exception`；`getId()` 仍可读取已保存的 Java 元数据。不要把同一句柄交给多个都负责关闭它的组件。
 - JAR 内置 runtime 的两个文件都经 SHA-256 清单校验后才加载。清单用于发现缺失和内容损坏，不替代制品签名；显式路径和系统库由部署方验证来源，不套用 JAR 内清单。
 - PEM 口令和路径按 UTF-8 处理；Windows native 使用宽字符文件 API。口令或路径包含 NUL 时拒绝。

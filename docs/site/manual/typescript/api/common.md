@@ -23,7 +23,7 @@ tag:
 这些函数大多不保存状态，但 `setTextCodec`、`configureRNG` 和 `setCustomRNG` 会改变当前模块实例的全局配置。应用应在启动阶段统一配置，不要在并发请求中反复切换。
 
 ::: tip 本页适用范围
-以下签名和行为按 `gmkitx 0.10.1` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定。
+以下签名和行为按 `gmkitx 0.10.2` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定。
 :::
 
 ::: tip 先看数据边界
@@ -729,7 +729,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 </ApiTable>
 
-弃用只影响迁移提示，不改变 0.10.1 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
+弃用只影响迁移提示，不改变 0.10.2 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
 
 </details>
 

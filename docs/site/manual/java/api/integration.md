@@ -22,7 +22,7 @@ tag:
 这套 API 适合已经载入内存的订单、消息和文件片段。它是一次性内存接口，不提供流式文件读写，也不负责证书校验、key id、密钥轮换或跨服务序列化。
 
 ::: tip 先确定载荷格式
-完整流程、字段落库和篡改失败见 [Java SM2 + SM4 使用手册](/manual/java/hybrid.html)。本页只解释两个公开类型及其成员，不把对象的 `toString()` 当作协议格式。0.10.1 的默认配置是 `SM2-C1C3C2 + SM4-GCM + 12 字节随机 nonce + 16 字节 tag`。
+完整流程、字段落库和篡改失败见 [Java SM2 + SM4 使用手册](/manual/java/hybrid.html)。本页只解释两个公开类型及其成员，不把对象的 `toString()` 当作协议格式。0.10.2 的默认配置是 `SM2-C1C3C2 + SM4-GCM + 12 字节随机 nonce + 16 字节 tag`。
 :::
 
 ## 两个公开类型
@@ -78,9 +78,9 @@ public SM2Sm4Hybrid(GmSecurityContext securityContext);
 
 </ApiTable>
 
-传自定义 `SM4Options` 时保留 mode、padding、AAD 和 tag 长度。需要 IV/nonce 但未提供时会自动生成：GCM/CCM 为 12 字节，CBC/CTR/CFB/OFB 为 16 字节，ECB 不生成。
+传自定义 `SM4Options` 时仅允许选择受认证的 AEAD 模式（`GCM` 或 `CCM`），并保留 AAD 与合法 tag 长度（`GCM` 模式下固定要求 16 字节 tag，以阻断标签截断攻击；`CCM` 模式默认 16 字节）。若未显式传入 nonce，组合入口会使用安全上下文自动生成 12 字节随机 nonce。
 
-加密 options 中不能预先放入非空 tag；底层 SM4 会拒绝这种配置。改用 CBC、CTR、CFB 或 OFB 时，返回载荷没有认证 tag，调用方必须依照既有协议提供完整性保护。
+加密 options 中不能预先放入非空 tag，也不能传入 `ECB`、`CBC`、`CTR`、`CFB`、`OFB` 等未认证模式；加解密两侧均会抛出 `GmkitException`，防止攻击者篡改载荷中的 `mode` 字段绕过 AEAD 完整性校验。
 
 ## 加密 API
 
@@ -335,7 +335,7 @@ AAD 不会被加密，应只放允许公开但必须防篡改的协议字段。�
 | 会话 key 密文损坏、SM2 C3 校验失败 | SM2 阶段抛出 `GmkitException` |
 | GCM/CCM 的 IV、AAD、ciphertext 或 tag 被修改 | SM4 阶段抛出 `GmkitException`，不返回明文 |
 | payload 缺失所选模式必需的 IV/tag | 抛出 `GmkitException` |
-| 自定义非 AEAD 模式密文被修改 | 不保证报错，必须由外层协议认证 |
+| 加密或解密传入非 AEAD 模式（ECB/CBC/CTR/CFB/OFB）或少于 16 字节的 GCM tag | 抛出 `GmkitException`，阻断模式降级与标签截断 |
 | 文本解密使用错误 Charset | 可能产生替换字符，不属于密码校验失败 |
 
 </ApiTable>

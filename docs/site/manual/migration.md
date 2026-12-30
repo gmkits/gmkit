@@ -1,6 +1,6 @@
 ---
 title: GMKit 旧系统迁移
-description: 将 GMKit 0.10.1 的弃用别名、自动识别和非标准兼容入口迁移到明确 API。
+description: 将 GMKit 0.10.2 的弃用别名、自动识别和非标准兼容入口迁移到明确 API。
 pageInfo: false
 contributors: false
 editLink: false
@@ -17,7 +17,7 @@ tag: [弃用, 兼容, 升级]
 
 ## TypeScript 无前缀别名
 
-下列别名在 0.10.1 仍可运行，但已弃用：
+下列别名在 0.10.2 仍可运行，但已弃用：
 
 <ApiTable label="TypeScript 无前缀别名迁移" min-width="66rem">
 
@@ -57,7 +57,7 @@ tag: [弃用, 兼容, 升级]
 旧系统可能只存一个字符串，没有 `encoding`、签名结构或 SM2 密文排列。迁移按以下顺序：
 
 1. 从当前生产数据抽取不含密钥和隐私的格式样本。
-2. 用 0.10.1 固定版本写回归测试，记录实际是 Hex/Base64、RAW/DER、C1C3C2/C1C2C3。
+2. 用 0.10.2 固定版本写回归测试，记录实际是 Hex/Base64、RAW/DER、C1C3C2/C1C2C3。
 3. 新增 `schema`、`encoding`、`signatureFormat` 或 `cipherMode` 字段。
 4. 过渡期“旧记录双读，新记录单写”：旧 schema 可按已锁定顺序读取，新 schema 只按显式字段读取。
 5. 统计旧 schema 清零后删除自动识别分支。
@@ -103,7 +103,7 @@ e = SM3(M)
 
 ## 空用户标识
 
-Java `SM2.GM_2023_USER_ID` 的值是空字符串，但 0.10.1 的 `SM2SignOptions.Builder` 和 `SM2VerifyOptions.Builder` 会把空字符串重新映射为 `SM2.DEFAULT_USER_ID`。因此它不能产生独立的空 ID 语义，且已弃用。
+Java `SM2.GM_2023_USER_ID` 的值是空字符串，但 0.10.2 的 `SM2SignOptions.Builder` 和 `SM2VerifyOptions.Builder` 会把空字符串重新映射为 `SM2.DEFAULT_USER_ID`。因此它不能产生独立的空 ID 语义，且已弃用。
 
 TypeScript 同样用 `options.userId || DEFAULT_USER_ID` 处理空字符串。
 

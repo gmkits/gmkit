@@ -1,14 +1,15 @@
 # CHANGELOG
 
-## 未发布
+## 0.10.2 - 2026-12-30
 
+- **混合加密 `SM2Sm4Hybrid` 强制 AEAD 认证模式**：加密与解密侧均要求 `GCM`（固定 16 字节认证标签）或 `CCM`，在 SM2 私钥解封前拒绝篡改 `mode` 为 `CTR`/`CBC` 等未认证模式的载荷及截断标签；前置校验接收方公钥并在 `finally` 中清零一次性 SM4 会话密钥。
+- **`gmkit-sm9` 句柄并发防护、公开主密钥保护与 JNI/加载器加固**：为全部 SM9 `AutoCloseable` 句柄引入读写锁，阻止并发 `close()` 导致的重复释放与悬垂指针；拦截对仅公开主密钥调用私钥派生或加密导出；`gmkitsm9.c` 全面改用 `volatile` `secure_free` 清零敏感结构、收紧导出私钥 PEM 文件权限（`0600`）并检查 `fclose`；`SM9NativeLoader` 支持流式 SHA-256 校验并在失败时即时清理临时文件。
+- **修复 `SM2Ciphertexts` ASN.1 DER `C1C2C3` 编码顺序**：统一按 `GM/T 0009-2023` §7.2 `SEQUENCE { XCoordinate, YCoordinate, HASH, CipherText }` 编解码。
+- **编码与签名校验修复**：修复 `ByteEncodings.decodeAuto` 对 `0x` 开头合法 Base64 字符串的 Hex 误判；`SM2Signatures` 拒绝全零 Raw 签名，并在 `AUTO` 模式下支持识别 64 字节规范化 DER 签名；`BcProviders.registerIfNeeded(null)` 统一抛出 `GmkitException`。
+- **依赖与制品元数据治理**：升级 `bcprov-jdk15to18` 至 `1.87`，移除 `gmkit` 主包未使用的 `bcpkix`/`bcutil` 依赖，为主包与 `gmkit-sm9` 补齐 `Automatic-Module-Name`，更新 Apache-2.0 版权署名并独立打包上游 GmSSL 许可证。
 - 强化 `SM2Signatures.derToRaw` 规范化 DER 校验（拒绝非 `SEQUENCE` 标签、BER 非最小长度及整数冗余前导零）并统一抛出 `GmkitException`；将 `SM2KeyOps` 非曲线公钥点解码异常统一封装为 `GmkitException`。
-
-- 修复无 `04` 点前缀的 SM2 密文在 X 坐标首字节恰为 `04` 时偶发解密失败的问题；两个排列模式都有确定性回归及篡改拒绝断言。固定 k=11 仅为测试夹具，不能用于真实加密。
-
-- SM9 签名/加密主密钥导入改用受检查的 JNI 解析路径，修复固定 GmSSL 版本要求 DER 标量恰为 32 字节导致的导出后无法重新导入问题，以及加密主密钥解析失败时误返回成功的问题。
-- 保留 GmSSL PEM/PBES2 导出格式和 PRF 省略时的 SM3 兼容行为；拒绝零、负数、超宽/越界标量和损坏结构，并清理敏感缓冲区。
-- 固定标量回归明确为项目 fixture；BC 仅用于测试生成加密封装，不新增生产依赖。现有 `0.10.1` 制品不变，待后续版本发布。
+- 修复无 `04` 点前缀的 SM2 密文在 X 坐标首字节恰为 `04` 时偶发解密失败的问题；两个排列模式都有确定性回归及篡改拒绝断言。
+- SM9 签名/加密主密钥导入改用受检查的 JNI 解析路径，修复固定 GmSSL 版本要求 DER 标量恰为 32 字节导致的导出后无法重新导入问题，以及加密主密钥解析失败时误返回成功的问题；保留 GmSSL PEM/PBES2 导出格式和 PRF 省略时的 SM3 兼容行为。
 
 ## 0.10.1 - 2026-07-20
 

@@ -1,6 +1,6 @@
 ---
 title: GMKit 使用手册
-description: 从安装验证到协议接入和高级能力，按任务学习 GMKit 0.10.1 的 TypeScript 与 Java 用法。
+description: 从安装验证到协议接入和高级能力，按任务学习 GMKit 0.10.2 的 TypeScript 与 Java 用法。
 pageInfo: false
 contributors: false
 editLink: false
@@ -15,7 +15,7 @@ tag:
 
 # GMKit 使用手册
 
-本手册只描述已发布的 GMKit `0.10.1`。先完成五分钟快速入门，再按业务任务选择语言章节；需要逐成员签名时进入 API 说明书。
+本手册只描述已发布的 GMKit `0.10.2`。先完成五分钟快速入门，再按业务任务选择语言章节；需要逐成员签名时进入 API 说明书。
 
 ## 阅读顺序
 
@@ -31,12 +31,12 @@ tag:
 
 <div class="doc-path-grid">
   <a class="doc-path-card" href="/manual/typescript/">
-    <span class="doc-path-label">gmkitx · 0.10.1</span>
+    <span class="doc-path-label">gmkitx · 0.10.2</span>
     <strong>TypeScript 使用手册</strong>
     <small>Node.js、浏览器、显式编码、SM2、SM3、SM4、ZUC、SHA 与高级运行环境。</small>
   </a>
   <a class="doc-path-card" href="/manual/java/">
-    <span class="doc-path-label">cn.gmkit · 0.10.1</span>
+    <span class="doc-path-label">cn.gmkit · 0.10.2</span>
     <strong>Java 使用手册</strong>
     <small>Java 8、Provider、安全上下文、SM2、SM3、SM4、ZUC、SM9 和混合加密。</small>
   </a>

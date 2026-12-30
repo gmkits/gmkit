@@ -12,7 +12,7 @@ GMKit Java 主包提供 SM2、SM3、SM4、ZUC 和 SM2 + SM4 混合加密；SM9 �
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.1</version>
+  <version>0.10.2</version>
 </dependency>
 ```
 
@@ -22,7 +22,7 @@ GMKit Java 主包提供 SM2、SM3、SM4、ZUC 和 SM2 + SM4 混合加密；SM9 �
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.1</version>
+  <version>0.10.2</version>
 </dependency>
 ```
 

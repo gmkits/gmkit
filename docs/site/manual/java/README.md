@@ -1,6 +1,6 @@
 ---
 title: Java 使用手册
-description: 从依赖和 Provider 校验开始，按业务任务使用 GMKit Java 0.10.1。
+description: 从依赖和 Provider 校验开始，按业务任务使用 GMKit Java 0.10.2。
 pageInfo: false
 contributors: false
 editLink: false
@@ -16,7 +16,7 @@ tag:
 
 # Java 使用手册
 
-本手册只描述 `0.10.1` 已发布行为。主包提供 SM2、SM3、SM4、ZUC 和混合加密；SM9 是包含本地动态库（native）的独立制品。
+本手册只描述 `0.10.2` 已发布行为。主包提供 SM2、SM3、SM4、ZUC 和混合加密；SM9 是包含本地动态库（native）的独立制品。
 
 ## 选择制品
 
@@ -26,7 +26,7 @@ tag:
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.1</version>
+  <version>0.10.2</version>
 </dependency>
 ```
 
@@ -36,7 +36,7 @@ tag:
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.1</version>
+  <version>0.10.2</version>
 </dependency>
 ```
 

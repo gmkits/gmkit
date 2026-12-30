@@ -1,6 +1,6 @@
 ---
 title: TypeScript ZUC 使用手册
-description: 使用 gmkitx 0.10.1 完成 ZUC-128 密钥流、流加解密、EEA3 和 EIA3。
+description: 使用 gmkitx 0.10.2 完成 ZUC-128 密钥流、流加解密、EEA3 和 EIA3。
 pageInfo: false
 contributors: false
 editLink: false
