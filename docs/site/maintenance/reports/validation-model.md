@@ -39,7 +39,7 @@ Java 主包按算法拆分标准向量、错误处理、公共契约和工具入
 | Go | `github.com/emmansun/gmsm v0.40.0` | SM3、SM4 标准向量 |
 | Python | `gmssl==3.2.2` | SM3、SM4 标准向量 |
 | Rust | RustCrypto `sm3 0.5.0`、`sm4 0.6.0` | SM3、SM4 标准向量 |
-| Java/Hutool | Hutool 5.8.43、BC 1.83 | SM3、SM4 标准向量和加载验证 |
+| Java/Hutool | Hutool 5.8.43、BC 1.87 | SM3、SM4 标准向量和加载验证 |
 | Web Crypto | 当前 Node.js `crypto.subtle` | AES-GCM、RSA-OAEP 往返 |
 
 这些 fixture 证明页面展示的固定依赖和最小调用可以运行，不代表外部库全部 API 已由 GMKit 审核，也不构成 SM2 跨语言互操作证明。

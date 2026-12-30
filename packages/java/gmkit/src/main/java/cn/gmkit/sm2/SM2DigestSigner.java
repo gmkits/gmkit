@@ -95,7 +95,7 @@ final class SM2DigestSigner implements ECConstants {
         BigInteger[] rs;
         try {
             rs = StandardDSAEncoding.INSTANCE.decode(domainParameters.getN(), derSignature);
-        } catch (IOException ex) {
+        } catch (IOException | RuntimeException ex) {
             return false;
         }
 

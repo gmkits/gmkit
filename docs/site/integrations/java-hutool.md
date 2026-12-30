@@ -22,7 +22,7 @@ tag: [Java, Hutool, Bouncy Castle, 互操作]
 <dependency>
   <groupId>org.bouncycastle</groupId>
   <artifactId>bcprov-jdk15to18</artifactId>
-  <version>1.83</version>
+  <version>1.87</version>
 </dependency>
 ```
 
