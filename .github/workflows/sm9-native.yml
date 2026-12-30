@@ -7,6 +7,8 @@ on:
       - 'packages/java/pom.xml'
       - 'scripts/sm9-native.ps1'
       - 'scripts/test-sm9-native-contract.ps1'
+      - 'scripts/verify-sm9-linux-abi.mjs'
+      - 'scripts/test-sm9-linux-abi.mjs'
       - '.github/workflows/sm9-native.yml'
   pull_request:
     paths:
@@ -14,6 +16,8 @@ on:
       - 'packages/java/pom.xml'
       - 'scripts/sm9-native.ps1'
       - 'scripts/test-sm9-native-contract.ps1'
+      - 'scripts/verify-sm9-linux-abi.mjs'
+      - 'scripts/test-sm9-linux-abi.mjs'
       - '.github/workflows/sm9-native.yml'
   workflow_dispatch:
 
@@ -35,7 +39,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux-x86_64
             generator: ''
           - os: ubuntu-24.04-arm
@@ -80,3 +84,34 @@ jobs:
             $scriptArgs.Generator = '${{ matrix.generator }}'
           }
           ./scripts/sm9-native.ps1 @scriptArgs
+
+      - name: Setup Node for Linux ABI verification
+        if: startsWith(matrix.platform, 'linux-')
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+
+      - name: Verify Linux ELF dependencies and GLIBC baseline
+        if: startsWith(matrix.platform, 'linux-')
+        shell: bash
+        run: |
+          node --test scripts/test-sm9-linux-abi.mjs
+          node scripts/verify-sm9-linux-abi.mjs \
+            --dir "packages/java/target/sm9-native/${{ matrix.platform }}/runtime" \
+            --max-glibc 2.39
+
+      - name: Smoke test packaged JAR in Ubuntu 24.04 baseline container
+        if: startsWith(matrix.platform, 'linux-')
+        shell: bash
+        run: |
+          jar_rel=$(ls packages/java/gmkit-sm9/target/gmkit-sm9-*.jar | grep -v -E '(-sources|-javadoc)\.jar$' | head -n 1)
+          test -n "$jar_rel"
+          docker run --rm \
+            -e LANG=C.UTF-8 \
+            -e LC_ALL=C.UTF-8 \
+            -v "${{ github.workspace }}:/work:ro" \
+            -w /work \
+            eclipse-temurin:17-jre-noble \
+            java -Dgmkit.sm9.requireNative=true \
+            -cp "${jar_rel}:packages/java/gmkit-sm9/target/test-classes" \
+            cn.gmkit.sm9.SM9PackagedRuntimeSmoke

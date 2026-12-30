@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { verifyLinuxRuntimeDirectory } from './verify-sm9-linux-abi.mjs'
 
 const nativeEntries = Object.freeze([
   'native/darwin-aarch64/libgmkitsm9.dylib',
@@ -86,6 +87,22 @@ async function verifySm9Jar(jarFile, gmsslCommit) {
     const properties = await readFile(join(extractDir, 'META-INF', 'gmkit', 'sm9-native.properties'), 'utf8')
     if (!properties.includes(`gmssl.commit=${gmsslCommit}`)) {
       throw new Error(`SM9 JAR 未记录 GmSSL commit ${gmsslCommit}`)
+    }
+    if (!properties.includes('linux.build.baseline=ubuntu-24.04') || !properties.includes('linux.glibc.max=2.39')) {
+      throw new Error('SM9 JAR 未记录 Linux 构建基线与 GLIBC 符号上限元数据')
+    }
+
+    let hasReadelf = false
+    try {
+      execFileSync('readelf', ['--version'], { stdio: 'ignore' })
+      hasReadelf = true
+    } catch {
+      hasReadelf = false
+    }
+    if (hasReadelf) {
+      for (const linuxPlatform of ['linux-x86_64', 'linux-aarch64']) {
+        verifyLinuxRuntimeDirectory(join(extractDir, 'native', linuxPlatform), '2.39')
+      }
     }
 
     const manifest = await readFile(join(extractDir, 'META-INF', 'gmkit', 'sm9-native.sha256'), 'utf8')

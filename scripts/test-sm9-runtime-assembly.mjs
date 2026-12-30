@@ -73,6 +73,9 @@ async function main() {
     for (const platform of Object.keys(platformFiles)) {
       if (!properties.includes(platform)) throw new Error(`平台未写入 properties：${platform}`)
     }
+    if (!properties.includes('linux.build.baseline=ubuntu-24.04') || !properties.includes('linux.glibc.max=2.39')) {
+      throw new Error('Linux 构建基线或 GLIBC 上限未写入 properties')
+    }
 
     await rm(path.join(input, 'windows-x86_64', 'gmssl.dll'))
     const missing = await runAssembler(input, path.join(root, 'missing-output'))

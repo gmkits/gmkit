@@ -84,6 +84,8 @@ async function main() {
     'bundle.format=1',
     `gmssl.version=${gmsslVersion}`,
     `gmssl.commit=${gmsslCommit}`,
+    'linux.build.baseline=ubuntu-24.04',
+    'linux.glibc.max=2.39',
     `platforms=${Object.keys(platformFiles).join(',')}`,
     '',
   ].join('\n')
