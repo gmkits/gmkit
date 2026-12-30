@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { auditCodeSamples } from './code-sample-audit.mjs';
+import { analyzeTypeScriptPublicApi } from './ts-api-symbols.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(docsRoot, '..', '..');
@@ -276,8 +277,8 @@ const manualCoverage = JSON.parse(await readFile(manualCoveragePath, 'utf8'));
 if (manualCoverage.schemaVersion !== 2) {
   failures.push(`api/manual-coverage.json schemaVersion 不支持: ${manualCoverage.schemaVersion}`);
 }
-if (manualCoverage.memberCoverage?.typescript !== 'typedoc-public-members'
-    || manualCoverage.memberCoverage?.java !== 'declared-public-members') {
+if (!['typedoc-public-members', 'compiler-symbol-members'].includes(manualCoverage.memberCoverage?.typescript)
+    || !['declared-public-members', 'doclet-public-members'].includes(manualCoverage.memberCoverage?.java)) {
   failures.push('api/manual-coverage.json 缺少双语言成员级覆盖策略');
 }
 
@@ -323,10 +324,14 @@ async function checkManualCoverage(language, entries, expectedSymbols) {
   return { assigned, pages };
 }
 
+const tsCompilerSymbols = analyzeTypeScriptPublicApi(
+  path.join(repoRoot, 'packages', 'ts', 'src', 'index.ts'),
+  path.join(repoRoot, 'packages', 'ts', 'tsconfig.json'),
+);
 const typescriptCoverage = await checkManualCoverage(
   'typescript',
   manualCoverage.typescript,
-  publicExportNames(publicEntry),
+  tsCompilerSymbols.rootExportNames,
 );
 const javaCoverage = await checkManualCoverage(
   'java',

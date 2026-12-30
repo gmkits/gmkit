@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { analyzeTypeScriptPublicApi } from '../../docs/site/scripts/ts-api-symbols.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const docsRoot = path.join(repoRoot, 'docs', 'site');
@@ -157,11 +158,11 @@ if (target === 'typescript') {
     ], { cwd: docsRoot });
 
     const documented = collectNames(JSON.parse(await readFile(reflection, 'utf8')));
-    const source = await readFile(entryPoint, 'utf8');
-    const missing = publicExportNames(source).filter((name) => !documented.has(name));
+    const compilerExports = analyzeTypeScriptPublicApi(entryPoint, snapshotTsconfig).rootExportNames;
+    const missing = compilerExports.filter((name) => !documented.has(name));
     if (missing.length > 0) throw new Error(`TypeDoc 缺少公开导出: ${missing.join(', ')}`);
     await requireFile(path.join(output, 'index.html'), 'TypeDoc 首页');
-    console.log(`[api-snapshot] TypeScript ${expectedVersion}: ${publicExportNames(source).length} 个顶层导出`);
+    console.log(`[api-snapshot] TypeScript ${expectedVersion}: ${compilerExports.length} 个编译器顶层导出`);
   } finally {
     await rm(temporary, { recursive: true, force: true });
     if (createdDependencyLink) await rm(dependencyLink, { recursive: true, force: true });

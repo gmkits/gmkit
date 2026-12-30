@@ -105,6 +105,7 @@ docs/site/.vuepress/.temp
 docs/site/.vuepress/.cache
 docs/site/.vuepress/public/api/
 docs/site/.vuepress/api-typescript.json
+docs/site/.vuepress/api-java-doclet.json
 
 # Sveltekit cache directory
 .svelte-kit/

@@ -1,6 +1,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { analyzeTypeScriptPublicApi, verifyTypeDocAgainstCompilerSymbols } from './ts-api-symbols.mjs';
+import { verifyJavaManualAgainstDoclet } from './java-api-doclet.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(docsRoot, '..', '..');
@@ -200,17 +202,16 @@ if (!javaVersion || javaCatalog?.version !== javaVersion) {
 
 const tsJsonPath = path.join(docsRoot, '.vuepress', 'api-typescript.json');
 const tsReflection = JSON.parse(await readFile(tsJsonPath, 'utf8'));
-const documentedNames = collectNames(tsReflection);
-const tsEntry = await readFile(path.join(repoRoot, 'packages', 'ts', 'src', 'index.ts'), 'utf8');
-for (const exported of publicExportNames(tsEntry)) {
-  if (!documentedNames.has(exported)) failures.push(`TypeDoc 缺少公开导出: ${exported}`);
-}
+const tsCompilerReport = analyzeTypeScriptPublicApi(
+  path.join(repoRoot, 'packages', 'ts', 'src', 'index.ts'),
+  path.join(repoRoot, 'packages', 'ts', 'tsconfig.json'),
+);
 for (const reflection of tsReflection.children ?? []) checkTypeDocSemantics(reflection);
 
 const manualCoverage = JSON.parse(await readFile(path.join(docsRoot, 'api', 'manual-coverage.json'), 'utf8'));
 if (manualCoverage.schemaVersion !== 2
-    || manualCoverage.memberCoverage?.typescript !== 'typedoc-public-members') {
-  failures.push('公共 API 覆盖数据未启用 TypeScript 成员级检查');
+    || !['typedoc-public-members', 'compiler-symbol-members'].includes(manualCoverage.memberCoverage?.typescript)) {
+  failures.push('公共 API 覆盖数据未启用 TypeScript 编译器符号成员级检查');
 }
 
 for (const [language, pages] of Object.entries(manualCoverage.semanticCoverage ?? {})) {
@@ -237,26 +238,21 @@ for (const [language, pages] of Object.entries(manualCoverage.semanticCoverage ?
     }
   }
 }
-const tsManualPage = new Map();
 const tsManualContents = new Map();
-for (const [relativePage, symbols] of Object.entries(manualCoverage.typescript ?? {})) {
-  const content = await readFile(path.join(docsRoot, relativePage), 'utf8');
-  tsManualContents.set(relativePage, content);
-  for (const symbol of symbols) tsManualPage.set(symbol, relativePage);
+for (const relativePage of Object.keys(manualCoverage.typescript ?? {})) {
+  tsManualContents.set(relativePage, await readFile(path.join(docsRoot, relativePage), 'utf8'));
 }
-for (const reflection of tsReflection.children ?? []) {
-  // 命名空间入口在总览，成员说明在对应算法页；不能因为入口页没有详情而跳过成员门禁。
-  const relativePage = manualCoverage.typescriptNamespacePages?.[reflection.name]
-    ?? tsManualPage.get(reflection.name);
-  const content = tsManualContents.get(relativePage);
-  if (!relativePage || !content) continue;
-  for (const member of reflection.children ?? []) {
-    const memberName = member.name === 'constructor' ? reflection.name : member.name;
-    if (!new RegExp(`\\b${memberName.replaceAll('$', '\\$')}\\b`).test(content)) {
-      failures.push(`${relativePage} 缺少 TypeScript 公共成员: ${reflection.name}.${member.name}`);
-    }
+for (const relativePage of Object.values(manualCoverage.typescriptNamespacePages ?? {})) {
+  if (!tsManualContents.has(relativePage)) {
+    tsManualContents.set(relativePage, await readFile(path.join(docsRoot, relativePage), 'utf8'));
   }
 }
+failures.push(...verifyTypeDocAgainstCompilerSymbols({
+  compilerReport: tsCompilerReport,
+  typeDocReflection: tsReflection,
+  manualCoverage,
+  manualPages: tsManualContents,
+}));
 
 const publicApi = path.join(docsRoot, '.vuepress', 'public', 'api');
 for (const entry of catalog.packages ?? []) {
@@ -274,8 +270,11 @@ await requireFile(path.join(publicApi, 'manifest.json'), 'API 生成清单');
 const apiManifest = JSON.parse(await readFile(path.join(publicApi, 'manifest.json'), 'utf8'));
 const tsSummary = apiManifest.packages?.find(({ id }) => id === 'typescript')?.apiSummary;
 const javaSummary = apiManifest.packages?.find(({ id }) => id === 'java')?.apiSummary;
-if (tsSummary?.typescriptRootExports !== publicExportNames(tsEntry).length) {
-  failures.push(`API 清单 TypeScript 导出数量不一致: manifest=${tsSummary?.typescriptRootExports ?? '<missing>'}, source=${publicExportNames(tsEntry).length}`);
+if (tsSummary?.typescriptRootExports !== tsCompilerReport.summary.typescriptRootExports) {
+  failures.push(`API 清单 TypeScript 导出数量不一致: manifest=${tsSummary?.typescriptRootExports ?? '<missing>'}, compiler=${tsCompilerReport.summary.typescriptRootExports}`);
+}
+if (tsSummary?.typescriptPublicMembers !== tsCompilerReport.summary.typescriptPublicMembers) {
+  failures.push(`API 清单 TypeScript 公共成员数量不一致: manifest=${tsSummary?.typescriptPublicMembers ?? '<missing>'}, compiler=${tsCompilerReport.summary.typescriptPublicMembers}`);
 }
 
 // 生成 API 与中文详解分离：每个公开成员必须在对应手册 API 页面出现，
@@ -292,6 +291,27 @@ for (const relativePage of requiredApiPageFiles) {
 if (!Number.isSafeInteger(javaSummary?.javaPublicTypes) || javaSummary.javaPublicTypes <= 0) {
   failures.push('API 清单缺少 Java 公共顶层类型统计');
 }
+const javaDocletPath = path.join(docsRoot, '.vuepress', 'api-java-doclet.json');
+await requireFile(javaDocletPath, 'Java Doclet 成员清单');
+const javaDocletReport = JSON.parse(await readFile(javaDocletPath, 'utf8'));
+if ((javaDocletReport.violations?.length ?? 0) > 0) {
+  for (const violation of javaDocletReport.violations) {
+    failures.push(`Java Doclet 校验未通过: ${violation}`);
+  }
+}
+if (javaSummary?.javaPublicTypes !== javaDocletReport.summary?.javaPublicTypes
+    || javaSummary?.javaPublicMembers !== javaDocletReport.summary?.javaPublicMembers) {
+  failures.push('API 清单 Java Doclet 成员统计与本次生成不一致');
+}
+const javaManualContents = new Map();
+for (const relativePage of Object.keys(manualCoverage.java ?? {})) {
+  javaManualContents.set(relativePage, await readFile(path.join(docsRoot, relativePage), 'utf8'));
+}
+failures.push(...verifyJavaManualAgainstDoclet({
+  docletReport: javaDocletReport,
+  manualCoverage,
+  manualPages: javaManualContents,
+}));
 const versionsPath = path.join(publicApi, 'versions.json');
 await requireFile(versionsPath, 'API 版本清单');
 const versionsManifest = JSON.parse(await readFile(versionsPath, 'utf8'));
@@ -319,4 +339,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`[docs-api-check] PASS: ${publicExportNames(tsEntry).length} 个 TypeScript 顶层导出，Java/SM9 聚合 Javadoc 已生成`);
+console.log(
+  `[docs-api-check] PASS: ${tsCompilerReport.summary.typescriptRootExports} 个 TypeScript 导出（${tsCompilerReport.summary.typescriptPublicMembers} 个成员），`
+  + `${javaDocletReport.summary.javaPublicTypes} 个 Java 顶层类型（${javaDocletReport.summary.javaPublicMembers} 个 Doclet 成员）`,
+);
