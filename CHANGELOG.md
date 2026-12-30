@@ -2,6 +2,10 @@
 
 ## 未发布
 
+- 修复 TypeScript SM4-CTR 与 SM4-GCM 计数器跨 `0xff` 字节进位丢失问题：此前对 `Uint8Array` 执行 `++counter[i] !== 0` 因返回未截断的 `256` 导致高位不进位（影响 CTR 跨字节边界互操作及 GCM 单消息超过 4064 字节后的计数器进位）。新增 OpenSSL 3 交叉核验共享向量与 4112 字节 GCM 进位回归。
+- 强化 Java `SM2Signatures.derToRaw` 的规范化 DER 回编等价校验并统一封装 `GmkitException`，同时将 `SM2KeyOps` 非曲线公钥点解码异常统一包装为 `GmkitException`。
+- 补齐 RFC 8998 SM4-GCM/CCM、OpenSSL 3 SM4 CTR/CFB/OFB、ETSI/SAGE 128-EIA3 577-bit 非整字节标准向量及双端固定种子畸形输入与差分回归套件。
+
 - 修复 Java SM2 无点前缀密文的格式误判：X 坐标首字节为 `04` 时仍按完整曲线点校验恢复前缀，保留 C1C3C2/C1C2C3 兼容与 C3 完整性校验。新增固定临时标量项目回归，不改公开 API。
 
 - 修复 SM9 主密钥 PEM 导入：兼容 DER 省略标量前导零的规范编码，并拒绝原加密主密钥解析路径误报成功的错误输入。公开 API 和导出格式不变。

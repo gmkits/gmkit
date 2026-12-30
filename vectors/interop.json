@@ -244,6 +244,247 @@
       }
     },
     {
+      "id": "sm4-ctr-empty",
+      "sourceId": "sm4-ctr-empty",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-ctr 交叉核验的空消息流加密 fixture。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CTR",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b0c0d0e0f",
+      "inputHex": "",
+      "expected": {
+        "cipherHex": ""
+      }
+    },
+    {
+      "id": "sm4-ctr-nonblock",
+      "sourceId": "sm4-ctr-nonblock",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-ctr 交叉核验的 19 字节非整块二进制消息 fixture。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CTR",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b0c0d0e0f",
+      "inputHex": "00ff8041deadbeef112233445566778899aabb",
+      "expected": {
+        "cipherHex": "06671c20e30bd6423bafc4c6b4ce8ee2f6adb6"
+      }
+    },
+    {
+      "id": "sm4-ctr-counter-carry",
+      "sourceId": "sm4-ctr-counter-carry",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-ctr 交叉核验的跨 0xff 字节边界计数器进位回归（G06 种子 0x20261230#112 缩减回归）。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CTR",
+      "padding": "NONE",
+      "keyHex": "01010101010101010101010101010101",
+      "ivHex": "000102030405060708090a0b0c0d0eff",
+      "inputHex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": {
+        "cipherHex": "33b28dda12346335ba57b0460ba3ad9d5bd374ed6a270cd502f0b31675a493c3a165cc"
+      }
+    },
+    {
+      "id": "sm4-cfb-empty",
+      "sourceId": "sm4-cfb-empty",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-cfb 交叉核验的空消息流加密 fixture。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CFB",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b0c0d0e0f",
+      "inputHex": "",
+      "expected": {
+        "cipherHex": ""
+      }
+    },
+    {
+      "id": "sm4-cfb-nonblock",
+      "sourceId": "sm4-cfb-nonblock",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-cfb 交叉核验的 19 字节非整块二进制消息 fixture。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CFB",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b0c0d0e0f",
+      "inputHex": "00ff8041deadbeef112233445566778899aabb",
+      "expected": {
+        "cipherHex": "06671c20e30bd6423bafc4c6b4ce8ee2e04703"
+      }
+    },
+    {
+      "id": "sm4-ofb-empty",
+      "sourceId": "sm4-ofb-empty",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-ofb 交叉核验的空消息流加密 fixture。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "OFB",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b0c0d0e0f",
+      "inputHex": "",
+      "expected": {
+        "cipherHex": ""
+      }
+    },
+    {
+      "id": "sm4-ofb-nonblock",
+      "sourceId": "sm4-ofb-nonblock",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 OpenSSL 3 sm4-ofb 交叉核验的 19 字节非整块二进制消息 fixture。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "OFB",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b0c0d0e0f",
+      "inputHex": "00ff8041deadbeef112233445566778899aabb",
+      "expected": {
+        "cipherHex": "06671c20e30bd6423bafc4c6b4ce8ee26a45f9"
+      }
+    },
+    {
+      "id": "sm4-gcm-rfc8998",
+      "sourceId": "rfc-8998-appendix-a1-sm4-gcm",
+      "sourceType": "standard",
+      "sourceRef": "https://www.rfc-editor.org/rfc/rfc8998#appendix-A.1",
+      "source": "RFC 8998 Appendix A.1 SM4-GCM",
+      "description": "IETF RFC 8998 附录 A.1 SM4-GCM 官方测试向量（含 AAD 与 16 字节认证标签）。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "GCM",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "00001234567800000000abcd",
+      "aadHex": "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+      "tagLength": 16,
+      "inputHex": "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbccccccccccccccccddddddddddddddddeeeeeeeeeeeeeeeeffffffffffffffffeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaa",
+      "expected": {
+        "cipherHex": "17f399f08c67d5ee19d0dc9969c4bb7d5fd46fd3756489069157b282bb200735d82710ca5c22f0ccfa7cbf93d496ac15a56834cbcf98c397b4024a2691233b8d",
+        "tagHex": "83de3541e4c2b58177e065a9bf7b62ec"
+      }
+    },
+    {
+      "id": "sm4-gcm-empty-aad",
+      "sourceId": "sm4-gcm-empty-aad",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 BouncyCastle JCA 与 GMKit 交叉核验的 SM4-GCM 空明文仅认证 AAD 用例。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "GCM",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b",
+      "aadHex": "74656e616e743d676d6b6974",
+      "tagLength": 16,
+      "inputHex": "",
+      "expected": {
+        "cipherHex": "",
+        "tagHex": "f0b4ca3505244e2e62bfb09b8dc2152d"
+      }
+    },
+    {
+      "id": "sm4-gcm-nonblock-tag12",
+      "sourceId": "sm4-gcm-nonblock-tag12",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 BouncyCastle JCA 与 GMKit 交叉核验的 SM4-GCM 19 字节非整块明文与 12 字节标签用例。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "GCM",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0c",
+      "aadHex": "6161642d31392d6279746573",
+      "tagLength": 12,
+      "inputHex": "00ff8041deadbeef112233445566778899aabb",
+      "expected": {
+        "cipherHex": "2d1b02b39271a49913a2e694032e247ccfbc49",
+        "tagHex": "497ec5a237b8451c6f2f5658"
+      }
+    },
+    {
+      "id": "sm4-ccm-rfc8998",
+      "sourceId": "rfc-8998-appendix-a2-sm4-ccm",
+      "sourceType": "standard",
+      "sourceRef": "https://www.rfc-editor.org/rfc/rfc8998#appendix-A.2",
+      "source": "RFC 8998 Appendix A.2 SM4-CCM",
+      "description": "IETF RFC 8998 附录 A.2 SM4-CCM 官方测试向量（含 AAD 与 16 字节认证标签）。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CCM",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "00001234567800000000abcd",
+      "aadHex": "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+      "tagLength": 16,
+      "inputHex": "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbccccccccccccccccddddddddddddddddeeeeeeeeeeeeeeeeffffffffffffffffeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaa",
+      "expected": {
+        "cipherHex": "48af93501fa62adbcd414cce6034d895dda1bf8f132f042098661572e7483094fd12e518ce062c98acee28d95df4416bed31a2f04476c18bb40c84a74b97dc5b",
+        "tagHex": "16842d4fa186f56ab33256971fa110f4"
+      }
+    },
+    {
+      "id": "sm4-ccm-empty-aad",
+      "sourceId": "sm4-ccm-empty-aad",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 BouncyCastle JCA 与 GMKit 交叉核验的 SM4-CCM 空明文仅认证 AAD 与 12 字节标签用例。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CCM",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "000102030405060708090a0b",
+      "aadHex": "74656e616e743d676d6b6974",
+      "tagLength": 12,
+      "inputHex": "",
+      "expected": {
+        "cipherHex": "",
+        "tagHex": "402e61329ecdd5f04dad70a4"
+      }
+    },
+    {
+      "id": "sm4-ccm-nonblock-tag8",
+      "sourceId": "sm4-ccm-nonblock-tag8",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "description": "经 BouncyCastle JCA 与 GMKit 交叉核验的 SM4-CCM 7 字节最短 nonce、19 字节非整块明文与 8 字节标签用例。",
+      "algo": "SM4",
+      "op": "encrypt",
+      "mode": "CCM",
+      "padding": "NONE",
+      "keyHex": "0123456789abcdeffedcba9876543210",
+      "ivHex": "00010203040506",
+      "aadHex": "63636d2d372d627974652d6e6f6e6365",
+      "tagLength": 8,
+      "inputHex": "00ff8041deadbeef112233445566778899aabb",
+      "expected": {
+        "cipherHex": "f48e4e85f6f32f74e5efc4ef89366903f3a0e1",
+        "tagHex": "2d046981b0de5b6c"
+      }
+    },
+    {
       "id": "zuc-keystream-zero",
       "sourceId": "bc-r1rv83-zuc128-test4-first-8-bytes",
       "sourceType": "standard",
@@ -452,6 +693,63 @@
       "inputHex": "983b41d47d780c9e1ad11d7eb70391b1de0b35da2dc62f83e7b78d6306ca0ea07e941b7be91348f9fcb170e2217fecd97f9f68adb16e5d7d21e569d2",
       "expected": {
         "macHex": "395c1192"
+      }
+    },
+    {
+      "id": "zuc-eia3-3gpp-577-bit",
+      "sourceId": "3gpp-ts-35.223-eia3-test-set-3-577-bit",
+      "sourceType": "standard",
+      "sourceRef": "https://www.gsma.com/solutions-and-impact/technologies/security/wp-content/uploads/2019/05/eea3eia3testdatav11.pdf#page=25",
+      "source": "3GPP TS 35.223 / ETSI-SAGE Document 3 v1.1 section 5.4 test set 3",
+      "description": "3GPP TS 35.223 引用的 ETSI/SAGE Document 3 v1.1，5.4 Test Set 3（第 25-26 页）；完整 577-bit 非整字节 EIA3 输入与标准 MAC-I fae8ff0b。",
+      "algo": "ZUC",
+      "op": "eia3",
+      "keyHex": "c9e6cec4607c72db000aefa88385ab0a",
+      "count": 2839566810,
+      "bearer": 10,
+      "direction": 1,
+      "bitLength": 577,
+      "inputHex": "983b41d47d780c9e1ad11d7eb70391b1de0b35da2dc62f83e7b78d6306ca0ea07e941b7be91348f9fcb170e2217fecd97f9f68adb16e5d7d21e569d280ed775cebde3f4093c5388100000000",
+      "expected": {
+        "macHex": "fae8ff0b"
+      }
+    },
+    {
+      "id": "zuc-eia3-1-bit-bearer0-dir0",
+      "sourceId": "zuc-eia3-1-bit-bearer0-dir0",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "非整字节 1-bit 消息、bearer=0、direction=0 边界的跨语言回归 fixture。",
+      "algo": "ZUC",
+      "op": "eia3",
+      "keyHex": "00112233445566778899aabbccddeeff",
+      "count": 305419896,
+      "bearer": 0,
+      "direction": 0,
+      "bitLength": 1,
+      "inputHex": "80",
+      "expected": {
+        "macHex": "2187b872"
+      }
+    },
+    {
+      "id": "zuc-eia3-33-bit-bearer31-dir1",
+      "sourceId": "zuc-eia3-33-bit-bearer31-dir1",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "非整字节跨 32-bit 字边界（33-bit）、bearer=31、direction=1 的跨语言回归 fixture。",
+      "algo": "ZUC",
+      "op": "eia3",
+      "keyHex": "00112233445566778899aabbccddeeff",
+      "count": 305419896,
+      "bearer": 31,
+      "direction": 1,
+      "bitLength": 33,
+      "inputHex": "deadbeef80",
+      "expected": {
+        "macHex": "82347d1c"
       }
     },
     {

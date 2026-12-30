@@ -9,6 +9,7 @@ import org.bouncycastle.crypto.signers.PlainDSAEncoding;
 import org.bouncycastle.crypto.signers.StandardDSAEncoding;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 /**
  * SM2 签名编码转换工具。
@@ -67,10 +68,27 @@ public final class SM2Signatures {
      * @throws GmkitException 当输入不是合法 DER 签名时抛出
      */
     public static byte[] derToRaw(byte[] derSignature) {
+        Checks.requireNonNull(derSignature, "SM2 DER signature");
+        // SM2 规范化 DER 签名最短为 8 字节（两单字节正整数），最长为 72 字节（两带 0x00 补位 32 字节整数）
+        if (derSignature.length < 8 || derSignature.length > 72 || derSignature[0] != 0x30) {
+            throw new GmkitException(Messages.invalidSm2DerSignature());
+        }
         try {
-            java.math.BigInteger[] rs = StandardDSAEncoding.INSTANCE.decode(SM2Domain.DOMAIN_PARAMS.getN(), derSignature);
-            return PlainDSAEncoding.INSTANCE.encode(SM2Domain.DOMAIN_PARAMS.getN(), rs[0], rs[1]);
-        } catch (IOException ex) {
+            java.math.BigInteger n = SM2Domain.DOMAIN_PARAMS.getN();
+            java.math.BigInteger[] rs = StandardDSAEncoding.INSTANCE.decode(n, derSignature);
+            if (rs == null || rs.length != 2 || rs[0] == null || rs[1] == null
+                || rs[0].signum() <= 0 || rs[1].signum() <= 0) {
+                throw new GmkitException(Messages.invalidSm2DerSignature());
+            }
+            // 重新编码并按字节比对，严格拒绝 BER 不定长、非最小长度、整数冗余前导零与尾随垃圾字节
+            byte[] canonicalDer = StandardDSAEncoding.INSTANCE.encode(n, rs[0], rs[1]);
+            if (!Arrays.equals(canonicalDer, derSignature)) {
+                throw new GmkitException(Messages.invalidSm2DerSignature());
+            }
+            return PlainDSAEncoding.INSTANCE.encode(n, rs[0], rs[1]);
+        } catch (GmkitException ex) {
+            throw ex;
+        } catch (IOException | RuntimeException ex) {
             throw new GmkitException(Messages.invalidSm2DerSignature(), ex);
         }
     }
@@ -90,7 +108,7 @@ public final class SM2Signatures {
         try {
             java.math.BigInteger[] rs = PlainDSAEncoding.INSTANCE.decode(SM2Domain.DOMAIN_PARAMS.getN(), rawSignature);
             return StandardDSAEncoding.INSTANCE.encode(SM2Domain.DOMAIN_PARAMS.getN(), rs[0], rs[1]);
-        } catch (IOException ex) {
+        } catch (IOException | RuntimeException ex) {
             throw new GmkitException(Messages.invalidSm2RawSignatureEncoding(), ex);
         }
     }

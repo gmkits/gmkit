@@ -3,11 +3,13 @@ package cn.gmkit;
 import cn.gmkit.core.HexCodec;
 import cn.gmkit.core.SM2CipherMode;
 import cn.gmkit.core.SM4CipherMode;
+import cn.gmkit.core.SM4Padding;
 import cn.gmkit.sm2.SM2;
 import cn.gmkit.sm2.SM2KeyExchangeOptions;
 import cn.gmkit.sm2.SM2KeyExchangeResult;
 import cn.gmkit.sm2.SM2Util;
 import cn.gmkit.sm3.SM3Util;
+import cn.gmkit.sm4.SM4CipherResult;
 import cn.gmkit.sm4.SM4Options;
 import cn.gmkit.sm4.SM4Util;
 import cn.gmkit.test.Vectors;
@@ -19,14 +21,17 @@ import org.junit.jupiter.api.TestFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
@@ -127,24 +132,118 @@ class InteropComplianceTest {
             String padding = requiredString(vector, "padding");
             String keyHex = requiredString(vector, "keyHex");
             String ivHex = optionalString(vector, "ivHex");
-            String input = requiredString(vector, "input");
-            String expectedHex = expectedString(vector, "cipherHex");
-            if (!"PKCS7".equals(padding)) {
-                throw new IllegalStateException("不受支持的 SM4 共享向量 padding: " + padding + " (" + id + ")");
-            }
+            String aadHex = optionalString(vector, "aadHex");
+            Object tagLenObj = vector.get("tagLength");
+            Integer tagLength = tagLenObj instanceof Number ? ((Number) tagLenObj).intValue() : null;
+            String inputHex = optionalString(vector, "inputHex");
+            String inputText = inputHex == null ? requiredString(vector, "input") : null;
+            String expectedCipherHex = requiredAllowEmptyString(requiredMap(vector, "expected"), "cipherHex");
+            String expectedTagHex = optionalString(requiredMap(vector, "expected"), "tagHex");
+
             SM4CipherMode cipherMode = SM4CipherMode.valueOf(mode);
+            SM4Padding sm4Padding = SM4Padding.valueOf(padding);
+            boolean isAead = cipherMode == SM4CipherMode.GCM || cipherMode == SM4CipherMode.CCM;
+
             return dynamicTest(id, () -> {
                 byte[] key = HexCodec.decodeStrict(keyHex, "sm4.keyHex");
-                byte[] data = input.getBytes(StandardCharsets.UTF_8);
-                SM4Options.Builder options = SM4Options.builder().mode(cipherMode);
-                if (ivHex != null) {
-                    options.iv(HexCodec.decodeStrict(ivHex, "sm4.ivHex"));
-                }
-                byte[] cipher = SM4Util.encrypt(key, data, options.build()).ciphertext();
-                assertHexEquals(expectedHex, HexCodec.encode(cipher),
+                byte[] data = inputHex != null
+                    ? (inputHex.isEmpty() ? new byte[0] : HexCodec.decodeStrict(inputHex, "sm4.inputHex"))
+                    : inputText.getBytes(StandardCharsets.UTF_8);
+                byte[] iv = ivHex != null ? HexCodec.decodeStrict(ivHex, "sm4.ivHex") : null;
+                byte[] aad = aadHex != null ? HexCodec.decodeStrict(aadHex, "sm4.aadHex") : null;
+
+                SM4Options.Builder options = SM4Options.builder().mode(cipherMode).padding(sm4Padding);
+                if (iv != null) options.iv(iv);
+                if (aad != null) options.aad(aad);
+                if (tagLength != null) options.tagLength(tagLength);
+
+                SM4CipherResult result = SM4Util.encrypt(key, data, options.build());
+                assertHexEquals(expectedCipherHex, HexCodec.encode(result.ciphertext()),
                     "SM4 " + mode + "/" + padding + " cipher mismatch: " + id);
+
+                if (isAead) {
+                    byte[] tag = result.tag();
+                    assertHexEquals(expectedTagHex, HexCodec.encode(tag),
+                        "SM4 " + mode + " tag mismatch: " + id);
+
+                    SM4Options decryptOpts = SM4Options.builder()
+                        .mode(cipherMode)
+                        .padding(sm4Padding)
+                        .iv(iv)
+                        .aad(aad)
+                        .tagLength(tagLength)
+                        .tag(tag)
+                        .build();
+                    assertArrayEquals(data, SM4Util.decrypt(key, result.ciphertext(), decryptOpts),
+                        "SM4 AEAD round-trip mismatch: " + id);
+
+                    byte[] tamperedTag = Arrays.copyOf(tag, tag.length);
+                    tamperedTag[0] ^= 0x01;
+                    SM4Options badTagOpts = SM4Options.builder()
+                        .mode(cipherMode).padding(sm4Padding).iv(iv).aad(aad).tagLength(tagLength).tag(tamperedTag).build();
+                    assertThrows(RuntimeException.class, () -> SM4Util.decrypt(key, result.ciphertext(), badTagOpts),
+                        "Tampered AEAD tag must be rejected: " + id);
+
+                    if (result.ciphertext().length > 0) {
+                        byte[] tamperedCipher = Arrays.copyOf(result.ciphertext(), result.ciphertext().length);
+                        tamperedCipher[tamperedCipher.length - 1] ^= 0x01;
+                        assertThrows(RuntimeException.class, () -> SM4Util.decrypt(key, tamperedCipher, decryptOpts),
+                            "Tampered AEAD ciphertext must be rejected: " + id);
+                    }
+
+                    byte[] baseAad = aad != null ? aad : new byte[0];
+                    byte[] tamperedAad = Arrays.copyOf(baseAad, baseAad.length + 1);
+                    tamperedAad[tamperedAad.length - 1] = (byte) 0xff;
+                    SM4Options badAadOpts = SM4Options.builder()
+                        .mode(cipherMode).padding(sm4Padding).iv(iv).aad(tamperedAad).tagLength(tagLength).tag(tag).build();
+                    assertThrows(RuntimeException.class, () -> SM4Util.decrypt(key, result.ciphertext(), badAadOpts),
+                        "Tampered AEAD AAD must be rejected: " + id);
+                } else {
+                    assertArrayEquals(data, SM4Util.decrypt(key, result.ciphertext(), options.build()),
+                        "SM4 decrypt mismatch: " + id);
+                }
             });
         });
+    }
+
+    @Test
+    void zucNonByteAlignedTailBitsAndParameterBoundariesMatchTypeScript() throws Exception {
+        Map<String, Object> std577 = null;
+        for (Map<String, Object> vector : cases(loadRoot())) {
+            if ("zuc-eia3-3gpp-577-bit".equals(vector.get("id"))) {
+                std577 = vector;
+                break;
+            }
+        }
+        if (std577 == null) throw new IllegalStateException("Missing zuc-eia3-3gpp-577-bit standard vector");
+
+        String keyHex = requiredString(std577, "keyHex");
+        long countLong = ((Number) std577.get("count")).longValue();
+        int count = (int) countLong;
+        int bearer = requiredInt(std577, "bearer");
+        int direction = requiredInt(std577, "direction");
+        byte[] fullBytes = HexCodec.decodeStrict(requiredString(std577, "inputHex"), "eia3 577-bit");
+
+        byte[] dirtyTail = Arrays.copyOf(fullBytes, 73);
+        dirtyTail[72] = (byte) ((dirtyTail[72] & 0x80) | 0x7f);
+        assertHexEquals("fae8ff0b", ZUC.eia3(keyHex, count, bearer, direction, dirtyTail, 577),
+            "Unused trailing bits in byte 72 must not affect 577-bit EIA3 MAC");
+
+        byte[] flippedValidBit = Arrays.copyOf(fullBytes, 73);
+        flippedValidBit[72] ^= (byte) 0x80;
+        assertNotEquals("fae8ff0b", ZUC.eia3(keyHex, count, bearer, direction, flippedValidBit, 577).toLowerCase(),
+            "Flipping valid bit 576 must change EIA3 MAC");
+
+        for (int badBearer : new int[]{-1, 32}) {
+            assertThrows(RuntimeException.class, () -> ZUC.eia3(keyHex, count, badBearer, 0, dirtyTail, 577));
+            assertThrows(RuntimeException.class, () -> ZUC.eea3Encrypt(keyHex, count, badBearer, 0, dirtyTail, 577));
+        }
+        for (int badDir : new int[]{-1, 2}) {
+            assertThrows(RuntimeException.class, () -> ZUC.eia3(keyHex, count, 0, badDir, dirtyTail, 577));
+            assertThrows(RuntimeException.class, () -> ZUC.eea3Encrypt(keyHex, count, 0, badDir, dirtyTail, 577));
+        }
+        byte[] truncated72 = Arrays.copyOf(fullBytes, 72);
+        assertThrows(RuntimeException.class, () -> ZUC.eia3(keyHex, count, bearer, direction, truncated72, 577));
     }
 
     @TestFactory
@@ -371,6 +470,14 @@ class InteropComplianceTest {
             throw new IllegalStateException("共享向量字段必须是 object: " + field);
         }
         return (Map<String, Object>) value;
+    }
+
+    private static String requiredAllowEmptyString(Map<String, Object> source, String field) {
+        String value = optionalString(source, field);
+        if (value == null) {
+            throw new IllegalStateException("共享向量缺少字符串字段: " + field);
+        }
+        return value;
     }
 
     private static String requiredString(Map<String, Object> source, String field) {

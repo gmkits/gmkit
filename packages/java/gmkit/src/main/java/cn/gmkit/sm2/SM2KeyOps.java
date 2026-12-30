@@ -100,7 +100,12 @@ final class SM2KeyOps {
     static ECPoint toPublicKeyPoint(String publicKeyHex) {
         String normalized = normalizePublicKeyHex(publicKeyHex);
         byte[] encoded = HexCodec.decodeStrict(normalized, "public key");
-        ECPoint point = SM2Domain.X9_PARAMETERS.getCurve().decodePoint(encoded).normalize();
+        final ECPoint point;
+        try {
+            point = SM2Domain.X9_PARAMETERS.getCurve().decodePoint(encoded).normalize();
+        } catch (IllegalArgumentException ex) {
+            throw new GmkitException(Messages.bilingual("无效的 SM2 公钥点", "Invalid public key point"), ex);
+        }
         if (point.isInfinity()) {
             throw new GmkitException(Messages.bilingual("无效的 SM2 公钥点", "Invalid public key point"));
         }
