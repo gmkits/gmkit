@@ -55,6 +55,7 @@
         <maven.enforcer.version>3.5.0</maven.enforcer.version>
         <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
         <maven.surefire.plugin.version>3.2.5</maven.surefire.plugin.version>
+        <maven.jar.plugin.version>3.4.2</maven.jar.plugin.version>
         <maven.source.plugin.version>3.3.1</maven.source.plugin.version>
         <maven.javadoc.plugin.version>3.7.0</maven.javadoc.plugin.version>
         <maven.shade.plugin.version>3.5.3</maven.shade.plugin.version>
@@ -62,7 +63,7 @@
         <maven.deploy.plugin.version>3.1.3</maven.deploy.plugin.version>
         <animal.sniffer.version>1.24</animal.sniffer.version>
         <flatten.maven.plugin.version>1.6.0</flatten.maven.plugin.version>
-        <central.publishing.plugin.version>0.11.0</central.publishing.plugin.version>
+        <central.publishing.plugin.version>0.12.0</central.publishing.plugin.version>
         <jacoco.maven.plugin.version>0.8.12</jacoco.maven.plugin.version>
     </properties>
 
@@ -136,6 +137,11 @@
                     <configuration>
                         <useModulePath>false</useModulePath>
                     </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>${maven.jar.plugin.version}</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
