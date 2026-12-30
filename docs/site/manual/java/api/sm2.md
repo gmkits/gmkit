@@ -836,7 +836,7 @@ mvn -pl gmkit -Dtest=PublicApiManualExamplesTest,SM2StandardVectorsTest,SM2Bounc
 @Deprecated byte[] computeEWithoutZ(String message, Charset charset);
 ```
 
-公开 `computeE` 还保留尾部 `boolean skipZComputation` 的已发布重载。传 `true` 或调用上述方法时，项目内部签名器计算 `e = SM3(M)`，不会调用 BC `SM2Signer`；BC 1.83 没有跳过 Z 的公开配置。项目测试锁定：标准签名可与 BC 双向互验，不同 user ID 必须失败，no-Z 签名不能通过 BC 标准验签。
+公开 `computeE` 还保留尾部 `boolean skipZComputation` 的已发布重载。传 `true` 或调用上述方法时，项目内部签名器计算 `e = SM3(M)`，不会调用 BC `SM2Signer`；BC 1.87 没有跳过 Z 的公开配置。项目测试锁定：标准签名可与 BC 双向互验，不同 user ID 必须失败，no-Z 签名不能通过 BC 标准验签。
 
 这组成员不是性能优化，也不是预计算 `e`。迁移方案见[旧系统迁移](/manual/migration.html#sm2-no-z)。
 

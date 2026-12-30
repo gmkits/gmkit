@@ -287,6 +287,14 @@ if (-not (Test-Path -LiteralPath $gmsslSource)) {
 Invoke-External git @('-C', $gmsslSource, 'fetch', '--depth', '1', 'origin', $GmsslRef)
 Invoke-External git @('-C', $gmsslSource, 'checkout', '--detach', 'FETCH_HEAD')
 
+# macOS 下显式锁定最低部署目标（MACOSX_DEPLOYMENT_TARGET 会同时作用于 GmSSL 与 Maven JNI CMake 构建），
+# 避免随宿主 macOS Runner 升级导致 Mach-O minos 漂移。
+if ($platformId -eq 'darwin-aarch64' -and -not $env:MACOSX_DEPLOYMENT_TARGET) {
+    $env:MACOSX_DEPLOYMENT_TARGET = '11.0'
+} elseif ($platformId -eq 'darwin-x86_64' -and -not $env:MACOSX_DEPLOYMENT_TARGET) {
+    $env:MACOSX_DEPLOYMENT_TARGET = '10.15'
+}
+
 $configureArgs = @(
     '-S', $gmsslSource,
     '-B', $gmsslBuild,

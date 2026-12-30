@@ -49,7 +49,7 @@
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>
         <maven.compiler.parameters>true</maven.compiler.parameters>
-        <bouncycastle.version>1.83</bouncycastle.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
         <junit.version>5.10.2</junit.version>
         <jmh.version>1.37</jmh.version>
         <maven.enforcer.version>3.5.0</maven.enforcer.version>

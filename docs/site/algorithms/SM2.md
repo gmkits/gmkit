@@ -63,7 +63,7 @@ e = SM3(Z || M)
 
 </ApiTable>
 
-TypeScript 的 `skipZComputation`，以及 Java 的同名 Builder 选项、`signWithoutZ`、`verifyWithoutZ`、`computeEWithoutZ` 均为弃用的旧协议兼容入口。Bouncy Castle 1.83 的 `SM2Signer` 没有公开的跳过 Z 选项；no-Z 签名不是性能优化，也不是“另一种标准模式”。
+TypeScript 的 `skipZComputation`，以及 Java 的同名 Builder 选项、`signWithoutZ`、`verifyWithoutZ`、`computeEWithoutZ` 均为弃用的旧协议兼容入口。Bouncy Castle 1.87 的 `SM2Signer` 没有公开的跳过 Z 选项；no-Z 签名不是性能优化，也不是“另一种标准模式”。
 
 当前版本中，省略 `userId` 或传空字符串都会回落到默认身份。Java `GM_2023_USER_ID` 的值为空字符串，因此会被 Builder 同样映射到旧默认身份，不能表示独立的空 ID，现已标记弃用。
 
@@ -101,7 +101,7 @@ C3 不匹配、点编码无效、DER 非最短编码或尾随数据都属于失�
 
 ## 验收重点
 
-- 标准 GMKit 签名可由 BC 1.83 验证，BC 标准签名也可由 GMKit 验证。
+- 标准 GMKit 签名可由 BC 1.87 验证，BC 标准签名也可由 GMKit 验证。
 - 同一消息使用不同身份时必须验签失败。
 - no-Z 签名只能在 GMKit 同配置旧路径下成功，BC 标准验签必须失败。
 - 修改消息、签名、密文 C3 或公钥点后必须失败。

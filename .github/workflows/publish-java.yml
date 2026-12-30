@@ -82,7 +82,7 @@ jobs:
           - os: macos-15-intel
             platform: darwin-x86_64
             generator: ''
-          - os: macos-15
+          - os: macos-latest
             platform: darwin-aarch64
             generator: ''
           - os: windows-2022
@@ -177,20 +177,35 @@ jobs:
           --repository "${{ runner.temp }}/maven-release"
           --version "${{ needs.verify-release.outputs.version }}"
           --gmssl-commit "$GMSSL_COMMIT"
+      - name: Record aggregate artifact SHA-256 summary
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/release-summary"
+          sha256sum "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" \
+            | awk '{print $1}' > "${{ runner.temp }}/release-summary/gmkit-sm9-aggregate.sha256"
+          (cd packages/java/gmkit-sm9/target/generated-resources/sm9-runtime && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) \
+            > "${{ runner.temp }}/release-summary/sm9-runtime-bundle.sha256"
+      - name: Upload release SHA-256 summary
+        uses: actions/upload-artifact@v7
+        with:
+          name: gmkit-java-release-summary-${{ github.run_id }}
+          path: ${{ runner.temp }}/release-summary/
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload aggregate SM9 JAR
         uses: actions/upload-artifact@v7
         with:
           name: gmkit-sm9-aggregate
           path: packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
       - name: Upload aggregate runtime resources
         uses: actions/upload-artifact@v7
         with:
           name: sm9-runtime-bundle
           path: packages/java/gmkit-sm9/target/generated-resources/sm9-runtime/**
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
 
   test-packaged-runtime:
     needs: package-runtime
@@ -205,7 +220,7 @@ jobs:
             platform: linux-aarch64
           - os: macos-15-intel
             platform: darwin-x86_64
-          - os: macos-15
+          - os: macos-latest
             platform: darwin-aarch64
           - os: windows-2022
             platform: windows-x86_64
@@ -223,6 +238,20 @@ jobs:
         with:
           name: gmkit-sm9-aggregate
           path: aggregate
+      - uses: actions/download-artifact@v8
+        with:
+          name: gmkit-java-release-summary-${{ github.run_id }}
+          path: release-summary
+      - name: Verify downloaded aggregate SM9 JAR SHA-256
+        shell: pwsh
+        run: |
+          $jar = Get-ChildItem -LiteralPath aggregate -Filter 'gmkit-sm9-*.jar' | Select-Object -First 1
+          if (-not $jar) { throw 'gmkit-sm9 aggregate JAR not found' }
+          $expected = (Get-Content -LiteralPath 'release-summary/gmkit-sm9-aggregate.sha256' -Raw).Trim().ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $jar.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "Aggregate SM9 JAR SHA-256 mismatch: expected=$expected actual=$actual"
+          }
       - name: Compile packaged-runtime smoke test
         run: mvn -f packages/java/pom.xml -B -ntp -pl gmkit-sm9 -DskipTests test-compile
       - name: Test aggregate JAR
@@ -302,6 +331,14 @@ jobs:
         with:
           name: sm9-runtime-bundle
           path: packages/java/gmkit-sm9/target/generated-resources/sm9-runtime
+      - uses: actions/download-artifact@v8
+        with:
+          name: gmkit-java-release-summary-${{ github.run_id }}
+          path: release-summary
+      - name: Verify downloaded SM9 runtime bundle SHA-256
+        shell: bash
+        run: |
+          (cd packages/java/gmkit-sm9/target/generated-resources/sm9-runtime && sha256sum -c "$GITHUB_WORKSPACE/release-summary/sm9-runtime-bundle.sha256" >/dev/null)
       # Central Publishing 扩展不会遵守 benchmark 模块的 maven.deploy.skip，必须显式限制 reactor。
       - name: Audit signed release
         env:
