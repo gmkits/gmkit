@@ -5,6 +5,7 @@ import {
   bytesToBase64,
   bytesToHex,
   eea3,
+  eea3Encrypt,
   eia3,
   getRandomBytes,
   hmacSha256,
@@ -222,7 +223,15 @@ function runZuc(request: ToolRunRequest): ToolRunResult {
     const count = Number(payload.count ?? textValue(request.options, 'count', '0'));
     const bearer = Number(payload.bearer ?? textValue(request.options, 'bearer', '0'));
     const direction = Number(payload.direction ?? textValue(request.options, 'direction', '0'));
-    return okFields([outputField('keystream', 'EEA3 密钥流 Hex', eea3(key, count, bearer, direction, String(payload.message ?? '').length * 8), 'hex', { primary: true })], 'EEA3 执行完成');
+    const messageBytes = stringToBytes(String(payload.message ?? request.input));
+    const bitLength = Number(payload.bitLength ?? messageBytes.length * 8);
+    return okFields(
+      [
+        outputField('ciphertext', 'EEA3 密文 Hex', eea3Encrypt(key, count, bearer, direction, messageBytes, bitLength), 'hex', { primary: true }),
+        outputField('keystream', 'EEA3 密钥流 Hex', eea3(key, count, bearer, direction, bitLength), 'hex'),
+      ],
+      'EEA3 执行完成',
+    );
   }
   if (request.tab === 'EIA3') {
     const count = Number(payload.count ?? textValue(request.options, 'count', '0'));
@@ -426,9 +435,10 @@ async function runDigest(request: ToolRunRequest): Promise<ToolRunResult> {
   }
 
   if (outputEncoding === 'Base64') {
-    digest = bytesToBase64(hexToBytes(digest));
+    const base64Digest = bytesToBase64(hexToBytes(digest));
+    return okFields([outputField('digest', '摘要', base64Digest, 'base64', { primary: true })], '摘要计算完成');
   }
-  return okFields([outputField('digest', '摘要', upper ? digest.toUpperCase() : digest.toLowerCase(), outputEncoding.toLowerCase() as 'hex' | 'base64', { primary: true })], '摘要计算完成');
+  return okFields([outputField('digest', '摘要', upper ? digest.toUpperCase() : digest.toLowerCase(), 'hex', { primary: true })], '摘要计算完成');
 }
 
 function plainDigest(id: string, message: string): string {
@@ -442,7 +452,12 @@ function plainDigest(id: string, message: string): string {
 function hmacDigest(id: string, key: string, message: string): string {
   if (id === 'sm3') return sm3Hmac(key, message);
   if (id === 'sha512') return hmacSha512(key, message);
-  if (id === 'sha1') return hmacSha256(key, message);
+  if (id === 'sha1') {
+    const hmac = forge.hmac.create();
+    hmac.start('sha1', bytesToForgeBinary(stringToBytes(key)));
+    hmac.update(bytesToForgeBinary(stringToBytes(message)));
+    return hmac.digest().toHex();
+  }
   if (id === 'hmac') return hmacSha256(key, message);
   if (id === 'sha384') return hmacSha384(key, message);
   return hmacSha256(key, message);

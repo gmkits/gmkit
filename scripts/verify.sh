@@ -29,4 +29,7 @@ npm run parity
 step "TS: build"
 npm run build:ts
 
+step "Studio: type-check + test + build"
+npm run studio:verify
+
 printf '\n\033[1;32mAll checks passed.\033[0m\n'

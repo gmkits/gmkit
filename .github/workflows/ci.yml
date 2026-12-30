@@ -59,6 +59,8 @@ jobs:
       - run: npm run test:package-negative -w packages/ts
       - run: npm run test:package -w packages/ts
       - run: npm run test:compat -w packages/ts
+      - if: matrix.node == '22.x'
+        run: npm run test:sm9-bundle
       - name: Pack consumer artifact
         if: matrix.node == '22.x'
         run: |
@@ -117,3 +119,16 @@ jobs:
             packages/java/gmkit-bom/pom.xml
             packages/java/gmkit-benchmarks/pom.xml
       - run: mvn -f packages/java/pom.xml -B -ntp test
+
+  studio:
+    name: GMKit Studio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run studio:verify
