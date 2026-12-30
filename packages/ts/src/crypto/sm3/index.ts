@@ -63,78 +63,83 @@ function cf(v: number[], b: Uint8Array): number[] {
   const w = W_BUF;
   const wPrime = W_PRIME_BUF;
 
-  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  for (let i = 0; i < 16; i++) {
-    w[i] = view.getUint32(i * 4, false);
+  try {
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(i * 4, false);
+    }
+
+    for (let i = 16; i < 68; i++) {
+      const temp = w[i - 16] ^ w[i - 9] ^ rotl(w[i - 3], 15);
+      // 内联 P1：x ^ rotl(x, 15) ^ rotl(x, 23)
+      w[i] = (temp ^ rotl(temp, 15) ^ rotl(temp, 23) ^ rotl(w[i - 13], 7) ^ w[i - 6]) >>> 0;
+    }
+
+    for (let i = 0; i < 64; i++) {
+      wPrime[i] = (w[i] ^ w[i + 4]) >>> 0;
+    }
+
+    // 初始化工作变量
+    let a = v[0], b2 = v[1], c = v[2], d = v[3];
+    let e = v[4], f = v[5], g = v[6], h = v[7];
+
+    // 主循环 - 分成两部分以减少条件判断
+    // 前 16 轮 (j = 0-15)
+    for (let j = 0; j < 16; j++) {
+      const rotA12 = rotl(a, 12);
+      const ss1 = rotl((rotA12 + e + rotl(T_0_15, j % 32)) >>> 0, 7);
+      const ss2 = (ss1 ^ rotA12) >>> 0;
+      // 内联 ff: x ^ y ^ z (前16轮)
+      const tt1 = ((a ^ b2 ^ c) + d + ss2 + wPrime[j]) >>> 0;
+      // 内联 gg: x ^ y ^ z (前16轮)
+      const tt2 = ((e ^ f ^ g) + h + ss1 + w[j]) >>> 0;
+
+      d = c;
+      c = rotl(b2, 9);
+      b2 = a;
+      a = tt1;
+      h = g;
+      g = rotl(f, 19);
+      f = e;
+      // 内联 p0: x ^ rotl(x, 9) ^ rotl(x, 17)
+      e = (tt2 ^ rotl(tt2, 9) ^ rotl(tt2, 17)) >>> 0;
+    }
+
+    // 后 48 轮 (j = 16-63)
+    for (let j = 16; j < 64; j++) {
+      const rotA12 = rotl(a, 12);
+      const ss1 = rotl((rotA12 + e + rotl(T_16_63, j % 32)) >>> 0, 7);
+      const ss2 = (ss1 ^ rotA12) >>> 0;
+      // 内联 ff: (x & y) | (x & z) | (y & z) (后48轮)
+      const tt1 = (((a & b2) | (a & c) | (b2 & c)) + d + ss2 + wPrime[j]) >>> 0;
+      // 内联 gg: (x & y) | (~x & z) (后48轮)
+      const tt2 = (((e & f) | (~e & g)) + h + ss1 + w[j]) >>> 0;
+
+      d = c;
+      c = rotl(b2, 9);
+      b2 = a;
+      a = tt1;
+      h = g;
+      g = rotl(f, 19);
+      f = e;
+      // 内联 p0: x ^ rotl(x, 9) ^ rotl(x, 17)
+      e = (tt2 ^ rotl(tt2, 9) ^ rotl(tt2, 17)) >>> 0;
+    }
+
+    return [
+      (a ^ v[0]) >>> 0,
+      (b2 ^ v[1]) >>> 0,
+      (c ^ v[2]) >>> 0,
+      (d ^ v[3]) >>> 0,
+      (e ^ v[4]) >>> 0,
+      (f ^ v[5]) >>> 0,
+      (g ^ v[6]) >>> 0,
+      (h ^ v[7]) >>> 0,
+    ];
+  } finally {
+    w.fill(0);
+    wPrime.fill(0);
   }
-
-  for (let i = 16; i < 68; i++) {
-    const temp = w[i - 16] ^ w[i - 9] ^ rotl(w[i - 3], 15);
-    // 内联 P1：x ^ rotl(x, 15) ^ rotl(x, 23)
-    w[i] = (temp ^ rotl(temp, 15) ^ rotl(temp, 23) ^ rotl(w[i - 13], 7) ^ w[i - 6]) >>> 0;
-  }
-
-  for (let i = 0; i < 64; i++) {
-    wPrime[i] = (w[i] ^ w[i + 4]) >>> 0;
-  }
-
-  // 初始化工作变量
-  let a = v[0], b2 = v[1], c = v[2], d = v[3];
-  let e = v[4], f = v[5], g = v[6], h = v[7];
-
-  // 主循环 - 分成两部分以减少条件判断
-  // 前 16 轮 (j = 0-15)
-  for (let j = 0; j < 16; j++) {
-    const rotA12 = rotl(a, 12);
-    const ss1 = rotl((rotA12 + e + rotl(T_0_15, j % 32)) >>> 0, 7);
-    const ss2 = (ss1 ^ rotA12) >>> 0;
-    // 内联 ff: x ^ y ^ z (前16轮)
-    const tt1 = ((a ^ b2 ^ c) + d + ss2 + wPrime[j]) >>> 0;
-    // 内联 gg: x ^ y ^ z (前16轮)
-    const tt2 = ((e ^ f ^ g) + h + ss1 + w[j]) >>> 0;
-
-    d = c;
-    c = rotl(b2, 9);
-    b2 = a;
-    a = tt1;
-    h = g;
-    g = rotl(f, 19);
-    f = e;
-    // 内联 p0: x ^ rotl(x, 9) ^ rotl(x, 17)
-    e = (tt2 ^ rotl(tt2, 9) ^ rotl(tt2, 17)) >>> 0;
-  }
-
-  // 后 48 轮 (j = 16-63)
-  for (let j = 16; j < 64; j++) {
-    const rotA12 = rotl(a, 12);
-    const ss1 = rotl((rotA12 + e + rotl(T_16_63, j % 32)) >>> 0, 7);
-    const ss2 = (ss1 ^ rotA12) >>> 0;
-    // 内联 ff: (x & y) | (x & z) | (y & z) (后48轮)
-    const tt1 = (((a & b2) | (a & c) | (b2 & c)) + d + ss2 + wPrime[j]) >>> 0;
-    // 内联 gg: (x & y) | (~x & z) (后48轮)
-    const tt2 = (((e & f) | (~e & g)) + h + ss1 + w[j]) >>> 0;
-
-    d = c;
-    c = rotl(b2, 9);
-    b2 = a;
-    a = tt1;
-    h = g;
-    g = rotl(f, 19);
-    f = e;
-    // 内联 p0: x ^ rotl(x, 9) ^ rotl(x, 17)
-    e = (tt2 ^ rotl(tt2, 9) ^ rotl(tt2, 17)) >>> 0;
-  }
-
-  return [
-    (a ^ v[0]) >>> 0,
-    (b2 ^ v[1]) >>> 0,
-    (c ^ v[2]) >>> 0,
-    (d ^ v[3]) >>> 0,
-    (e ^ v[4]) >>> 0,
-    (f ^ v[5]) >>> 0,
-    (g ^ v[6]) >>> 0,
-    (h ^ v[7]) >>> 0,
-  ];
 }
 
 /**

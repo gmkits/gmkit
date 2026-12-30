@@ -460,7 +460,9 @@ export function asn1ToXml(data: Uint8Array, indent: number = 0): string {
       const value = data.subarray(contentStart, contentEnd);
       const hexValue = Hex.encode(value);
       if (tag === ASN1Tag.NULL) {
-        // No value
+        if (length !== 0) {
+          throw new Error('ASN.1 NULL must have zero length');
+        }
       } else {
         buffer.push(`\n${spaces}  <value>${hexValue}</value>\n${spaces}`);
       }
@@ -505,7 +507,20 @@ export function signatureToXml(
   if (signatureFormat === 'der') {
     derBytes = sigBytes;
   } else if (signatureFormat === 'auto') {
-    derBytes = sigBytes[0] === 0x30 ? sigBytes : rawToDer(sigBytes);
+    if (sigBytes.length > 0 && sigBytes[0] === 0x30) {
+      try {
+        decodeSignature(sigBytes);
+        derBytes = sigBytes;
+      } catch (error) {
+        if (sigBytes.length === 64) {
+          derBytes = rawToDer(sigBytes);
+        } else {
+          throw error;
+        }
+      }
+    } else {
+      derBytes = rawToDer(sigBytes);
+    }
   } else {
     derBytes = rawToDer(sigBytes);
   }

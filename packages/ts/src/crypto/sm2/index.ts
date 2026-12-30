@@ -1,8 +1,8 @@
 /**
  * SM2 椭圆曲线公钥密码算法实现
  * 符合以下标准：
- * - GM/T 0003-2012: SM2 椭圆曲线公钥密码算法
- * - GM/T 0009-2023: SM2 密码算法使用规范（替代 GM/T 0009-2012）
+ * - GM/T 0003.1~5-2012: SM2 椭圆曲线公钥密码算法（对应 GB/T 32918.1~5-2016/2017）
+ * - GM/T 0009-2023: SM2 密码算法使用规范（替代已废止的 GM/T 0009-2012）
  *
  * 使用 @noble/curves 进行高效的椭圆曲线运算
  */
@@ -461,6 +461,9 @@ function decryptAsn1(privateKey: string, cipherBytes: Uint8Array): Uint8Array {
   offset = hashElement.end;
   const cipherElement = readDerElement(cipherBytes, offset, 0x04, 'OCTET STRING tag for cipher');
   const c2 = cipherBytes.slice(cipherElement.contentStart, cipherElement.end);
+  if (c2.length === 0) {
+    throw new Error('Invalid ASN.1 ciphertext: C2 must not be empty');
+  }
   if (cipherElement.end !== sequence.end) {
     throw new Error('Invalid ASN.1 ciphertext: unexpected element or trailing data');
   }
@@ -700,7 +703,9 @@ function sm2SignDigest(e: Uint8Array, privateKeyBytes: Uint8Array): Uint8Array {
   }
 
   const eInt = bytesToBigIntBE(e);
-  const onePlusDInv = modInverse(1n + d);
+  // 随机盲化 (1 + d) 再求模逆，避免变长扩展欧几里得算法暴露私钥标量时序特征。
+  const blinding = randomScalar();
+  const onePlusDInv = mod(modInverse(mod((1n + d) * blinding)) * blinding);
 
   for (let attempt = 0; attempt < MAX_RANDOM_SCALAR_ATTEMPTS; attempt++) {
     const k = randomScalar();
@@ -1237,13 +1242,21 @@ export function verify(
       r = decoded.r;
       s = decoded.s;
     } else if (signatureFormat === 'auto') {
-      if (sigBytes.length === 64) {
+      if (sigBytes.length > 0 && sigBytes[0] === 0x30) {
+        try {
+          const decoded = decodeSignature(sigBytes);
+          r = decoded.r;
+          s = decoded.s;
+        } catch {
+          if (sigBytes.length !== 64) {
+            return false;
+          }
+          r = bytesToHex(sigBytes.slice(0, 32));
+          s = bytesToHex(sigBytes.slice(32, 64));
+        }
+      } else if (sigBytes.length === 64) {
         r = bytesToHex(sigBytes.slice(0, 32));
         s = bytesToHex(sigBytes.slice(32, 64));
-      } else if (sigBytes[0] === 0x30) {
-        const decoded = decodeSignature(sigBytes);
-        r = decoded.r;
-        s = decoded.s;
       } else {
         return false;
       }
@@ -1464,6 +1477,9 @@ export function keyExchange(params: SM2KeyExchangeParams): SM2KeyExchangeResult 
   const selfPrivateKeyBigInt = BigInt('0x' + selfPrivateKey);
   const tempPrivateKeyBigInt = BigInt('0x' + tempPrivateKey);
   const t = (selfPrivateKeyBigInt + selfXBar * tempPrivateKeyBigInt) % n;
+  if (t === 0n) {
+    throw new Error('Key exchange failed: derived scalar t is zero');
+  }
 
   // 计算 V = [h · tA] (PB + [x̄B]RB)，其中 h = 1
   // V = [tA] (PB + [x̄B]RB)
@@ -1493,7 +1509,7 @@ export function keyExchange(params: SM2KeyExchangeParams): SM2KeyExchangeResult 
     kdfInput.set(selfZ, xv.length + yv.length);
     kdfInput.set(peerZ, xv.length + yv.length + selfZ.length);
   } else {
-    // 响应方：KDF(xv || yv || ZB || ZA)
+    // 响应方同样按协议顺序拼接 ZA || ZB（peerZ 为发起方 ZA，selfZ 为响应方 ZB）：KDF(xv || yv || ZA || ZB)
     kdfInput = new Uint8Array(xv.length + yv.length + peerZ.length + selfZ.length);
     kdfInput.set(xv, 0);
     kdfInput.set(yv, xv.length);
@@ -1506,9 +1522,9 @@ export function keyExchange(params: SM2KeyExchangeParams): SM2KeyExchangeResult 
   const sharedKey = bytesToHex(sharedKeyBytes);
 
   // 计算可选的确认哈希值（用于相互认证）
-  // 根据标准（GM/T 0003.3-2012 及 GM/T 0009-2023）:
-  // 对于发起方 A: S1 = Hash(0x02 || yv || Hash(xv || ZA || ZB || xRA || yRA || xRB || yRB))
-  // 对于响应方 B: S1 = Hash(0x02 || yv || Hash(xv || ZB || ZA || xRB || yRB || xRA || yRA))
+  // 根据标准（GM/T 0003.3-2012 及 GM/T 0009-2023），无论发起方 A 还是响应方 B，内部摘要顺序均为：
+  // S1 = Hash(0x02 || yv || Hash(xv || ZA || ZB || xRA || yRA || xRB || yRB))
+  // S2 = Hash(0x03 || yv || Hash(xv || ZA || ZB || xRA || yRA || xRB || yRB))
 
   const tempPublicKeyBytes = tempPublicKeyPoint.toBytes(false);
   const peerTempPublicKeyBytes = peerTempPublicKeyPoint.toBytes(false);

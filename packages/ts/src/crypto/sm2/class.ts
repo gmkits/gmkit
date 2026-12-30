@@ -20,6 +20,7 @@ import {
   type SM2CurveParams,
   type SM2KeyExchangeResult,
 } from './index';
+import { SM2_CURVE_PARAMS } from './curve';
 import type { BytesLike } from '../../core/utils';
 
 /**
@@ -57,13 +58,22 @@ export class SM2 {
    * @param curveParams - 可选的标准曲线兼容声明；不支持自定义曲线
    */
   constructor(keyPair?: Partial<KeyPair>, curveParams?: SM2CurveParams) {
-    if (keyPair?.privateKey && keyPair.publicKey) {
-      const expectedPublicKey = getPublicKeyFromPrivateKeyFunc(keyPair.privateKey);
-      if (!sm2PublicKeysEqual(expectedPublicKey, keyPair.publicKey)) {
-        throw new Error('SM2 公钥与私钥不匹配');
+    assertStandardCurveParams(curveParams);
+    let resolvedPublicKey = keyPair?.publicKey;
+    if (keyPair?.privateKey !== undefined) {
+      const derivedPublicKey = getPublicKeyFromPrivateKeyFunc(keyPair.privateKey);
+      if (resolvedPublicKey !== undefined) {
+        if (!sm2PublicKeysEqual(derivedPublicKey, resolvedPublicKey)) {
+          throw new Error('SM2 公钥与私钥不匹配');
+        }
+      } else {
+        resolvedPublicKey = derivedPublicKey;
       }
+    } else if (resolvedPublicKey !== undefined) {
+      // 在构造阶段校验公钥曲线点合法性，避免持有非法公钥直到调用时才报错。
+      decompressPublicKeyFunc(resolvedPublicKey);
     }
-    this.publicKey = keyPair?.publicKey;
+    this.publicKey = resolvedPublicKey;
     this.privateKey = keyPair?.privateKey;
     this.curveParams = curveParams;
   }
@@ -191,6 +201,7 @@ export class SM2 {
    * @remarks 该声明不会切换曲线或重新计算密钥；它用于在后续签名和验签前拒绝非标准参数。实例保存的是调用方对象的当前引用。
    */
   setCurveParams(curveParams: SM2CurveParams): void {
+    assertStandardCurveParams(curveParams);
     this.curveParams = curveParams;
   }
 
@@ -263,4 +274,14 @@ export class SM2 {
 
 function sm2PublicKeysEqual(left: string, right: string): boolean {
   return decompressPublicKeyFunc(left) === decompressPublicKeyFunc(right);
+}
+
+function assertStandardCurveParams(curveParams?: SM2CurveParams): void {
+  if (!curveParams) return;
+  for (const key of ['p', 'a', 'b', 'Gx', 'Gy', 'n'] as const) {
+    const value = curveParams[key];
+    if (value !== undefined && value.toLowerCase().replace(/^0x/, '') !== SM2_CURVE_PARAMS[key].toLowerCase()) {
+      throw new Error('Custom SM2 curve parameters are not supported');
+    }
+  }
 }
