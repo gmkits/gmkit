@@ -62,7 +62,7 @@ tag:
 
 - [TypeScript 使用手册](/manual/typescript/) 或 [Java 使用手册](/manual/java/)：按业务任务完成可运行接入。
 - [算法选择与协议设计](/guide/about-guomi.html)：确定算法、模式和跨端字段。
-- [安全边界](/guide/security.html)：检查密钥、nonce、认证和运行环境。
+- [按用途选择密码方案](/guide/security.html#按用途选择密码方案)，核对协议栈、密码库与业务代码各自负责的环节。
 - [常见问题与故障排查](/guide/troubleshooting.html)：排查安装、编码、验签和 AEAD 错误。
 - [共享互操作向量](/standards/interop-vectors.html)：用确定性结果核对跨语言字段。
 - [公共输入约定](/api/common.html)：统一 Hex、Base64、UTF-8、随机源和异常语义。

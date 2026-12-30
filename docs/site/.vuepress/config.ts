@@ -109,6 +109,7 @@ export default defineUserConfig({
           children: [
             '/guide/about-guomi',
             '/guide/security',
+            '/guide/crypto-research-2026-12',
             '/guide/troubleshooting',
           ],
         },
