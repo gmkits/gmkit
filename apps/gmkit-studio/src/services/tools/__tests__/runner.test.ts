@@ -111,4 +111,21 @@ describe('studio tool runners', () => {
     expect(tools.flatMap((item) => item.options).filter((option) => option.kind === 'boolean')).toHaveLength(0);
     expect(tool('sm2').options.some((option) => option.key === 'compressPublicKey')).toBe(false);
   });
+
+  it('generates and verifies CSR and converts PEM/DER with upgraded node-forge', async () => {
+    const generated = await run('csr', '生成', '');
+    expect(generated.status).toBe('success');
+    const csrPem = field(generated, 'csrPem').value;
+    expect(csrPem).toContain('-----BEGIN CERTIFICATE REQUEST-----');
+
+    const parsed = await run('csr', '解析', csrPem);
+    expect(parsed.status).toBe('success');
+    expect(field(parsed, 'verified').value).toBe('true');
+
+    const der = await run('pemder', 'PEM 转 DER', csrPem);
+    expect(der.status).toBe('success');
+    const roundTrip = await run('pemder', 'DER 转 PEM', field(der, 'derBase64').value, { pemLabel: 'CERTIFICATE REQUEST' });
+    expect(roundTrip.status).toBe('success');
+    expect(field(roundTrip, 'pem').value.replace(/\s+/g, '')).toBe(csrPem.replace(/\s+/g, ''));
+  });
 });
