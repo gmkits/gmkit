@@ -22,6 +22,9 @@ export default defineUserConfig({
 
   bundler: viteBundler({
     viteOptions: {
+      ssr: {
+        noExternal: ['@vuepress/theme-helper'],
+      },
       build: {
         rolldownOptions: {
           onwarn: handleBuildWarning,

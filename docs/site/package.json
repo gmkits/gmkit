@@ -27,17 +27,17 @@
     "test:examples": "node scripts/test-examples.mjs"
   },
   "devDependencies": {
-    "@vuepress/bundler-vite": "^2.0.0-rc.26",
-    "@vuepress/plugin-markdown-ext": "^2.0.0-rc.118",
-    "@vuepress/plugin-markdown-tab": "^2.0.0-rc.118",
-    "katex": "^0.16.25",
-    "linkinator": "^7.6.1",
-    "mermaid": "^11.12.1",
-    "sass": "^1.94.2",
+    "@vuepress/bundler-vite": "^2.0.0-rc.33",
+    "@vuepress/plugin-markdown-ext": "^2.0.0-rc.144",
+    "@vuepress/plugin-markdown-tab": "^2.0.0-rc.144",
+    "katex": "^0.19.5",
+    "linkinator": "^8.1.0",
+    "mermaid": "^13.0.0",
+    "sass": "^1.109.0",
     "typedoc": "^0.28.20",
-    "vue": "^3.5.24",
+    "vue": "^3.5.48",
     "vue-router": "^5.1.0",
-    "vuepress": "^2.0.0-rc.24",
-    "vuepress-theme-hope": "^2.0.0-rc.94"
+    "vuepress": "^2.0.0-rc.33",
+    "vuepress-theme-hope": "^2.0.0-rc.112"
   }
 }
