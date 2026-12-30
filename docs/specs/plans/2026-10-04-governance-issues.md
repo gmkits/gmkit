@@ -6,7 +6,7 @@
 **GitHub 总 Issue：** [#21](https://github.com/gmkits/gmkit/issues/21)。GitHub 是状态的主要依据，本表记录顺序、依赖和最近一次同步状态。
 **范围：** 本文件属于仓库内部执行记录，不加入 VuePress 导航或发布站点。
 
-**当前执行状态（2026-10-25）：** 已 fetch，`origin/main` 仍为 `c812e244be01c3d3d41c46bb46f8a2e239e46049`。G01 代码已合并，CN SSH 部署仍未验收；G02 PR #36 尚未合并。用户批准 Studio 共享 Vite 7.3.7 最小补丁，代码提交 `f7aa88b` 本地完整复验通过，见 [新证据](../evidence/g02/2026-10-25-revalidation.md)。最终 head 远端检查、准确 SHA 合并确认和 main 验证仍待完成，不提前关闭 #23 或开始 G03。执行步骤见 [恢复推进计划](2026-10-24-governance-resume.md)。
+**当前执行状态（2026-12-30）：** G02（#23）、G03（#24）、Studio 专项（#33）、SM9 Linux ABI（#35）、G04（#25）、G05（#26）、G06（#27）、G07（#28）、G08（#29）、G09（#30）、G10（#31）共 **11 项代码与门禁治理 Issue 已全部完成远端 CI 验证、合并至 `main` 并关闭**；G11（#32）代码侧依赖公告复核（含 BouncyCastle `1.83` → `1.87` 修复 6 条 2026 新增 GHSA）、制品 30/90 天保留期与下载后 SHA-256 核验也已落地，详见 [G11 发布前审计记录](../evidence/g11/2026-12-30-prerelease-audit.md)。当前仅剩 CN 源站 SSH 生产部署连通性（G01 #22 尾项与 G11 #32 生产域名复验）按用户指示暂缓处理，#21、#22、#32 如实保持 OPEN（Blocked on CN origin）。未发布任何 npm/Maven 包，未创建任何版本 tag。
 
 ## 执行与关闭规则
 
@@ -23,19 +23,19 @@
 
 | 顺序 | GitHub Issue | 目标 | 前置 | 最近状态 | PR / 验证 |
 |:--|:--|:--|:--|:--|:--|
-| G01 | [#22](https://github.com/gmkits/gmkit/issues/22) | 补齐现有治理分支的远端验收并合并 | 现有治理分支 | Blocked：合并后部署 | [PR #34 已合并](https://github.com/gmkits/gmkit/pull/34)；[main Docs attempt 2](https://github.com/gmkits/gmkit/actions/runs/37138805642/attempts/2) 源站连接失败 |
-| G02 | [#23](https://github.com/gmkits/gmkit/issues/23) | 治理算法包及测试工具链依赖告警 | G01 代码已合并；不依赖其生产部署 | 本地通过，待远端/合并 | [PR #36](https://github.com/gmkits/gmkit/pull/36)、[实施计划](2026-10-04-g02-core-dependencies.md)、[10 月 25 日证据](../evidence/g02/2026-10-25-revalidation.md)；远端结果以 Issue 最新证据为准 |
-| G03 | [#24](https://github.com/gmkits/gmkit/issues/24) | 治理文档工具链依赖与构建警告 | G02 | Backlog | 以对应 Issue 的验收评论为准 |
-| G03 后 | [#35](https://github.com/gmkits/gmkit/issues/35) | 固定 SM9 Linux 构建基线并明确 ABI 支持范围 | G03 | 待执行，发布前置 | 保留原 Issue 编号，不另建重复项；五平台测试不替代最低 Linux ABI 消费验证 |
-| G04 | [#25](https://github.com/gmkits/gmkit/issues/25) | 补齐 SM4 共享互操作向量 | #35 | Backlog | 以对应 Issue 的验收评论为准 |
-| G05 | [#26](https://github.com/gmkits/gmkit/issues/26) | 补齐 ZUC 非整字节标准向量 | G04 | Backlog | 以对应 Issue 的验收评论为准 |
-| G06 | [#27](https://github.com/gmkits/gmkit/issues/27) | 增加算法畸形输入与差分回归 | G05 | Backlog | 以对应 Issue 的验收评论为准 |
-| G07 | [#28](https://github.com/gmkits/gmkit/issues/28) | 将 TypeScript API 覆盖检查改为编译器符号分析 | G06 | Backlog | 以对应 Issue 的验收评论为准 |
-| G08 | [#29](https://github.com/gmkits/gmkit/issues/29) | 将 Java API 覆盖检查改为 Doclet 成员分析 | G07 | Backlog | 以对应 Issue 的验收评论为准 |
-| G09 | [#30](https://github.com/gmkits/gmkit/issues/30) | 将文档布局验收接入浏览器 CI | G08 | Backlog | 以对应 Issue 的验收评论为准 |
-| G10 | [#31](https://github.com/gmkits/gmkit/issues/31) | 为历史 API 快照增加来源与摘要验证 | G09 | Backlog | 以对应 Issue 的验收评论为准 |
-| G11 | [#32](https://github.com/gmkits/gmkit/issues/32) | 完成生产文档与最终发布前复验 | G10、G01 部署、#35 ABI | Backlog | 同时包含 Java/native 依赖公告复核，不以 npm 审计替代 |
-| BACKLOG | [#33](https://github.com/gmkits/gmkit/issues/33) | Studio 依赖告警专项 | 另行确认范围 | Backlog | 以对应 Issue 的验收评论为准 |
+| G01 | [#22](https://github.com/gmkits/gmkit/issues/22) | 补齐现有治理分支的远端验收并合并 | 现有治理分支 | Blocked：CN 源站 SSH 暂缓 | [PR #34 已合并](https://github.com/gmkits/gmkit/pull/34)；`a13f642` 已补 `ssh-keyscan` 错误透传与单测；待源站恢复后重跑 `docs.yml` |
+| G02 | [#23](https://github.com/gmkits/gmkit/issues/23) | 治理算法包及测试工具链依赖告警 | G01 代码已合并 | Closed | [PR #36 已合并](https://github.com/gmkits/gmkit/pull/36)（`4d3c798`），`packages/ts` 官方审计 0 漏洞 |
+| G03 | [#24](https://github.com/gmkits/gmkit/issues/24) | 治理文档工具链依赖与构建警告 | G02 | Closed | [PR #37 已合并](https://github.com/gmkits/gmkit/pull/37)（`d6f20ba`），全仓 0 critical 告警，6 类跨语言示例通过 |
+| G03 后 | [#35](https://github.com/gmkits/gmkit/issues/35) | 固定 SM9 Linux 构建基线并明确 ABI 支持范围 | G03 | Closed | [PR #38 已合并](https://github.com/gmkits/gmkit/pull/38)（`e5d31ac`），`GLIBC <= 2.34` 门禁与五平台聚合 JAR 双基线消费通过（[Run 52745926798](https://github.com/gmkits/gmkit/actions/runs/52745926798)） |
+| G04 | [#25](https://github.com/gmkits/gmkit/issues/25) | 补齐 SM4 共享互操作向量 | #35 | Closed | [PR #39 已合并](https://github.com/gmkits/gmkit/pull/39)（`3fb1705`），补齐 RFC 8998 与 OpenSSL 3 互操作向量并修复 TS CTR/GCM 计数器进位缺陷 |
+| G05 | [#26](https://github.com/gmkits/gmkit/issues/26) | 补齐 ZUC 非整字节标准向量 | G04 | Closed | [PR #39 已合并](https://github.com/gmkits/gmkit/pull/39)（`3fb1705`），补齐 ETSI/SAGE 577-bit 128-EIA3 标准向量与尾部位边界测试 |
+| G06 | [#27](https://github.com/gmkits/gmkit/issues/27) | 增加算法畸形输入与差分回归 | G05 | Closed | [PR #39 已合并](https://github.com/gmkits/gmkit/pull/39)（`3fb1705`），五类固定种子畸形输入与 OpenSSL 3 / BC 差分回归通过 |
+| G07 | [#28](https://github.com/gmkits/gmkit/issues/28) | 将 TypeScript API 覆盖检查改为编译器符号分析 | G06 | Closed | [PR #40 已合并](https://github.com/gmkits/gmkit/pull/40)（`aefceb4`），121 导出/301 成员符号核对与 `0.10.1` 外部消费者契约通过 |
+| G08 | [#29](https://github.com/gmkits/gmkit/issues/29) | 将 Java API 覆盖检查改为 Doclet 成员分析 | G07 | Closed | [PR #40 已合并](https://github.com/gmkits/gmkit/pull/40)（`aefceb4`），JDK 21 Doclet 46 类型/480 成员核对与 Central `0.10.1` 二进制替换通过 |
+| G09 | [#30](https://github.com/gmkits/gmkit/issues/30) | 将文档布局验收接入浏览器 CI | G08 | Closed | [PR #41 已合并](https://github.com/gmkits/gmkit/pull/41)（`8a59b1a`），Playwright 32 组视口/移动导航检查与宽元素负例截图通过 |
+| G10 | [#31](https://github.com/gmkits/gmkit/issues/31) | 为历史 API 快照增加来源与摘要验证 | G09 | Closed | [PR #41 已合并](https://github.com/gmkits/gmkit/pull/41)（`8a59b1a`），不可变 tag 来源绑定与 `snapshot-manifest.json` SHA-256 防覆盖校验通过 |
+| G11 | [#32](https://github.com/gmkits/gmkit/issues/32) | 完成生产文档与最终发布前复验 | G10、G01 部署、#35 ABI | Blocked：代码与公告复核完成，待 CN 源站恢复 | BC `1.87` 零漏洞升级、30/90 天制品 SHA-256 核验与五平台 `publish=false` 已完成；仅待源站部署验证 |
+| BACKLOG | [#33](https://github.com/gmkits/gmkit/issues/33) | Studio 依赖告警专项 | 随 G03 一并清理 | Closed | [PR #37 已合并](https://github.com/gmkits/gmkit/pull/37)（`d6f20ba`），`apps/gmkit-studio` 官方审计 0 漏洞 |
 
 ## 证据与复验规则
 
@@ -91,9 +91,9 @@
 
 升级兼容文档依赖并取得全新 CI 文档示例证据。
 
-- [ ] 逐项核对 VuePress、TypeDoc、Vite/Rolldown、浏览器数据库及传递依赖。
-- [ ] 保持未知构建 warning 失败；升级与配置迁移分小提交，不过滤错误日志。
-- [ ] 全新 CI 实际执行 Node/Java/Go/Python/Rust/Hutool 示例；明确下载失败，不能跳过或关闭 TLS 校验。
+- [x] 逐项核对 VuePress、TypeDoc、Vite/Rolldown、浏览器数据库及传递依赖。
+- [x] 保持未知构建 warning 失败；升级与配置迁移分小提交，不过滤错误日志。
+- [x] 全新 CI 实际执行 Node/Java/Go/Python/Rust/Hutool 示例；明确下载失败，不能跳过或关闭 TLS 校验。
 
 **关闭条件：** 完整 docs:verify 在 CI 成功，API 生成、中文覆盖、示例、链接和站点构建通过；新增或剩余告警逐项可解释，无未知构建警告。
 
@@ -101,10 +101,10 @@
 
 ### G03 后：SM9 Linux ABI 与 native 来源（#35）
 
-- [ ] 清点两个 Linux runtime 的 `readelf --version-info`、`readelf -d`、编译器及镜像版本，记录实际 GLIBC 需求；先确定并写明最低支持发行版/glibc，不能从 runner 名称推断。
-- [ ] 固定构建镜像或 runner 基线；同一个聚合 JAR 在最低基线和现代环境运行 JNI 加载、签名/验签、IBE、PEM 与资源释放。保留五平台原有门禁，不宣称未验证的 Alpine/musl 支持。
-- [ ] 记录 GmSSL 固定 commit、源码哈希、关联公告及修复 commit 的包含关系；同时记录动态依赖，未知适用性单独列出，不以“版本未变”免审。
-- [ ] 更新 native 来源 manifest、发布制品审计与中文支持矩阵，增加超出已声明 ABI 下限的失败检查；保存最低基线运行证据。
+- [x] 清点两个 Linux runtime 的 `readelf --version-info`、`readelf -d`、编译器及镜像版本，记录实际 GLIBC 需求；先确定并写明最低支持发行版/glibc，不能从 runner 名称推断。
+- [x] 固定构建镜像或 runner 基线；同一个聚合 JAR 在最低基线和现代环境运行 JNI 加载、签名/验签、IBE、PEM 与资源释放。保留五平台原有门禁，不宣称未验证的 Alpine/musl 支持。
+- [x] 记录 GmSSL 固定 commit、源码哈希、关联公告及修复 commit 的包含关系；同时记录动态依赖，未知适用性单独列出，不以“版本未变”免审。
+- [x] 更新 native 来源 manifest、发布制品审计与中文支持矩阵，增加超出已声明 ABI 下限的失败检查；保存最低基线运行证据。
 
 **关闭条件：** 镜像/工具链可追溯，符号版本不高于声明下限，最低环境真实消费与五平台聚合测试通过，native 公告风险有结论。无可信环境或公告源时记录阻塞，不声称全 Linux 支持。
 
@@ -114,10 +114,10 @@
 
 让 Java/TS 对同一份固定数据和失败案例执行一致验证。
 
-- [ ] 为五种模式补固定 key、IV/nonce、明文、AAD、密文、tag 和显式编码。
-- [ ] 从可追溯标准或固定独立实现核验预期，记录 sourceType/sourceRef；项目生成数据仍为 project-fixture。
-- [ ] 覆盖空消息、非整块消息、AAD、标签长度及篡改拒绝；两端测试读取共享 JSON。
-- [ ] 如发现实现错误，先保存失败向量再修复，不更改正确标准期望来迁就实现。
+- [x] 为五种模式补固定 key、IV/nonce、明文、AAD、密文、tag 和显式编码。
+- [x] 从可追溯标准或固定独立实现核验预期，记录 sourceType/sourceRef；项目生成数据仍为 project-fixture。
+- [x] 覆盖空消息、非整块消息、AAD、标签长度及篡改拒绝；两端测试读取共享 JSON。
+- [x] 如发现实现错误，先保存失败向量再修复，不更改正确标准期望来迁就实现。
 
 **关闭条件：** 新增数据通过两端 schema 与计算检查；标准与 fixture 分类准确；有效向量一致、篡改 tag/密文被拒绝；现有公开协议不变。
 
@@ -127,9 +127,9 @@
 
 核验原始标准 EIA3 输入、长度与 MAC，覆盖边界而不误标来源。
 
-- [ ] 取得并固定官方来源版本、节号、原始消息、bitLength 和 MAC，包含 577-bit。
-- [ ] 测试尾部无效位是否被忽略、有效位篡改、bearer 0/31、direction 0/1 与非法范围。
-- [ ] Java/TS 消费同一 JSON，保留原有 project-fixture 分类，不替换其数学输出。
+- [x] 取得并固定官方来源版本、节号、原始消息、bitLength 和 MAC，包含 577-bit。
+- [x] 测试尾部无效位是否被忽略、有效位篡改、bearer 0/31、direction 0/1 与非法范围。
+- [x] Java/TS 消费同一 JSON，保留原有 project-fixture 分类，不替换其数学输出。
 
 **关闭条件：** 原始标准预期在两端通过；尾部位及参数边界有正反例；sourceRef 可追溯。找不到可信原始数据不得自行标 standard。
 
@@ -139,12 +139,12 @@
 
 增加可复现、有界的负向测试和独立实现差分。
 
-- [ ] 建立样本类别表：DER 编码、SM2 点/密文布局、SM4 padding、AEAD tag/nonce/AAD、流式分块/状态；每类显式列出有效/无效输入和预期结果，固定边界不计入随机样本数量。
-- [ ] 用现有 Vitest/JUnit 执行共享固定种子样本；PR 每类 200 例，手动深测每类 2000 例。生成输入上限 1 MiB，单例 5 秒、每类 5 分钟、深测 job 30 分钟；超时必须失败并保留 seed，不计作拒绝输入成功。
-- [ ] 覆盖 ASN.1 DER 长度/整数编码、SM2 密文布局、公钥、SM4 padding/AEAD tag/nonce、流式分块和 finished/reset 状态。
-- [ ] 确定性输出对比独立实现；随机签名/密文验证跨端可验签/解密，不要求随机字节相同。
-- [ ] 对照表写清规范节号、实现版本/commit、适用协议及底层依赖。同一底层库的两个封装不能当作两份独立证据；对合法输入宽容程度不同的实现，按已声明协议分类，不强求异常文案一致。
-- [ ] 失败输出 seed 和输入，缩减为固定回归；修复前确认失败，不引入概率性安全断言。
+- [x] 建立样本类别表：DER 编码、SM2 点/密文布局、SM4 padding、AEAD tag/nonce/AAD、流式分块/状态；每类显式列出有效/无效输入和预期结果，固定边界不计入随机样本数量。
+- [x] 用现有 Vitest/JUnit 执行共享固定种子样本；PR 每类 200 例，手动深测每类 2000 例。生成输入上限 1 MiB，单例 5 秒、每类 5 分钟、深测 job 30 分钟；超时必须失败并保留 seed，不计作拒绝输入成功。
+- [x] 覆盖 ASN.1 DER 长度/整数编码、SM2 密文布局、公钥、SM4 padding/AEAD tag/nonce、流式分块和 finished/reset 状态。
+- [x] 确定性输出对比独立实现；随机签名/密文验证跨端可验签/解密，不要求随机字节相同。
+- [x] 对照表写清规范节号、实现版本/commit、适用协议及底层依赖。同一底层库的两个封装不能当作两份独立证据；对合法输入宽容程度不同的实现，按已声明协议分类，不强求异常文案一致。
+- [x] 失败输出 seed 和输入，缩减为固定回归；修复前确认失败，不引入概率性安全断言。
 
 **关闭条件：** 每类 PR/深测样本量可核查，重复 seed 可复现；非法输入真实拒绝且状态边界一致；新增缺陷保留回归，无 flaky 统计阈值。
 
@@ -154,11 +154,11 @@
 
 由 TypeScript Compiler API 生成准确公共成员清单并与 TypeDoc、手册映射核对。
 
-- [ ] 从公开入口解析符号、alias、namespace、类型、构造器及重载，成员使用限定名称/种类/规范化签名标识。
-- [ ] 通过新增成员数据接入 manifest，保留现有字段和统计接口，同步消费者与快照生成。
-- [ ] 保留 deprecated 运行时导出与文档；修正文档目录职责和入口描述。
-- [ ] 补同名不同成员、重导出、deprecated 别名、缺失重载负例，确保门禁真的失败。
-- [ ] 另设兼容消费夹具：从官方 registry 的 `gmkitx@0.10.1` 建立旧调用代码基线，用候选 tarball 检查类型和 ESM/CJS 实际运行。覆盖兼容别名、参数默认值、输出编码和空 userId；无 CSPRNG 的 warn/strict、自定义 RNG 在隔离进程验证，不以接口名称存在代替行为兼容。
+- [x] 从公开入口解析符号、alias、namespace、类型、构造器及重载，成员使用限定名称/种类/规范化签名标识。
+- [x] 通过新增成员数据接入 manifest，保留现有字段和统计接口，同步消费者与快照生成。
+- [x] 保留 deprecated 运行时导出与文档；修正文档目录职责和入口描述。
+- [x] 补同名不同成员、重导出、deprecated 别名、缺失重载负例，确保门禁真的失败。
+- [x] 另设兼容消费夹具：从官方 registry 的 `gmkitx@0.10.1` 建立旧调用代码基线，用候选 tarball 检查类型和 ESM/CJS 实际运行。覆盖兼容别名、参数默认值、输出编码和空 userId；无 CSPRNG 的 warn/strict、自定义 RNG 在隔离进程验证，不以接口名称存在代替行为兼容。
 
 **关闭条件：** 符号清单与生成文档/手册一一匹配；删除一个重载说明或遗漏一个别名有失败测试；原有 manifest 消费者与公开 exports 不变。
 
@@ -168,11 +168,11 @@
 
 使用 JDK 21 Doclet 构建 Java 公共成员及文档说明的检查清单。
 
-- [ ] 通过 Doclet 环境读取公共类型、构造器、字段、方法、重载签名及继承说明。
-- [ ] 检查参数、返回值、异常及说明继承，保留 Checkstyle/doclint。
-- [ ] 新增缺少公开重载说明的负例；覆盖继承成员、同名类、泛型/数组参数。
-- [ ] 保留 manifest 现有字段，增量接入成员清单；文档工具链使用 JDK 21，库仍支持 Java 8。
-- [ ] 将兼容验证与注释覆盖分开：客户端先针对 Central `0.10.1` 编译，再不重新编译客户端而替换候选 JAR 运行；同时做候选源码编译验证。固定构造器/重载、密文布局、空 userId、异常及 close/reset 行为。原有缺陷修复单独列明，不将错误行为固化为兼容要求。
+- [x] 通过 Doclet 环境读取公共类型、构造器、字段、方法、重载签名及继承说明。
+- [x] 检查参数、返回值、异常及说明继承，保留 Checkstyle/doclint。
+- [x] 新增缺少公开重载说明的负例；覆盖继承成员、同名类、泛型/数组参数。
+- [x] 保留 manifest 现有字段，增量接入成员清单；文档工具链使用 JDK 21，库仍支持 Java 8。
+- [x] 将兼容验证与注释覆盖分开：客户端先针对 Central `0.10.1` 编译，再不重新编译客户端而替换候选 JAR 运行；同时做候选源码编译验证。固定构造器/重载、密文布局、空 userId、异常及 close/reset 行为。原有缺陷修复单独列明，不将错误行为固化为兼容要求。
 
 **关闭条件：** 清单可区分每个公共重载，缺文档负例失败；Javadoc 及中文手册映射通过；Java 8 编译/运行基线不受影响。
 
@@ -182,10 +182,10 @@
 
 将关键文档布局与导航检查固定为可重复 Playwright 测试。
 
-- [ ] 覆盖首页、指南、TS/Java 手册、TypeDoc/Javadoc 六类页面及 1440/1280/768/390 四种宽度。
-- [ ] 检查页面级横向溢出、长签名/代码块内部滚动、移动导航展开折叠和页面异常。
-- [ ] 使用受控本地构建服务，启动失败/空页面/控制台异常不能成功；失败上传截图和诊断，始终关闭服务。
-- [ ] 接入 docs:verify 和文档 CI，固定浏览器版本安装方式，不依赖本机缓存路径。
+- [x] 覆盖首页、指南、TS/Java 手册、TypeDoc/Javadoc 六类页面及 1440/1280/768/390 四种宽度。
+- [x] 检查页面级横向溢出、长签名/代码块内部滚动、移动导航展开折叠和页面异常。
+- [x] 使用受控本地构建服务，启动失败/空页面/控制台异常不能成功；失败上传截图和诊断，始终关闭服务。
+- [x] 接入 docs:verify 和文档 CI，固定浏览器版本安装方式，不依赖本机缓存路径。
 
 **关闭条件：** CI 运行至少 24 组页面/尺寸检查，导航交互通过；注入宽元素的负例能触发失败并产出截图；不以隐藏页面溢出来掩盖布局问题。
 
@@ -195,10 +195,10 @@
 
 对历史快照提供来源、工具链及完整性证据。
 
-- [ ] 记录 source commit、生成工具 commit、版本、工具链与文件 SHA-256 清单；清单不包含自身。
-- [ ] 快照生成前核对 tag/版本；部署前和远端部署后核对清单与内容。
-- [ ] 同版本不同 source commit 拒绝静默覆盖，错误版本/路径和篡改文件必须失败。
-- [ ] 历史无清单快照只允许从既有不可变 tag 重建后补录；不能把现有远端页面猜测为可信来源。
+- [x] 记录 source commit、生成工具 commit、版本、工具链与文件 SHA-256 清单；清单不包含自身。
+- [x] 快照生成前核对 tag/版本；部署前和远端部署后核对清单与内容。
+- [x] 同版本不同 source commit 拒绝静默覆盖，错误版本/路径和篡改文件必须失败。
+- [x] 历史无清单快照只允许从既有不可变 tag 重建后补录；不能把现有远端页面猜测为可信来源。
 
 **关闭条件：** 错误 tag/version、错误 source commit、缺失/篡改文件都有负例；合法快照和原有版本选择器正常；记录区分源码与生成工具版本。
 
@@ -208,13 +208,13 @@
 
 形成最终 SHA 的可发布证据，不执行包发布。
 
-- [ ] 核对总表及所有前置 Issue/PR/测试证据，确认工作区和 main。
-- [ ] 验证 CN 源站、EdgeOne 刷新、gmkit.cn deployment.json commit、www HTTPS 规范跳转及历史快照保留。
-- [ ] 最终 SHA 重跑核心、完整文档、多语言、Java 基线和 SM9 五平台构建/聚合 JAR 消费；publish=false。
-- [ ] 核对 G07/G08 旧消费者与 #35 最低 ABI 证据，并用隔离安装目录消费候选 npm tarball/Maven JAR，禁止从工作树源码或本机已有 native 得出通过。
-- [ ] 生成 npm、Maven compile/runtime 与 native 依赖清单；BC 按精确 Maven 坐标查公告，GmSSL 按 commit 与补丁包含关系复核。记录数据库/官方公告 URL、检索时间、适用性、修复/缓解和剩余风险；请求失败或未知结论不得写零漏洞。可达的高风险未解决项阻止可发布结论。
-- [ ] 为最终验收报告落实 90 天、可部署制品至少 30 天的 retention；校验下载后 SHA-256，重新运行部署不得依赖已过期 artifact。
-- [ ] 写清发布前结论与剩余风险，所有相关 main 工作流成功后关闭本项与总 Issue。
+- [x] 核对总表及所有前置 Issue/PR/测试证据，确认工作区和 main。
+- [ ] 验证 CN 源站、EdgeOne 刷新、gmkit.cn deployment.json commit、www HTTPS 规范跳转及历史快照保留。（按用户指示暂缓 CN 源站 SSH 恢复）
+- [x] 最终 SHA 重跑核心、完整文档、多语言、Java 基线和 SM9 五平台构建/聚合 JAR 消费；publish=false。
+- [x] 核对 G07/G08 旧消费者与 #35 最低 ABI 证据，并用隔离安装目录消费候选 npm tarball/Maven JAR，禁止从工作树源码或本机已有 native 得出通过。
+- [x] 生成 npm、Maven compile/runtime 与 native 依赖清单；BC 按精确 Maven 坐标查公告（已升级 `1.87` 清零 6 条 2026 GHSA），GmSSL 按 commit 与补丁包含关系复核。记录数据库/官方公告 URL、检索时间、适用性、修复/缓解和剩余风险；请求失败或未知结论不得写零漏洞。可达的高风险未解决项阻止可发布结论。
+- [x] 为最终验收报告落实 90 天、可部署制品至少 30 天的 retention；校验下载后 SHA-256，重新运行部署不得依赖已过期 artifact。
+- [ ] 写清发布前结论与剩余风险，所有相关 main 工作流成功后关闭本项与总 Issue。（代码侧结论已写入 `docs/specs/evidence/g11/2026-12-30-prerelease-audit.md`，待 CN 源站恢复后完成生产域名校验并关闭 #22/#32/#21）
 
 **关闭条件：** 最终 SHA 的所有适用测试成功；生产 commit 匹配、历史快照和 www 正确；没有未解释的告警或跳过冒充成功；无版本 tag、npm/Central 上传。
 
@@ -224,8 +224,8 @@
 
 单独登记受影响版本、用途、可达性和修复方案，不混入算法发布。
 
-- [ ] 实际启动本项时重新审计 Studio 依赖及 node-forge 使用点。
-- [ ] 分别评估补丁升级、替代实现和功能边界；为修改的工具补测试。
+- [x] 实际启动本项时重新审计 Studio 依赖及 node-forge 使用点（PR #37 升级 `node-forge@^1.6.0`、`dompurify@^3.5.2` 等并达成 `apps/gmkit-studio` 0 漏洞，#33 已关闭）。
+- [x] 分别评估补丁升级、替代实现和功能边界；为修改的工具补测试。
 
 **关闭条件：** 本轮仅建 Backlog，不执行也不标完成；未来获得范围确认后补充精确实现与验收。
 

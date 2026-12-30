@@ -101,15 +101,27 @@ jobs:
           path: ${{ runner.temp }}/docs-layout-artifacts/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Write deployment manifest
-        run: node docs/site/scripts/write-deployment-manifest.mjs
+      - name: Write deployment manifest and SHA-256 summary
+        shell: bash
+        run: |
+          node docs/site/scripts/write-deployment-manifest.mjs
+          mkdir -p "${{ runner.temp }}/docs-manifest"
+          cp docs/site/.vuepress/dist/deployment.json "${{ runner.temp }}/docs-manifest/deployment.json"
+          (cd docs/site/.vuepress/dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "${{ runner.temp }}/docs-manifest/site-sha256.txt"
+      - name: Upload deployment manifest summary
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.DOCS_ARTIFACT_NAME }}-manifest
+          path: ${{ runner.temp }}/docs-manifest/
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload verified site
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.DOCS_ARTIFACT_NAME }}
           path: docs/site/.vuepress/dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   deploy:
     name: Deploy CN origin
@@ -126,6 +138,18 @@ jobs:
         with:
           name: ${{ env.DOCS_ARTIFACT_NAME }}
           path: site
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.DOCS_ARTIFACT_NAME }}-manifest
+          path: site-manifest
+      - name: Verify downloaded site artifact SHA-256 and commit binding
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          grep -F "\"commit\": \"$EXPECTED_COMMIT\"" site/deployment.json >/dev/null
+          cmp -s site/deployment.json site-manifest/deployment.json
+          (cd site && sha256sum -c "$GITHUB_WORKSPACE/site-manifest/site-sha256.txt" >/dev/null)
       - name: Deploy CN origin
         env:
           DOCS_SOURCE_DIR: ${{ github.workspace }}/site

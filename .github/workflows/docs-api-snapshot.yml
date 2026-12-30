@@ -191,13 +191,22 @@ jobs:
         run: >-
           node docs/site/scripts/generate-api-versions.mjs
           --output "${{ runner.temp }}/api-package/manifest/versions.json"
+      - name: Upload API manifest summary
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.API_ARTIFACT_NAME }}-manifest
+          path: |
+            ${{ runner.temp }}/api-package/snapshot/snapshot-manifest.json
+            ${{ runner.temp }}/api-package/manifest/versions.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload API artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.API_ARTIFACT_NAME }}
           path: ${{ runner.temp }}/api-package/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   deploy:
     name: Deploy API documentation
@@ -220,6 +229,16 @@ jobs:
         with:
           name: ${{ env.API_ARTIFACT_NAME }}
           path: api-package
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.API_ARTIFACT_NAME }}-manifest
+          path: api-package-manifest
+      - name: Verify downloaded API artifact manifest checksum
+        shell: bash
+        run: |
+          manifest_copy=$(find api-package-manifest -name 'snapshot-manifest.json' | head -n 1)
+          test -n "$manifest_copy"
+          cmp -s api-package/snapshot/snapshot-manifest.json "$manifest_copy"
       - name: Resolve deployment paths
         shell: bash
         env:
