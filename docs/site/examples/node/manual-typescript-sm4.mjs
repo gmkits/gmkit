@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 
 import {
   CipherMode,
@@ -13,9 +14,10 @@ import {
 } from '../../../../packages/ts/dist/index.js';
 
 // #region manual-ts-sm4
-// 1. 准备参数：SM4 key 为 16 字节 Hex，GCM nonce 为 12 字节 Hex。
-const key = '0123456789abcdeffedcba9876543210';
-const nonce = '000102030405060708090a0b';
+// 1. 准备参数：每次运行生成一把新 key，两条消息分别使用序号 0 和 1。
+const key = randomBytes(16).toString('hex');
+const nonce = '000000000000000000000000';
+const binaryNonce = '000000000000000000000001';
 const aad = 'tenant=demo;schema=1';
 const plaintext = 'order=GMKIT-DEMO-0001&amount=88.00';
 
@@ -32,11 +34,14 @@ assert.equal(encrypted.format, OutputFormat.BASE64);
 assert.equal(typeof encrypted.tag, 'string');
 
 // 3. SM4-GCM 解密：使用同一 nonce、AAD 和 tag 恢复 UTF-8 原文。
-const decrypted = sm4Decrypt(key, encrypted, {
+const stored = JSON.stringify({ nonce, aad, ciphertext: encrypted.ciphertext, tag: encrypted.tag });
+const record = JSON.parse(stored);
+const decrypted = sm4Decrypt(key, record.ciphertext, {
   mode: CipherMode.GCM,
   padding: PaddingMode.NONE,
-  iv: nonce,
-  aad,
+  iv: record.nonce,
+  aad: record.aad,
+  tag: record.tag,
   inputFormat: InputFormat.BASE64,
   tagFormat: InputFormat.BASE64,
 });
@@ -60,7 +65,7 @@ const binary = Uint8Array.of(0x00, 0xff, 0x80, 0x41);
 const binaryEncrypted = sm4Encrypt(key, binary, {
   mode: CipherMode.GCM,
   padding: PaddingMode.NONE,
-  iv: '0c0d0e0f1011121314151617',
+  iv: binaryNonce,
   aad,
   outputFormat: OutputFormat.BASE64,
 });
@@ -69,7 +74,7 @@ const binaryEncrypted = sm4Encrypt(key, binary, {
 const binaryDecrypted = sm4DecryptBytes(key, binaryEncrypted, {
   mode: CipherMode.GCM,
   padding: PaddingMode.NONE,
-  iv: '0c0d0e0f1011121314151617',
+  iv: binaryNonce,
   aad,
   inputFormat: InputFormat.BASE64,
   tagFormat: InputFormat.BASE64,

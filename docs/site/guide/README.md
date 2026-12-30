@@ -49,7 +49,7 @@ GMKit `0.10.1` 分别发布 TypeScript 和 Java 制品。先选语言，跑通�
 - [算法与协议](/algorithms/)：确定 user ID、mode、padding、IV/nonce、AAD、tag 和长度单位。
 - [TypeScript API 说明书](/api/typescript/)：查询 `gmkitx` 的参数、返回值和失败行为。
 - [Java API 说明书](/api/java/)：查询主包、SM9 与 SM2 + SM4 混合加密接口。
-- [安全边界](/guide/security.html)：上线前检查随机源、密钥生命周期、错误响应和日志脱敏。
+- [按用途选择密码方案](/guide/security.html#按用途选择密码方案)，确定国密和国际算法由 GMKit、协议栈还是外部库提供。
 - [故障排查](/guide/troubleshooting.html)：按依赖、编码、身份和认证参数定位问题。
 
 ::: warning 发布状态

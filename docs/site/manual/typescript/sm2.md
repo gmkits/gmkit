@@ -13,6 +13,8 @@ tag: [SM2, 签名, 加密]
 
 本章用于两类任务：以身份绑定的 SM2 签名确认消息来源；使用接收方 SM2 公钥保护小体积数据。文件和大段业务数据应使用 SM4-GCM 加密，再用 SM2 保护会话 key。
 
+本章使用标准曲线 `sm2p256v1`。有关 P-256 公告的适用范围，见[近期密码研究说明](/guide/crypto-research-2026-12.html)；新业务可查[按用途选择密码方案](/guide/security.html#按用途选择密码方案)。
+
 ## 本章固定的协议
 
 <ApiTable label="SM2 示例协议" min-width="64rem">
