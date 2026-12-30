@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { generateRepoJavaDocletInventory } from './java-api-doclet.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(docsRoot, '..', '..');
@@ -67,3 +68,4 @@ await rm(destination, { recursive: true, force: true });
 await mkdir(path.dirname(destination), { recursive: true });
 await cp(generated, destination, { recursive: true });
 console.log(`[docs-api] Java Javadoc copied to ${path.relative(repoRoot, destination)}`);
+await generateRepoJavaDocletInventory(path.join(docsRoot, '.vuepress', 'api-java-doclet.json'));

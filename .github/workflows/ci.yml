@@ -58,6 +58,7 @@ jobs:
       - run: npm run audit:pack -w packages/ts
       - run: npm run test:package-negative -w packages/ts
       - run: npm run test:package -w packages/ts
+      - run: npm run test:compat -w packages/ts
       - name: Pack consumer artifact
         if: matrix.node == '22.x'
         run: |

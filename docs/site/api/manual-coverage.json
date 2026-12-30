@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "memberCoverage": {
-    "typescript": "typedoc-public-members",
-    "java": "declared-public-members"
+    "typescript": "compiler-symbol-members",
+    "java": "doclet-public-members"
   },
   "typescriptNamespacePages": {
     "sm2": "manual/typescript/api/sm2.md",

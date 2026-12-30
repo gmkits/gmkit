@@ -9,7 +9,7 @@
     "apps/gmkit-studio"
   ],
   "scripts": {
-    "verify": "npm run test:ts && npm run test:java && npm run parity && npm run build:ts && npm run test:package -w packages/ts",
+    "verify": "npm run test:ts && npm run test:java && npm run parity && npm run build:ts && npm run test:package -w packages/ts && npm run test:compat -w packages/ts",
     "test:ts": "npm run type-check -w packages/ts && npm test -w packages/ts",
     "test:java": "npm run test:sm9-bundle && mvn -f packages/java/pom.xml -B -ntp test",
     "test:sm9-bundle": "node scripts/test-sm9-runtime-assembly.mjs && node --test scripts/test-sm9-linux-abi.mjs",

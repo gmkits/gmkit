@@ -11,10 +11,13 @@
 | `site/` | VuePress 文档门户 workspace | 是 |
 | `site/.vuepress/` | 站点配置、主题样式和静态资源 | 是 |
 | `site/guide/` | 安装、快速开始和安全边界 | 是 |
+| `site/manual/` | 按任务组织的双语言接入使用手册、跨语言协议与旧版迁移指南 | 是 |
+| `site/manual/typescript/api/` | TypeScript 公共 API 中文详解分册（按 common 与各算法组织，承载成员级覆盖映射） | 是 |
+| `site/manual/java/api/` | Java 公共 API 中文详解分册（按 core、算法、SM9 与集成组织，承载成员级覆盖映射） | 是 |
 | `site/algorithms/` | 按能力统一组织 Java 与 TypeScript 算法文档 | 是 |
-| `site/api/` | API 总入口、公开清单、跨语言公共约定和覆盖映射 | 是 |
-| `site/api/typescript/` | TypeScript 公共 API 说明书，按 common 与算法分册 | 是 |
-| `site/api/java/` | Java 公共 API 说明书，按 core、算法、SM9 与集成分册 | 是 |
+| `site/api/` | API 总入口、公开清单、跨语言公共约定和 `manual-coverage.json` 覆盖映射 | 是 |
+| `site/api/typescript/` | TypeScript 已发布/主线签名索引导航页（连接 TypeDoc 与 `site/manual/typescript/api/`） | 是 |
+| `site/api/java/` | Java 已发布/主线签名索引导航页（连接 Javadoc 与 `site/manual/java/api/`） | 是 |
 | `site/standards/` | 协议约定和验证依据 | 是 |
 | `site/integrations/` | Java、Go、Python、Rust、Node 等集成说明 | 是 |
 | `site/extensions/` | 后续扩展包的登记和接入规则 | 是 |
