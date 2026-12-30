@@ -1,6 +1,6 @@
 [source.crates-io]
 replace-with = "gmkit-docs-sparse"
 
-# 项目级配置用于覆盖开发机上可能已经失效的全局镜像，不改变用户配置。
+# 项目级配置使用官方 crates.io sparse 索引，既覆盖开发机上可能失效的全局旧镜像，也避免海外 CI 访问国内镜像超时。
 [source.gmkit-docs-sparse]
-registry = "sparse+https://rsproxy.cn/index/"
+registry = "sparse+https://index.crates.io/"
