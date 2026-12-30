@@ -18,8 +18,33 @@ for name in "${required[@]}"; do
 done
 
 deploy_mode=${DOCS_DEPLOY_MODE:-site}
-site_root=/home/gmkit-site/www
+site_root=${DOCS_SITE_ROOT:-/home/gmkit-site/www}
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+git_root=${GMKIT_GIT_ROOT:-$(cd "$script_dir/../.." && pwd)}
+manifest_verifier="$script_dir/verify-api-snapshot-manifest.mjs"
 rsync_options=(-az --delay-updates)
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+resolve_release_tag_commit() {
+  local lang="$1"
+  local ver="$2"
+  local prefix
+  if [[ "$lang" == "typescript" ]]; then prefix="ts-v"; else prefix="java-v"; fi
+  local tag="${prefix}${ver}"
+  local commit
+  if ! commit=$(git -C "$git_root" rev-parse --verify "refs/tags/${tag}^{commit}" 2>/dev/null); then
+    echo "Immutable release tag refs/tags/$tag does not exist in $git_root" >&2
+    return 1
+  fi
+  printf '%s\n' "$commit"
+}
 
 case "$deploy_mode" in
   site)
@@ -44,6 +69,11 @@ case "$deploy_mode" in
       echo "API artifact is missing index.html: $DOCS_SOURCE_DIR" >&2
       exit 1
     }
+    node "$manifest_verifier" \
+      --verify-dir "$DOCS_SOURCE_DIR" \
+      --target "$API_LANGUAGE" \
+      --channel latest \
+      ${API_VERSION:+--version "$API_VERSION"}
     expected_remote="$site_root/api/$API_LANGUAGE/latest/"
     rsync_options+=(--delete-delay)
     ;;
@@ -60,6 +90,13 @@ case "$deploy_mode" in
       echo "API artifact is missing index.html: $DOCS_SOURCE_DIR" >&2
       exit 1
     }
+    expected_tag_commit=$(resolve_release_tag_commit "$API_LANGUAGE" "$API_VERSION")
+    node "$manifest_verifier" \
+      --verify-dir "$DOCS_SOURCE_DIR" \
+      --target "$API_LANGUAGE" \
+      --channel snapshot \
+      --version "$API_VERSION" \
+      --tag-commit "$expected_tag_commit"
     expected_remote="$site_root/api/$API_LANGUAGE/versions/$API_VERSION/"
     rsync_options+=(--delete-delay)
     ;;
@@ -82,6 +119,10 @@ case "$deploy_mode" in
         }
       }
     ' "$DOCS_SOURCE_DIR/versions.json")
+    while IFS=$'\t' read -r language version; do
+      [[ -n "$language" ]] || continue
+      resolve_release_tag_commit "$language" "$version" >/dev/null
+    done <<< "$manifest_entries"
     ;;
   *)
     echo "Unsupported DOCS_DEPLOY_MODE: $deploy_mode" >&2
@@ -134,6 +175,20 @@ fi
 
 ssh_options=(-i "$key_file" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts")
 target="$SSH_REMOTE_USER@$SSH_REMOTE_HOST"
+remote_root=${DOCS_REMOTE_DIR%/}
+
+if [[ "$deploy_mode" == "api-snapshot" ]]; then
+  if ssh "${ssh_options[@]}" "$target" "test -f '$remote_root/snapshot-manifest.json'"; then
+    remote_existing_manifest="$temporary/remote-existing-manifest.json"
+    ssh "${ssh_options[@]}" "$target" "cat '$remote_root/snapshot-manifest.json'" > "$remote_existing_manifest"
+    node "$manifest_verifier" \
+      --check-overwrite \
+      --local "$DOCS_SOURCE_DIR/snapshot-manifest.json" \
+      --remote "$remote_existing_manifest" \
+      --target "$API_LANGUAGE" \
+      --version "$API_VERSION"
+  fi
+fi
 
 if [[ "$deploy_mode" == "api-manifest" ]]; then
   while IFS=$'\t' read -r language version; do
@@ -142,8 +197,21 @@ if [[ "$deploy_mode" == "api-manifest" ]]; then
       echo "Invalid entry in versions.json: $language $version" >&2
       exit 1
     }
-    ssh "${ssh_options[@]}" "$target" \
-      "test -s '$site_root/api/$language/versions/$version/index.html'"
+    entry_tag_commit=$(resolve_release_tag_commit "$language" "$version")
+    remote_version_dir="$site_root/api/$language/versions/$version"
+    if ! ssh "${ssh_options[@]}" "$target" \
+      "test -s '$remote_version_dir/index.html' && test -s '$remote_version_dir/snapshot-manifest.json'"; then
+      echo "Remote snapshot $language@$version lacks snapshot-manifest.json; rebuild from immutable release tag before publishing versions.json" >&2
+      exit 1
+    fi
+    remote_entry_manifest="$temporary/remote-manifest-${language}-${version}.json"
+    ssh "${ssh_options[@]}" "$target" "cat '$remote_version_dir/snapshot-manifest.json'" > "$remote_entry_manifest"
+    node "$manifest_verifier" \
+      --verify-remote-manifest \
+      --manifest "$remote_entry_manifest" \
+      --target "$language" \
+      --version "$version" \
+      --tag-commit "$entry_tag_commit"
   done <<< "$manifest_entries"
 fi
 
@@ -151,7 +219,6 @@ rsync "${rsync_options[@]}" \
   -e "ssh ${ssh_options[*]}" \
   "$DOCS_SOURCE_DIR/" "$target:$DOCS_REMOTE_DIR"
 
-remote_root=${DOCS_REMOTE_DIR%/}
 case "$deploy_mode" in
   site)
     ssh "${ssh_options[@]}" "$target" \
@@ -162,11 +229,36 @@ case "$deploy_mode" in
        grep -F '\"commit\": \"$DEPLOY_COMMIT\"' '$remote_root/deployment.json' >/dev/null"
     ;;
   api-latest|api-snapshot)
-    ssh "${ssh_options[@]}" "$target" "test -s '$remote_root/index.html'"
+    expected_channel="latest"
+    if [[ "$deploy_mode" == "api-snapshot" ]]; then expected_channel="snapshot"; fi
+    local_manifest_hash=$(sha256_file "$DOCS_SOURCE_DIR/snapshot-manifest.json")
+    remote_manifest_hash=$(ssh "${ssh_options[@]}" "$target" \
+      "if command -v sha256sum >/dev/null 2>&1; then sha256sum '$remote_root/snapshot-manifest.json'; else shasum -a 256 '$remote_root/snapshot-manifest.json'; fi" \
+      | awk '{print $1}')
+    [[ "$local_manifest_hash" == "$remote_manifest_hash" ]] || {
+      echo "Remote snapshot-manifest.json checksum mismatch on $SSH_REMOTE_HOST" >&2
+      exit 1
+    }
+    expected_file_count=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).fileCount' "$DOCS_SOURCE_DIR/snapshot-manifest.json")
+    remote_file_count=$(ssh "${ssh_options[@]}" "$target" \
+      "find '$remote_root' -type f ! -name 'snapshot-manifest.json' | wc -l" | tr -d '[:space:]')
+    [[ "$expected_file_count" == "$remote_file_count" ]] || {
+      echo "Remote snapshot file count mismatch on $SSH_REMOTE_HOST: expected=$expected_file_count actual=$remote_file_count" >&2
+      exit 1
+    }
+    node "$manifest_verifier" \
+      --verify-dir "$DOCS_SOURCE_DIR" \
+      --target "$API_LANGUAGE" \
+      --channel "$expected_channel" \
+      ${API_VERSION:+--version "$API_VERSION"} \
+      --print-sha256sum | ssh "${ssh_options[@]}" "$target" \
+      "cd '$remote_root' && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c - >/dev/null; else shasum -a 256 -c - >/dev/null; fi"
     ;;
   api-manifest)
-    local_hash=$(sha256sum "$DOCS_SOURCE_DIR/versions.json" | awk '{print $1}')
-    remote_hash=$(ssh "${ssh_options[@]}" "$target" "sha256sum '$remote_root/versions.json'" | awk '{print $1}')
+    local_hash=$(sha256_file "$DOCS_SOURCE_DIR/versions.json")
+    remote_hash=$(ssh "${ssh_options[@]}" "$target" \
+      "if command -v sha256sum >/dev/null 2>&1; then sha256sum '$remote_root/versions.json'; else shasum -a 256 '$remote_root/versions.json'; fi" \
+      | awk '{print $1}')
     [[ "$local_hash" == "$remote_hash" ]] || {
       echo "API version manifest checksum mismatch on $SSH_REMOTE_HOST" >&2
       exit 1

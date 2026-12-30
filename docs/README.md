@@ -35,6 +35,8 @@ TypeDoc 和 Javadoc 会生成到 `site/.vuepress/public/api/`，VuePress 构建�
 - 新增页面时同步加入 VuePress 侧栏，并通过 `npm run docs:check`。
 - 新增发布包时更新 `site/catalog/packages.json`，再登记指南、API 生成方式和测试命令。
 - 示例中的版本、输入和期望结果必须可由仓库门禁复现；测试通过不等同于安全认证。
+- 站点构建后的布局与移动导航通过 `npm run docs:check-layout`（Playwright 受控静态服务，覆盖首页、指南、双语言手册、TypeDoc、Javadoc 六类页面与 `1440/1280/768/390` 四档视口）验证，禁止使用页面级 `overflow-x: hidden/clip` 掩盖横向溢出。
+- 历史 API 快照构建产物包含 `snapshot-manifest.json`（记录 `sourceCommit`、`generatorCommit`、`version`、`toolchain` 与不含自身的全部文件 SHA-256）；同版本不同 `sourceCommit` 拒绝覆盖，历史无清单远端快照仅允许从既有不可变发布标签（`ts-v*` / `java-v*`）通过 `docs-api-snapshot.yml` 重建补录，禁止从现有远端页面猜测生成清单。
 
 完整验证命令：
 

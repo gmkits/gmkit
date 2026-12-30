@@ -20,10 +20,11 @@
     "check:api": "node scripts/check-api.mjs && node ../../scripts/test-java-compat-consumer.mjs",
     "docs:check-api": "node scripts/check-api.mjs && node ../../scripts/test-java-compat-consumer.mjs",
     "check:links": "node scripts/check-links.mjs",
+    "check:layout": "node scripts/check-layout.mjs",
     "clean": "node scripts/clean.mjs",
     "check": "node --test scripts/*.test.mjs && node scripts/check-docs.mjs",
     "docs:check": "npm run check",
-    "docs:check-deploy": "node ../../.github/scripts/test-deploy-docs-origin.mjs",
+    "docs:check-deploy": "node ../../.github/scripts/test-deploy-docs-origin.mjs && node --test ../../.github/scripts/test-generate-api-snapshot.mjs",
     "test:examples": "node scripts/test-examples.mjs"
   },
   "devDependencies": {
@@ -33,6 +34,7 @@
     "katex": "^0.19.5",
     "linkinator": "^8.1.0",
     "mermaid": "^13.0.0",
+    "playwright": "^1.66.1",
     "sass": "^1.109.0",
     "typedoc": "^0.28.20",
     "vue": "^3.5.48",
