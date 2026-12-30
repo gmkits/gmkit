@@ -23,7 +23,6 @@ body,
 #app {
   box-sizing: border-box;
   max-width: 100%;
-  overflow-x: clip;
 }
 
 body {
@@ -706,7 +705,6 @@ html.dark :not(pre) > code {
 .vp-page {
   min-width: 0;
   max-width: 100%;
-  overflow-x: clip;
 }
 
 .vp-page > *,
