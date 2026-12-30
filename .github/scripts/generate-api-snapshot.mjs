@@ -4,14 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeTypeScriptPublicApi } from '../../docs/site/scripts/ts-api-symbols.mjs';
+import { writeSnapshotManifest } from './verify-api-snapshot-manifest.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const gitRoot = path.resolve(process.env.GMKIT_GIT_ROOT ?? repoRoot);
 const docsRoot = path.join(repoRoot, 'docs', 'site');
 const target = process.env.API_TARGET;
 const sourceRoot = path.resolve(process.env.API_SOURCE_ROOT ?? '');
 const output = path.resolve(process.env.API_OUTPUT_DIR ?? '');
 const expectedVersion = process.env.API_VERSION;
 const channel = process.env.API_CHANNEL ?? 'snapshot';
+const explicitSourceTag = process.env.API_SOURCE_TAG;
 
 if (!['typescript', 'java'].includes(target)) throw new Error('API_TARGET must be typescript or java');
 if (!process.env.API_SOURCE_ROOT || !process.env.API_OUTPUT_DIR) {
@@ -91,9 +94,50 @@ function cliPath(value) {
   return process.platform === 'win32' ? value.replaceAll('\\', '/') : value;
 }
 
+function readGitCommit(cwd, rev) {
+  try {
+    const resolved = execFileSync('git', ['rev-parse', '--verify', rev], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    if (!/^[0-9a-f]{40}$/.test(resolved)) {
+      throw new Error(`Invalid commit hash for ${rev}: ${resolved}`);
+    }
+    return resolved;
+  } catch (error) {
+    throw new Error(`Failed to resolve Git revision ${rev} in ${cwd}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function readCommandVersionLine(command, args) {
+  const result = execFileSync(command, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return result.split(/\r?\n/).find((line) => line.trim().length > 0)?.trim() ?? 'unknown';
+}
+
+const generatorCommit = readGitCommit(gitRoot, 'HEAD');
+const sourceCommit = readGitCommit(sourceRoot, 'HEAD');
+const expectedTag = `${target === 'typescript' ? 'ts-v' : 'java-v'}${expectedVersion}`;
+
+if (channel === 'snapshot') {
+  if (explicitSourceTag && explicitSourceTag !== expectedTag) {
+    throw new Error(`Snapshot tag/version mismatch: API_SOURCE_TAG=${explicitSourceTag}, expected=${expectedTag}`);
+  }
+  const tagCommit = readGitCommit(gitRoot, `refs/tags/${expectedTag}^{commit}`);
+  if (sourceCommit !== tagCommit) {
+    throw new Error(
+      `Snapshot sourceCommit (${sourceCommit}) does not match immutable release tag ${expectedTag} (${tagCommit})`,
+    );
+  }
+}
+
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
+let toolchain;
 if (target === 'typescript') {
   const packageJson = JSON.parse(await readFile(path.join(sourceRoot, 'packages', 'ts', 'package.json'), 'utf8'));
   if (packageJson.version !== expectedVersion) {
@@ -162,6 +206,13 @@ if (target === 'typescript') {
     const missing = compilerExports.filter((name) => !documented.has(name));
     if (missing.length > 0) throw new Error(`TypeDoc 缺少公开导出: ${missing.join(', ')}`);
     await requireFile(path.join(output, 'index.html'), 'TypeDoc 首页');
+    const typedocPkg = JSON.parse(await readFile(path.join(repoRoot, 'node_modules', 'typedoc', 'package.json'), 'utf8'));
+    const tsPkg = JSON.parse(await readFile(path.join(repoRoot, 'node_modules', 'typescript', 'package.json'), 'utf8'));
+    toolchain = {
+      node: process.version,
+      typedoc: typedocPkg.version,
+      typescript: tsPkg.version,
+    };
     console.log(`[api-snapshot] TypeScript ${expectedVersion}: ${compilerExports.length} 个编译器顶层导出`);
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -188,6 +239,20 @@ if (target === 'typescript') {
 
   const generated = path.join(sourceRoot, 'packages', 'java', 'target', 'site', 'apidocs');
   await cp(generated, output, { recursive: true });
+  // OpenJDK/Temurin 不打包 Oracle 专有 DejaVu 字体，移除缺失的 @import 避免浏览器 404。
+  const dejavuCss = path.join(output, 'resources', 'fonts', 'dejavu.css');
+  const stylesheetPath = path.join(output, 'stylesheet.css');
+  try {
+    await stat(dejavuCss);
+  } catch {
+    try {
+      const css = await readFile(stylesheetPath, 'utf8');
+      const cleaned = css.replace(/^\s*@import\s+url\(['"]resources\/fonts\/dejavu\.css['"]\);\s*\r?\n?/m, '');
+      if (cleaned !== css) await writeFile(stylesheetPath, cleaned, 'utf8');
+    } catch {
+      // ignore if stylesheet.css is absent
+    }
+  }
   for (const [relative, label] of [
     ['index.html', 'Javadoc 首页'],
     ['cn/gmkit/sm2/SM2.html', 'SM2 Javadoc'],
@@ -198,5 +263,38 @@ if (target === 'typescript') {
   ]) {
     await requireFile(path.join(output, ...relative.split('/')), label);
   }
+  const javaExe = process.env.JAVA_HOME
+    ? path.join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
+    : 'java';
+  const javaVersion = (() => {
+    try {
+      const out = execFileSync(javaExe, ['-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return out.split(/\r?\n/)[0]?.trim() || 'unknown';
+    } catch (error) {
+      const stderr = error?.stderr?.toString?.() ?? '';
+      return stderr.split(/\r?\n/).find((line) => line.trim())?.trim() || 'unknown';
+    }
+  })();
+  const mavenVersion = process.platform === 'win32'
+    ? 'maven-javadoc-plugin:3.7.0'
+    : readCommandVersionLine('mvn', ['--version']);
+  toolchain = {
+    node: process.version,
+    java: javaVersion,
+    maven: mavenVersion,
+    mavenJavadocPlugin: '3.7.0',
+  };
   console.log(`[api-snapshot] Java ${expectedVersion}: 核心与 SM9 Javadoc 已生成`);
 }
+
+await writeSnapshotManifest({
+  outputDir: output,
+  target,
+  channel,
+  version: expectedVersion,
+  sourceTag: channel === 'snapshot' ? expectedTag : null,
+  sourceCommit,
+  generatorCommit,
+  toolchain,
+});
+console.log(`[api-snapshot] Manifest written: source=${sourceCommit.slice(0, 12)} generator=${generatorCommit.slice(0, 12)}`);

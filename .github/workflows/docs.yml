@@ -12,11 +12,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/docs.yml'
       - '.github/workflows/docs-api-snapshot.yml'
-      - '.github/scripts/deploy-docs-origin.sh'
-      - '.github/scripts/generate-api-snapshot.mjs'
-      - '.github/scripts/purge_edgeone.py'
-      - '.github/scripts/test_purge_edgeone.py'
-      - '.github/scripts/test-deploy-docs-origin.mjs'
+      - '.github/scripts/**'
       - 'scripts/**'
       - '.github/workflows/sm9-native.yml'
   pull_request:
@@ -29,11 +25,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/docs.yml'
       - '.github/workflows/docs-api-snapshot.yml'
-      - '.github/scripts/deploy-docs-origin.sh'
-      - '.github/scripts/generate-api-snapshot.mjs'
-      - '.github/scripts/purge_edgeone.py'
-      - '.github/scripts/test_purge_edgeone.py'
-      - '.github/scripts/test-deploy-docs-origin.mjs'
+      - '.github/scripts/**'
       - 'scripts/**'
       - '.github/workflows/sm9-native.yml'
   workflow_dispatch:
@@ -88,12 +80,27 @@ jobs:
       - run: npm ci
       - name: Verify locked Rollup native package
         run: node -e "require('rollup/parseAst').parseAst('export const value = 1'); console.log('Rollup native parser OK')"
+      - name: Install locked Playwright Chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: npx --no-install playwright install --with-deps chromium
       - name: Verify EdgeOne client
         run: python .github/scripts/test_purge_edgeone.py
       - name: Verify deployment script syntax
         run: bash -n .github/scripts/deploy-docs-origin.sh
       - name: Verify documentation
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+          DOCS_LAYOUT_ARTIFACT_DIR: ${{ runner.temp }}/docs-layout-artifacts
         run: npm run docs:verify
+      - name: Upload layout failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gmkit-docs-layout-failures-${{ github.run_id }}
+          path: ${{ runner.temp }}/docs-layout-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Write deployment manifest
         run: node docs/site/scripts/write-deployment-manifest.mjs
       - name: Upload verified site

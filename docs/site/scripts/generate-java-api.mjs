@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,16 @@ await runMaven([
 ]);
 
 await readFile(path.join(generated, 'index.html'));
+// OpenJDK/Temurin 不打包 Oracle 专有 DejaVu 字体文件，但 stylesheet.css 仍保留该 @import，会在真实浏览器触发 404。
+const dejavuCss = path.join(generated, 'resources', 'fonts', 'dejavu.css');
+const stylesheetPath = path.join(generated, 'stylesheet.css');
+try {
+  await stat(dejavuCss);
+} catch {
+  const css = await readFile(stylesheetPath, 'utf8');
+  const cleaned = css.replace(/^\s*@import\s+url\(['"]resources\/fonts\/dejavu\.css['"]\);\s*\r?\n?/m, '');
+  if (cleaned !== css) await writeFile(stylesheetPath, cleaned, 'utf8');
+}
 await rm(destination, { recursive: true, force: true });
 await mkdir(path.dirname(destination), { recursive: true });
 await cp(generated, destination, { recursive: true });
