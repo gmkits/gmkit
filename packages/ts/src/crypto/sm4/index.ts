@@ -142,9 +142,10 @@ function gfMul(x: Uint8Array, y: Uint8Array): Uint8Array {
  * GCM 模式的计数器递增（最右侧 32 位计数器）
  */
 function incrementGCMCounter(counter: Uint8Array): void {
-  // 按大端方式递增最右侧的 32 位计数器
+  // 按大端方式递增最右侧的 32 位计数器；必须读取写回 Uint8Array 截断后的字节判断进位
   for (let i = 15; i >= 12; i--) {
-    if (++counter[i] !== 0) break;
+    counter[i] = (counter[i] + 1) & 0xff;
+    if (counter[i] !== 0) break;
   }
 }
 
@@ -820,9 +821,10 @@ export function encrypt(
       for (let j = 0; j < blockSize; j++) {
         result[i + j] = dataBytes[i + j] ^ keystream[j];
       }
-      // 按大端序递增计数器
+      // 按大端序递增 128 位计数器；注意 ++typedArray[j] 在 JS 中返回未截断的 256，必须先写回再判零进位
       for (let j = 15; j >= 0; j--) {
-        if (++counterBlock[j] !== 0) break;
+        counterBlock[j] = (counterBlock[j] + 1) & 0xff;
+        if (counterBlock[j] !== 0) break;
       }
     }
   } else if (mode === 'cfb') {
@@ -1134,9 +1136,10 @@ export function decryptBytes(
       for (let j = 0; j < blockSize; j++) {
         result[i + j] = dataBytes[i + j] ^ keystream[j];
       }
-      // 按大端序递增计数器
+      // 按大端序递增 128 位计数器；先写回 Uint8Array 再判零进位
       for (let j = 15; j >= 0; j--) {
-        if (++counterBlock[j] !== 0) break;
+        counterBlock[j] = (counterBlock[j] + 1) & 0xff;
+        if (counterBlock[j] !== 0) break;
       }
     }
   } else if (mode === 'cfb') {
