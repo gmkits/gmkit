@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const core = require('../package.json');
 const version = core.devDependencies.vitest;
 // 本轮固定的安全补丁基线；升级工具链时必须审查并同步实际加载版本。
-const expectedVite = '7.3.7';
+const expectedVite = '7.3.8';
 const vitestRequire = createRequire(require.resolve('vitest/package.json'));
 const mockerRequire = createRequire(vitestRequire.resolve('@vitest/mocker/package.json'));
 
