@@ -82,7 +82,7 @@ jobs:
           - os: macos-15-intel
             platform: darwin-x86_64
             generator: ''
-          - os: macos-15
+          - os: macos-latest
             platform: darwin-aarch64
             generator: ''
           - os: windows-2022
@@ -220,7 +220,7 @@ jobs:
             platform: linux-aarch64
           - os: macos-15-intel
             platform: darwin-x86_64
-          - os: macos-15
+          - os: macos-latest
             platform: darwin-aarch64
           - os: windows-2022
             platform: windows-x86_64
