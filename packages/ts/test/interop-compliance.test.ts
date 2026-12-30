@@ -4,7 +4,7 @@ import { resolve } from 'path';
 import { validateInterop } from './helpers/interop-schema';
 import { digest as sm3Digest, hmac as sm3Hmac } from '../src/crypto/sm3';
 import { sha256, sha384, sha512 } from '../src/crypto/sha';
-import { encrypt as sm4Encrypt, decrypt as sm4Decrypt } from '../src/crypto/sm4';
+import { encrypt as sm4Encrypt, decrypt as sm4Decrypt, decryptBytes as sm4DecryptBytes } from '../src/crypto/sm4';
 import {
   encrypt as zucEncrypt,
   decrypt as zucDecrypt,
@@ -13,7 +13,7 @@ import {
   eea3Encrypt,
   eia3,
 } from '../src/crypto/zuc';
-import { hexToBytes } from '../src/core/utils';
+import { hexToBytes, bytesToHex } from '../src/core/utils';
 import {
   generateKeyPair,
   encrypt as sm2Encrypt,
@@ -160,32 +160,84 @@ describe('互操作性和标准测试向量', () => {
       });
     });
 
-    it('应该符合互操作向量 - SM4加密', () => {
+    it('应该符合互操作向量 - SM4加密与AEAD篡改拒绝', () => {
       const sm4Cases = interopVectors.cases?.filter((c: any) => c.algo === 'SM4' && c.op === 'encrypt') || [];
       expect(sm4Cases.length).toBeGreaterThan(0);
 
       sm4Cases.forEach((testCase: any) => {
         const key = testCase.keyHex || interopVectors.defaults?.sm4KeyHex;
         const iv = testCase.ivHex || interopVectors.defaults?.sm4IvHex;
-        
+        const isBinaryInput = typeof testCase.inputHex === 'string';
+        const plaintext = isBinaryInput
+          ? (testCase.inputHex.length === 0 ? new Uint8Array(0) : hexToBytes(testCase.inputHex))
+          : testCase.input;
+        const isAead = testCase.mode === 'GCM' || testCase.mode === 'CCM';
+
         const options: any = {
           mode: CipherMode[testCase.mode as keyof typeof CipherMode],
           padding: PaddingMode[testCase.padding as keyof typeof PaddingMode],
+          outputFormat: OutputFormat.HEX,
         };
-        
+
         if (testCase.mode !== 'ECB') {
           options.iv = iv;
         }
+        if (typeof testCase.aadHex === 'string') {
+          options.aad = hexToBytes(testCase.aadHex);
+        }
+        if (typeof testCase.tagLength === 'number') {
+          options.tagLength = testCase.tagLength;
+        }
 
-        const encrypted = sm4Encrypt(key, testCase.input, options);
-        
-        const decrypted = sm4Decrypt(key, encrypted, options);
-        expect(decrypted).toBe(testCase.input);
-        
-        if (testCase.expected?.cipherHex) {
-          expect(encrypted.ciphertext).toBe(testCase.expected.cipherHex);
+        const encrypted = sm4Encrypt(key, plaintext, options);
+        expect(encrypted.ciphertext).toBe(testCase.expected.cipherHex);
+
+        if (isAead) {
+          const aeadEncrypted = encrypted as { ciphertext: string; tag: string };
+          expect(aeadEncrypted.tag).toBe(testCase.expected.tagHex);
+
+          const decryptOptions: any = {
+            ...options,
+            tag: aeadEncrypted.tag,
+            inputFormat: InputFormat.HEX,
+            tagFormat: InputFormat.HEX,
+          };
+          const decryptedBytes = sm4DecryptBytes(key, aeadEncrypted.ciphertext, decryptOptions);
+          expect(bytesToHex(decryptedBytes)).toBe(testCase.inputHex);
+
+          // 篡改 tag 必须被拒绝
+          const badTag = hexToBytes(aeadEncrypted.tag);
+          badTag[0] ^= 0x01;
+          expect(() => sm4DecryptBytes(key, aeadEncrypted.ciphertext, {
+            ...decryptOptions,
+            tag: bytesToHex(badTag),
+          })).toThrow();
+
+          // 非空密文篡改 1 bit 必须被拒绝
+          if (aeadEncrypted.ciphertext.length > 0) {
+            const badCipher = hexToBytes(aeadEncrypted.ciphertext);
+            badCipher[badCipher.length - 1] ^= 0x01;
+            expect(() => sm4DecryptBytes(key, bytesToHex(badCipher), decryptOptions)).toThrow();
+          }
+
+          // AAD 篡改必须被拒绝
+          const origAad = typeof testCase.aadHex === 'string' ? hexToBytes(testCase.aadHex) : new Uint8Array(0);
+          const badAad = new Uint8Array(origAad.length + 1);
+          badAad.set(origAad);
+          badAad[badAad.length - 1] = 0xff;
+          expect(() => sm4DecryptBytes(key, aeadEncrypted.ciphertext, {
+            ...decryptOptions,
+            aad: badAad,
+          })).toThrow();
+        } else if (isBinaryInput) {
+          const decryptedBytes = sm4DecryptBytes(key, encrypted.ciphertext, {
+            ...options,
+            inputFormat: InputFormat.HEX,
+          });
+          expect(bytesToHex(decryptedBytes)).toBe(testCase.inputHex);
         } else {
-          expect(encrypted.ciphertext).toMatch(/^[0-9a-f]+$/);
+          const decrypted = sm4Decrypt(key, encrypted, options);
+          expect(decrypted).toBe(testCase.input);
         }
       });
     });
@@ -249,6 +301,36 @@ describe('互操作性和标准测试向量', () => {
 
         throw new Error(`Unsupported ZUC vector op: ${testCase.op}`);
       });
+    });
+
+    it('EIA3 非整字节尾部位应被忽略，有效位篡改改变 MAC，非法参数严格拒绝', () => {
+      const std577 = interopVectors.cases.find((c: any) => c.id === 'zuc-eia3-3gpp-577-bit');
+      expect(std577).toBeDefined();
+      const baseBytes = hexToBytes(std577.inputHex);
+
+      // 577 bit 仅使用第 73 个字节（下标 72）的最高位（0x80），低 7 位（0x7f）及后续补齐字节必须忽略
+      const dirtyTail = new Uint8Array(baseBytes.slice(0, 73));
+      dirtyTail[72] = (dirtyTail[72] & 0x80) | 0x7f;
+      expect(eia3(std577.keyHex, std577.count, std577.bearer, std577.direction, dirtyTail, 577))
+        .toBe('fae8ff0b');
+
+      // 翻转第 577 个有效位（下标 72 最高位 0x80）必须改变 MAC
+      const flippedValidBit = new Uint8Array(baseBytes.slice(0, 73));
+      flippedValidBit[72] ^= 0x80;
+      expect(eia3(std577.keyHex, std577.count, std577.bearer, std577.direction, flippedValidBit, 577))
+        .not.toBe('fae8ff0b');
+
+      // bearer / direction / count / bitLength 越界拒绝
+      for (const badBearer of [-1, 32]) {
+        expect(() => eia3(std577.keyHex, std577.count, badBearer, 0, dirtyTail, 577)).toThrow();
+        expect(() => eea3Encrypt(std577.keyHex, std577.count, badBearer, 0, dirtyTail, 577)).toThrow();
+      }
+      for (const badDirection of [-1, 2]) {
+        expect(() => eia3(std577.keyHex, std577.count, 0, badDirection, dirtyTail, 577)).toThrow();
+        expect(() => eea3Encrypt(std577.keyHex, std577.count, 0, badDirection, dirtyTail, 577)).toThrow();
+      }
+      expect(() => eia3(std577.keyHex, -1, 0, 0, dirtyTail, 577)).toThrow();
+      expect(() => eia3(std577.keyHex, std577.count, 0, 0, baseBytes.slice(0, 72), 577)).toThrow();
     });
   });
 

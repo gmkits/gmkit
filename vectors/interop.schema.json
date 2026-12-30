@@ -299,6 +299,181 @@
               "const": "3GPP TS 35.223 / ETSI-SAGE Document 3 v1.1 section 4.4 test set 2"
             }
           }
+        },
+        {
+          "required": [
+            "sourceId",
+            "sourceRef",
+            "algo",
+            "op",
+            "mode",
+            "padding",
+            "keyHex",
+            "ivHex",
+            "aadHex",
+            "tagLength",
+            "inputHex",
+            "expected"
+          ],
+          "properties": {
+            "sourceId": {
+              "const": "rfc-8998-appendix-a1-sm4-gcm"
+            },
+            "sourceRef": {
+              "const": "https://www.rfc-editor.org/rfc/rfc8998#appendix-A.1"
+            },
+            "algo": {
+              "const": "SM4"
+            },
+            "op": {
+              "const": "encrypt"
+            },
+            "mode": {
+              "const": "GCM"
+            },
+            "padding": {
+              "const": "NONE"
+            },
+            "keyHex": {
+              "const": "0123456789abcdeffedcba9876543210"
+            },
+            "ivHex": {
+              "const": "00001234567800000000abcd"
+            },
+            "aadHex": {
+              "const": "feedfacedeadbeeffeedfacedeadbeefabaddad2"
+            },
+            "tagLength": {
+              "const": 16
+            },
+            "inputHex": {
+              "const": "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbccccccccccccccccddddddddddddddddeeeeeeeeeeeeeeeeffffffffffffffffeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaa"
+            },
+            "expected": {
+              "const": {
+                "cipherHex": "17f399f08c67d5ee19d0dc9969c4bb7d5fd46fd3756489069157b282bb200735d82710ca5c22f0ccfa7cbf93d496ac15a56834cbcf98c397b4024a2691233b8d",
+                "tagHex": "83de3541e4c2b58177e065a9bf7b62ec"
+              }
+            },
+            "source": {
+              "const": "RFC 8998 Appendix A.1 SM4-GCM"
+            }
+          }
+        },
+        {
+          "required": [
+            "sourceId",
+            "sourceRef",
+            "algo",
+            "op",
+            "mode",
+            "padding",
+            "keyHex",
+            "ivHex",
+            "aadHex",
+            "tagLength",
+            "inputHex",
+            "expected"
+          ],
+          "properties": {
+            "sourceId": {
+              "const": "rfc-8998-appendix-a2-sm4-ccm"
+            },
+            "sourceRef": {
+              "const": "https://www.rfc-editor.org/rfc/rfc8998#appendix-A.2"
+            },
+            "algo": {
+              "const": "SM4"
+            },
+            "op": {
+              "const": "encrypt"
+            },
+            "mode": {
+              "const": "CCM"
+            },
+            "padding": {
+              "const": "NONE"
+            },
+            "keyHex": {
+              "const": "0123456789abcdeffedcba9876543210"
+            },
+            "ivHex": {
+              "const": "00001234567800000000abcd"
+            },
+            "aadHex": {
+              "const": "feedfacedeadbeeffeedfacedeadbeefabaddad2"
+            },
+            "tagLength": {
+              "const": 16
+            },
+            "inputHex": {
+              "const": "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbccccccccccccccccddddddddddddddddeeeeeeeeeeeeeeeeffffffffffffffffeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaa"
+            },
+            "expected": {
+              "const": {
+                "cipherHex": "48af93501fa62adbcd414cce6034d895dda1bf8f132f042098661572e7483094fd12e518ce062c98acee28d95df4416bed31a2f04476c18bb40c84a74b97dc5b",
+                "tagHex": "16842d4fa186f56ab33256971fa110f4"
+              }
+            },
+            "source": {
+              "const": "RFC 8998 Appendix A.2 SM4-CCM"
+            }
+          }
+        },
+        {
+          "required": [
+            "sourceId",
+            "sourceRef",
+            "algo",
+            "op",
+            "keyHex",
+            "count",
+            "bearer",
+            "direction",
+            "bitLength",
+            "inputHex",
+            "expected"
+          ],
+          "properties": {
+            "sourceId": {
+              "const": "3gpp-ts-35.223-eia3-test-set-3-577-bit"
+            },
+            "sourceRef": {
+              "const": "https://www.gsma.com/solutions-and-impact/technologies/security/wp-content/uploads/2019/05/eea3eia3testdatav11.pdf#page=25"
+            },
+            "algo": {
+              "const": "ZUC"
+            },
+            "op": {
+              "const": "eia3"
+            },
+            "keyHex": {
+              "const": "c9e6cec4607c72db000aefa88385ab0a"
+            },
+            "count": {
+              "const": 2839566810
+            },
+            "bearer": {
+              "const": 10
+            },
+            "direction": {
+              "const": 1
+            },
+            "bitLength": {
+              "const": 577
+            },
+            "inputHex": {
+              "const": "983b41d47d780c9e1ad11d7eb70391b1de0b35da2dc62f83e7b78d6306ca0ea07e941b7be91348f9fcb170e2217fecd97f9f68adb16e5d7d21e569d280ed775cebde3f4093c5388100000000"
+            },
+            "expected": {
+              "const": {
+                "macHex": "fae8ff0b"
+              }
+            },
+            "source": {
+              "const": "3GPP TS 35.223 / ETSI-SAGE Document 3 v1.1 section 5.4 test set 3"
+            }
+          }
         }
       ]
     }
