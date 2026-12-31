@@ -98,6 +98,8 @@ jobs:
       - run: npm run test:compat -w packages/ts
       - if: matrix.node == '22.x'
         run: npm run test:sm9-bundle
+      - if: matrix.node == '22.x'
+        run: node --test scripts/test-java-release.mjs
       - name: Pack consumer artifact
         if: matrix.node == '22.x'
         run: |

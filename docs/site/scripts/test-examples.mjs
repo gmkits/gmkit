@@ -47,9 +47,9 @@ const examples = [
     ...mavenExample([
       '-pl',
       'gmkit-sm9',
-      // 文档 lane 只执行始终会运行的诊断和 native 缺失失败边界。
-      // 签名、IBE、PEM 和句柄生命周期由五平台 native lane 强制执行，不能用 skipped 测试代替。
-      '-Dtest=SM9NativeAvailableTest',
+      // Java 文档示例使用标准 BC 后端，另由可选原生构建验证 JNI 和 FFM。
+      '-Dgmkit.sm9.backend=pure',
+      '-Dtest=SM9NativeAvailableTest,SM9PublicVectorsTest,SM9ZeroWarningProcessTest',
       'test',
     ]),
     cwd: path.join(repoRoot, 'packages', 'java'),
@@ -139,4 +139,3 @@ for (const example of examples) {
   else await runCommand(example.command, example.args, { cwd: example.cwd });
 }
 console.log(`\n[docs-examples] PASS: ${examples.map(({ name }) => name).join(', ')}`);
-console.log('[docs-examples] SM9 runtime evidence: diagnostics and unavailable boundary only; full native behavior is required in sm9-native.yml');

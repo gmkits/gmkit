@@ -228,7 +228,12 @@ final class SM9PureMath {
         return (reduced.testBit(0) ? reduced.add(P) : reduced).shiftRight(1);
     }
 
-    /** G2 压缩点恢复。Fp2 = Fp[u]/(u² + 2)，线上 X = x1 || x0。 */
+    /**
+     * 恢复 G2 压缩点，Fp2 = Fp[u]/(u² + 2)，编码中 X = x1 || x0。
+     *
+     * @param compressed 已检查长度和前缀的 65 字节点编码
+     * @return 供 BC 解码及校验子群的未压缩点，坐标无效时返回 {@code null}
+     */
     private static byte[] expandG2(byte[] compressed) {
         BigInteger x1 = BigIntegers.fromUnsignedByteArray(compressed, 1, 32);
         BigInteger x0 = BigIntegers.fromUnsignedByteArray(compressed, 33, 32);
