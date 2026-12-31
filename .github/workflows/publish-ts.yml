@@ -113,4 +113,5 @@ jobs:
             -f target=typescript \
             -f ref="$TAG_NAME" \
             -f deploy=true \
-            -f publish_manifest=true
+            -f publish_manifest=true \
+            -f sync_site=true

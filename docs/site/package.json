@@ -24,7 +24,7 @@
     "clean": "node scripts/clean.mjs",
     "check": "node --test scripts/*.test.mjs && node scripts/check-docs.mjs",
     "docs:check": "npm run check",
-    "docs:check-deploy": "node ../../.github/scripts/test-deploy-docs-origin.mjs && node --test ../../.github/scripts/test-generate-api-snapshot.mjs",
+    "docs:check-deploy": "node ../../.github/scripts/test-deploy-docs-origin.mjs && node --test ../../.github/scripts/test-generate-api-snapshot.mjs ../../.github/scripts/test-docs-packages.mjs",
     "test:examples": "node scripts/test-examples.mjs"
   },
   "devDependencies": {
