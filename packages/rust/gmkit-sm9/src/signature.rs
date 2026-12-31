@@ -1,4 +1,5 @@
 use crate::keys::{HID_SIGN, h1, hash_scalar, random_scalar, scalar};
+use crate::secret::guard;
 use crate::{Result, SignMaster, SignUser, der, points};
 use sm3::{Digest, Sm3};
 use sm9_core::{Fr, G1, G2, Group, fast_pairing};
@@ -39,17 +40,18 @@ impl SignContext {
         mut random: impl FnMut() -> Result<Fr>,
         compressed: bool,
     ) -> Result<Vec<u8>> {
-        let d = points::g1(user.private.as_ref())?;
+        let d = guard(points::g1(user.private.as_ref())?);
         let g = fast_pairing(G1::one(), user.public);
         loop {
-            let r = random()?;
-            let w = Zeroizing::new(g.pow(r).to_slice());
+            let r = guard(random()?);
+            let power = guard(g.pow(r.value));
+            let w = Zeroizing::new(power.value.to_slice());
             let h = hash_scalar(self.0.clone().chain_update(w.as_slice()))?;
-            let l = r - h;
-            if l.is_zero() {
+            let l = guard(r.value - h);
+            if l.value.is_zero() {
                 continue;
             }
-            let s = points::encode_g1(d * l, compressed);
+            let s = points::encode_g1(d.value * l.value, compressed);
             return der::tlv(0x30, &[&der::tlv(4, &[&h.to_slice()])?, &der::bits(&s)?]);
         }
     }

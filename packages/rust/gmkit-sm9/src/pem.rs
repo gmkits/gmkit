@@ -2,6 +2,7 @@
 //! PBKDF2-HMAC-SM3 and SM4-CBC-PKCS7. File I/O belongs to the adapters.
 use crate::der::{Reader, bits, tlv};
 use crate::ibe::{block_decrypt, block_encrypt};
+use crate::secret::guard;
 use crate::{EncMaster, EncUser, Error, Result, SignMaster, SignUser, keys, points};
 use base64ct::{Base64, Encoding};
 use sm3::Sm3;
@@ -323,7 +324,8 @@ impl SignUser {
             password,
             &seq(&[&oid(SM9_SIGN)?])?,
             |inner| {
-                let private = Zeroizing::new(points::g1(inner.bits()?)?.to_uncompressed());
+                let point = guard(points::g1(inner.bits()?)?);
+                let private = Zeroizing::new(point.value.to_uncompressed());
                 Ok(Self {
                     private,
                     public: points::g2(inner.bits()?)?,
@@ -351,7 +353,8 @@ impl EncUser {
             password,
             &seq(&[&oid(SM9_ENC)?])?,
             |inner| {
-                let private = Zeroizing::new(points::g2(inner.bits()?)?.to_uncompressed());
+                let point = guard(points::g2(inner.bits()?)?);
+                let private = Zeroizing::new(point.value.to_uncompressed());
                 Ok(Self {
                     private,
                     public: points::g1(inner.bits()?)?,

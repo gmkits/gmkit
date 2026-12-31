@@ -39,6 +39,7 @@ pub const MAX_SINGLE_IBE_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SINGLE_IBE_CIPHERTEXT_BYTES: usize = MAX_SINGLE_IBE_PLAINTEXT_BYTES + 149;
 
 mod random;
+mod secret;
 #[cfg(all(target_family = "wasm", target_os = "unknown"))]
 pub use random::install_host_random;
 mod der;

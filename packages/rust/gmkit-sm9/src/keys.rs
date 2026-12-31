@@ -1,3 +1,4 @@
+use crate::secret::guard;
 use crate::{Error, Result};
 use sm3::{Digest, Sm3};
 use sm9_core::{Fr, G1, G2, Group};
@@ -59,8 +60,10 @@ pub(crate) fn h1(id: &[u8], hid: u8) -> Result<Fr> {
 }
 
 fn extract_scalar(secret: &Option<Zeroizing<[u8; 32]>>, id: &[u8], hid: u8) -> Result<Fr> {
-    let k = scalar(secret.as_ref().ok_or(Error::InvalidKey)?.as_ref())?;
-    Ok(k * (h1(id, hid)? + k).inverse().ok_or(Error::InvalidKey)?)
+    let k = guard(scalar(secret.as_ref().ok_or(Error::InvalidKey)?.as_ref())?);
+    let sum = guard(h1(id, hid)? + k.value);
+    let inverse = guard(sum.value.inverse().ok_or(Error::InvalidKey)?);
+    Ok(k.value * inverse.value)
 }
 
 /// Public-only masters can verify but cannot issue private keys.
@@ -80,16 +83,18 @@ impl SignMaster {
     }
 
     pub(crate) fn from_scalar(k: Fr) -> Self {
+        let k = guard(k);
         Self {
-            secret: Some(Zeroizing::new(k.to_slice())),
-            public: G2::one() * k,
+            secret: Some(Zeroizing::new(k.value.to_slice())),
+            public: G2::one() * k.value,
         }
     }
 
     pub fn extract(&self, id: &[u8]) -> Result<SignUser> {
-        let d = G1::one() * extract_scalar(&self.secret, id, HID_SIGN)?;
+        let x = guard(extract_scalar(&self.secret, id, HID_SIGN)?);
+        let d = guard(G1::one() * x.value);
         Ok(SignUser {
-            private: Zeroizing::new(d.to_uncompressed()),
+            private: Zeroizing::new(d.value.to_uncompressed()),
             public: self.public,
         })
     }
@@ -112,9 +117,10 @@ impl EncMaster {
     }
 
     pub(crate) fn from_scalar(k: Fr) -> Self {
+        let k = guard(k);
         Self {
-            secret: Some(Zeroizing::new(k.to_slice())),
-            public: G1::one() * k,
+            secret: Some(Zeroizing::new(k.value.to_slice())),
+            public: G1::one() * k.value,
         }
     }
 
@@ -123,9 +129,10 @@ impl EncMaster {
     }
 
     pub(crate) fn extract_for(&self, id: &[u8], hid: u8) -> Result<EncUser> {
-        let d = G2::one() * extract_scalar(&self.secret, id, hid)?;
+        let x = guard(extract_scalar(&self.secret, id, hid)?);
+        let d = guard(G2::one() * x.value);
         Ok(EncUser {
-            private: Zeroizing::new(d.to_uncompressed()),
+            private: Zeroizing::new(d.value.to_uncompressed()),
             public: self.public,
         })
     }
@@ -138,8 +145,9 @@ impl EncUser {
         if q.is_zero() {
             return Ok(false);
         }
-        let d = crate::points::g2(self.private.as_ref())?;
-        Ok(sm9_core::fast_pairing(q, d) == sm9_core::fast_pairing(self.public, G2::one()))
+        let d = guard(crate::points::g2(self.private.as_ref())?);
+        Ok(guard(sm9_core::fast_pairing(q, d.value)).value
+            == sm9_core::fast_pairing(self.public, G2::one()))
     }
 }
 

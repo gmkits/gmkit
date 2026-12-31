@@ -1,5 +1,6 @@
 use crate::kem::{check_length, kdf};
 use crate::keys::{HID_ENC, h1, random_scalar, scalar};
+use crate::secret::guard;
 use crate::{EncUser, Error, Result, points};
 use sm3::{Digest, Sm3};
 use sm9_core::{Fr, G1, G2, Group, fast_pairing};
@@ -63,6 +64,7 @@ impl KexSession {
         confirm: bool,
         (hid, r): (u8, Fr),
     ) -> Result<Self> {
+        let r = guard(r);
         check_length(len)?;
         if own_id.is_empty() {
             return Err(Error::InvalidInput);
@@ -73,9 +75,9 @@ impl KexSession {
         }
         Ok(Self {
             initiator,
-            public: q * r,
+            public: q * r.value,
             state: State::Pending(Box::new(Pending {
-                r: Zeroizing::new(r.to_slice()),
+                r: Zeroizing::new(r.value.to_slice()),
                 private: user.private.clone(),
                 master: user.public,
                 own_id: own_id.to_vec(),
@@ -107,11 +109,16 @@ impl KexSession {
             return Err(Error::State);
         };
         let peer = points::g1(peer_public)?;
-        let r = scalar(p.r.as_ref())?;
-        let a = Zeroizing::new(fast_pairing(p.master, G2::one()).pow(r).to_slice());
-        let pair = fast_pairing(peer, points::g2(p.private.as_ref())?);
-        let b = Zeroizing::new(pair.to_slice());
-        let g3 = Zeroizing::new(pair.pow(r).to_slice());
+        let r = guard(scalar(p.r.as_ref())?);
+        let d = guard(points::g2(p.private.as_ref())?);
+        let a = Zeroizing::new(
+            guard(fast_pairing(p.master, G2::one()).pow(r.value))
+                .value
+                .to_slice(),
+        );
+        let pair = guard(fast_pairing(peer, d.value));
+        let b = Zeroizing::new(pair.value.to_slice());
+        let g3 = Zeroizing::new(guard(pair.value.pow(r.value)).value.to_slice());
         let (ida, idb, ra, rb, g1, g2) = if self.initiator {
             (
                 &p.own_id,
