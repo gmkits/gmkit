@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SM9LifecycleSecurityTest {
@@ -83,7 +84,8 @@ class SM9LifecycleSecurityTest {
                 buffer.write(chunk, 0, read);
             }
             String text = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
-            assertTrue(text.contains("sm9_core ") && text.contains("zeroize "), "Missing runtime attribution");
+            assertTrue(text.contains("crypto-bigint ") && text.contains("zeroize "), "Missing runtime attribution");
+            assertFalse(text.contains("sm9_core "), "Unexpected external SM9 implementation");
         }
     }
 }

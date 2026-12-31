@@ -24,6 +24,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   -v "$PWD/Cargo.lock:/src/Cargo.lock:ro" \
   -v "$PWD/gmkit-sm9:/src/gmkit-sm9:ro" \
   -v "$PWD/gmkit-sm9-ffi:/src/gmkit-sm9-ffi:ro" \
+  -v "$PWD/gmkit-sm9-wasm:/src/gmkit-sm9-wasm:ro" \
   -v "$PWD/target/ubi8:/target" \
   -e HOME=/tmp -e CARGO_HOME=/tmp/.cargo -e CARGO_TARGET_DIR=/target \
   -w /src "$image" sh -ec '
