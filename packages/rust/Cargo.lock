@@ -326,6 +326,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gmkit-sm9-wasm"
+version = "0.11.0"
+dependencies = [
+ "gmkit-sm9",
+]
+
+[[package]]
 name = "hex-literal"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
