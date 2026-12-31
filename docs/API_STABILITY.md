@@ -69,3 +69,7 @@ Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准，主包 `cn.
 4. 在 [2026-12-31-v1.0-roadmap.md](specs/plans/2026-12-31-v1.0-roadmap.md) 与 `CHANGELOG.md` 中登记里程碑影响。
 
 完整公开符号清单见 [docs/site/api/public-api.md](site/api/public-api.md)。
+
+## SM9 v2
+
+Java 0.11.0 保留 0.10.3 的无选项加密格式、Java 8 调用和 v1 原生入口。扩展能力需检查 `SM9.capabilityLevel()`。KEM 默认传输裸点，完整密钥包只能用于本地归档。兼容矩阵、大小限制和诊断约定见 [SM9 v2 契约](specs/plans/sm9-v2.md)。独立用例集位于 `vectors/sm9.json`。
