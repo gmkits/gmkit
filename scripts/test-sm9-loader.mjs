@@ -62,9 +62,33 @@ withPeer(({ dir }) => {
   const resource = 'native/' + platformId + '/' + file
   mkdirSync(meta, { recursive: true })
   mkdirSync(join(classes, 'native', platformId), { recursive: true })
-  writeFileSync(join(meta, 'sm9-native.properties'), 'bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\n')
+  const metadata = 'bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\nplatforms='
+  const other = platformId === 'linux-x86_64' ? 'darwin-aarch64' : 'linux-x86_64'
+  const otherFile = other.startsWith('darwin') ? 'libgmkitsm9.dylib' : 'libgmkitsm9.so'
+  const foreign = 'native/' + other + '/' + otherFile
+  const system = join(dir, 'system')
+  mkdirSync(system)
+  run('jar', ['xf', lib, resource], { cwd: system })
+  const systemPath = '-Djava.library.path=' + join(system, 'native', platformId)
+  const noSystem = '-Djava.library.path=' + classes
+  writeFileSync(join(meta, 'sm9-native.properties'), metadata + other + '\n')
+  mkdirSync(join(classes, 'native', other), { recursive: true })
+  // A local build may contain just one platform. Only the foreign entry is needed here.
+  const foreignContent = Buffer.from('unloaded foreign resource')
+  writeFileSync(join(classes, foreign), foreignContent)
+  writeFileSync(join(meta, 'sm9-native.sha256'), digest(foreignContent) + '  ' + foreign + '\n')
+  for (const [classpath, native] of [[classes, 'JNI'], [cp, 'FFM']]) {
+    const auto = (opts, status, label) => run('java', ['--enable-native-access=ALL-UNNAMED',
+      '-Dgmkit.sm9.backend=auto', ...opts, '-cp', classpath, name, status, label])
+    auto([noSystem], 'true/0/2', 'Pure-Java')
+    auto([noSystem, '-Dos.name=Windows 11', '-Dos.arch=arm64'], 'true/0/2', 'Pure-Java')
+    auto([noSystem, '-Dgmkit.sm9.requireNative=true'], off, native)
+    auto([systemPath], 'true/2/2', native)
+    if (native === 'JNI') auto([systemPath, '-Dos.arch=riscv64'], 'true/2/2', native)
+  }
+  writeFileSync(join(meta, 'sm9-native.properties'), metadata + platformId + '\n')
   writeFileSync(join(meta, 'sm9-native.sha256'), digest(readFileSync(old)) + '  ' + resource + '\n')
-  for (const backend of ['jni', 'ffm']) check(backend, off, [])
+  for (const backend of ['jni', 'ffm']) check(backend, off, [systemPath], ['Missing SM9 resource'])
   writeFileSync(join(classes, resource), 'tampered')
   for (const backend of ['jni', 'ffm']) check(backend, off, [])
   copyFileSync(old, join(classes, resource))

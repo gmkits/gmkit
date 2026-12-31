@@ -78,7 +78,24 @@ class SM9NativeLoaderHashTest {
         return hash + "  " + resource + "\n";
     }
 
+    @Test
+    void requiresValidTargetListAndConsistentArtifacts() throws Exception {
+        String here = SM9NativeLoader.detectPlatform();
+        String other = here.equals("linux-x86_64") ? "darwin-aarch64" : "linux-x86_64";
+        String foreign = entry("native/" + other + "/libgmkitsm9.so");
+        runFixture(entry(bridgeResource()), false, "Invalid SM9 bundle platforms", "", true);
+        runFixture(entry(bridgeResource()), false, "Invalid SM9 bundle platforms", here + "," + here, true);
+        runFixture(foreign, false, "Undeclared SM9 bundle resource", other, true);
+        runFixture(entry(bridgeResource()), false, "Undeclared SM9 bundle resource", other, false);
+        runFixture(entry(bridgeResource()), false, "Missing SM9 resource", here, false);
+    }
+
     private void runFixture(String manifest, boolean tamper, String expected) throws Exception {
+        runFixture(manifest, tamper, expected, SM9NativeLoader.detectPlatform(), true);
+    }
+
+    private void runFixture(String manifest, boolean tamper, String expected, String platforms,
+                            boolean includeBridge) throws Exception {
         Path jar = directory.resolve("fixture.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
             for (Class<?> type : new Class<?>[] {SM9NativeLoaderHashProbe.class, SM9NativeLoader.class, SM9Messages.class,
@@ -93,8 +110,9 @@ class SM9NativeLoaderHashTest {
                 output.closeEntry();
             }
             writeEntry(output, "META-INF/gmkit/sm9-native.properties",
-                    "bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\n".getBytes(StandardCharsets.UTF_8));
-            writeEntry(output, bridgeResource(), tamper ? new byte[] {0x01} : CONTENT);
+                    ("bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\nplatforms=" + platforms + "\n")
+                            .getBytes(StandardCharsets.UTF_8));
+            if (includeBridge) writeEntry(output, bridgeResource(), tamper ? new byte[] {0x01} : CONTENT);
             if (manifest != null) {
                 writeEntry(output, "META-INF/gmkit/sm9-native.sha256", manifest.getBytes(StandardCharsets.UTF_8));
             }
