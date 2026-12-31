@@ -47,3 +47,7 @@ mod keys;
 mod signature;
 pub use keys::{EncMaster, EncUser, SignMaster, SignUser};
 pub use signature::SignContext;
+mod kem;
+pub use kem::KemEncapsulation;
+mod kex;
+pub use kex::KexSession;

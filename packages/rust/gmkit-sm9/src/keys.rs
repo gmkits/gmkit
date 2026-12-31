@@ -116,7 +116,7 @@ impl EncMaster {
         self.extract_for(id, HID_ENC)
     }
 
-    fn extract_for(&self, id: &[u8], hid: u8) -> Result<EncUser> {
+    pub(crate) fn extract_for(&self, id: &[u8], hid: u8) -> Result<EncUser> {
         let d = G2::one() * extract_scalar(&self.secret, id, hid)?;
         Ok(EncUser {
             private: Zeroizing::new(d.to_uncompressed()),
