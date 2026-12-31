@@ -1,3 +1,5 @@
+mod pem;
+
 use crate::secret::guard;
 use crate::{Error, Result};
 use sm3::{Digest, Sm3};

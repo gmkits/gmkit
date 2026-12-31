@@ -38,26 +38,21 @@ pub const MAX_DERIVED_KEY_BYTES: usize = 1024;
 pub const MAX_SINGLE_IBE_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SINGLE_IBE_CIPHERTEXT_BYTES: usize = MAX_SINGLE_IBE_PLAINTEXT_BYTES + 149;
 
-mod random;
-mod secret;
+mod codec;
+mod keys;
+mod primitives;
+mod protocol;
+use codec::{der, points};
+use primitives::{random, secret};
+
+pub use keys::{EncMaster, EncUser, SignMaster, SignUser};
+pub use points::{kem_from_der, kem_to_der, transcode_g1, transcode_g2};
+pub use protocol::ibe::{DecryptOptions, EncryptOptions, MacMode, MacPolicy, Scheme};
+pub use protocol::kem::KemEncapsulation;
+pub use protocol::kex::KexSession;
+pub use protocol::signature::SignContext;
 #[cfg(all(target_family = "wasm", target_os = "unknown"))]
 pub use random::install_host_random;
-mod der;
-mod points;
-
-pub use points::{kem_from_der, kem_to_der, transcode_g1, transcode_g2};
-
-mod keys;
-mod signature;
-pub use keys::{EncMaster, EncUser, SignMaster, SignUser};
-pub use signature::SignContext;
-mod kem;
-pub use kem::KemEncapsulation;
-mod kex;
-pub use kex::KexSession;
-mod ibe;
-pub use ibe::{DecryptOptions, EncryptOptions, MacMode, MacPolicy, Scheme};
-mod pem;
 
 /// Emit only published test-vector bytes after the matching assertions.
 #[cfg(test)]

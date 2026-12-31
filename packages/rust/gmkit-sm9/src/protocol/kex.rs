@@ -1,5 +1,5 @@
-use crate::kem::{check_length, kdf};
 use crate::keys::{HID_ENC, h1, random_scalar, scalar};
+use crate::protocol::kem::{check_length, kdf};
 use crate::secret::guard;
 use crate::{EncUser, Error, Result, points};
 use sm3::{Digest, Sm3};

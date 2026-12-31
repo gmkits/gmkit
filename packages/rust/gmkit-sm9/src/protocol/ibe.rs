@@ -1,15 +1,13 @@
-use crate::kem::Derivation;
 use crate::keys::random_scalar;
+use crate::primitives::block::{block_decrypt, block_encrypt};
+use crate::protocol::kem::Derivation;
 use crate::{
     EncMaster, EncUser, Error, MAX_SINGLE_IBE_CIPHERTEXT_BYTES as MAX_CT,
     MAX_SINGLE_IBE_PLAINTEXT_BYTES as MAX_PT, Result, der,
 };
+use hmac::KeyInit;
 use hmac::{Hmac, Mac};
 use sm3::{Digest, Sm3};
-use sm4::{
-    Sm4,
-    cipher::{BlockModeDecrypt, BlockModeEncrypt, KeyInit, KeyIvInit, block_padding::Pkcs7},
-};
 use sm9_core::Fr;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -106,44 +104,6 @@ fn verify(policy: MacPolicy, c2: &[u8], k2: &[u8], c3: &[u8]) -> Result<()> {
         return Err(Error::Authentication);
     }
     Ok(())
-}
-
-pub(crate) fn block_encrypt(key: &[u8], iv: Option<&[u8]>, plaintext: &[u8]) -> Result<Vec<u8>> {
-    let size = plaintext
-        .len()
-        .checked_add(16 - plaintext.len() % 16)
-        .ok_or(Error::InvalidInput)?;
-    let mut buf = Zeroizing::new(vec![0; size]);
-    match iv {
-        Some(iv) => cbc::Encryptor::<Sm4>::new_from_slices(key, iv)
-            .map_err(|_| Error::InvalidKey)?
-            .encrypt_padded_b2b::<Pkcs7>(plaintext, &mut buf),
-        None => ecb::Encryptor::<Sm4>::new_from_slice(key)
-            .map_err(|_| Error::InvalidKey)?
-            .encrypt_padded_b2b::<Pkcs7>(plaintext, &mut buf),
-    }
-    .map_err(|_| Error::InvalidInput)?;
-    Ok(std::mem::take(&mut *buf))
-}
-
-pub(crate) fn block_decrypt(
-    key: &[u8],
-    iv: Option<&[u8]>,
-    ciphertext: &[u8],
-) -> Result<Zeroizing<Vec<u8>>> {
-    let mut buf = Zeroizing::new(vec![0; ciphertext.len()]);
-    let size = match iv {
-        Some(iv) => cbc::Decryptor::<Sm4>::new_from_slices(key, iv)
-            .map_err(|_| Error::InvalidKey)?
-            .decrypt_padded_b2b::<Pkcs7>(ciphertext, &mut buf),
-        None => ecb::Decryptor::<Sm4>::new_from_slice(key)
-            .map_err(|_| Error::InvalidKey)?
-            .decrypt_padded_b2b::<Pkcs7>(ciphertext, &mut buf),
-    }
-    .map_err(|_| Error::Authentication)?
-    .len();
-    buf.truncate(size);
-    Ok(buf)
 }
 
 fn xor(data: &[u8], key: &[u8]) -> Vec<u8> {
@@ -325,8 +285,8 @@ impl EncUser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kem::tests::{ZERO_NEXT, sample_master};
     use crate::keys::scalar;
+    use crate::protocol::kem::tests::{ZERO_NEXT, sample_master};
     use hex_literal::hex;
     const MESSAGE: &[u8] = b"Chinese IBE standard";
     const C1: [u8; 65] = hex!(

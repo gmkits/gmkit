@@ -1,7 +1,7 @@
 //! GmSSL-compatible SM9 PEM. PrivateKeyInfo is wrapped in PBES2 with
 //! PBKDF2-HMAC-SM3 and SM4-CBC-PKCS7. File I/O belongs to the adapters.
 use crate::der::{Reader, bits, tlv};
-use crate::ibe::{block_decrypt, block_encrypt};
+use crate::primitives::block::{block_decrypt, block_encrypt};
 use crate::secret::guard;
 use crate::{EncMaster, EncUser, Error, Result, SignMaster, SignUser, keys, points};
 use base64ct::{Base64, Encoding};
