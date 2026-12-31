@@ -34,6 +34,19 @@ GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn
 
 从 `0.10.3` 升级时，应用可继续使用原有方法和 `-Dgmkit.sm9.backend=pure`。启动时用 `SM9.isAvailable()` 检查后端，扩展接口要求 `SM9.capabilityLevel() == 2`。Java 后端的 `SM9.nativeAbiVersion()` 为 `0`。如确实要求 JNI 或 FFM，请单独提供匹配的原生库并按 [SM9 运行说明](https://gmkit.cn/manual/java/sm9.html) 配置。
 
+### 在不同 JDK 上测量 SM9
+
+在仓库根目录用 JDK 25 打包一次，然后在每个待测 JDK 上运行同一个基准 JAR。以下命令测量单线程、复用密钥时的签名、验签、IBE 加解密和 KEM 封装与解封装。消息为 64 字节，KEM 输出为 32 字节。
+
+```sh
+mvn -f packages/java/pom.xml -pl gmkit-benchmarks -am -DskipTests package
+java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.11.0.jar \
+  '.*SM9Benchmark.*' -f 2 -wi 3 -w 1s -i 5 -r 1s -t 1 \
+  -jvmArgs '-Dgmkit.sm9.backend=pure' -rf json -rff sm9-jmh.json
+```
+
+签名、验签和封装在同一句柄再次使用公开配对值时启用 BC 的固定底数预计算。每个已建表的配对值约占 24 KiB，首次调用和密钥交换中的临时值使用通用路径。预热后的基准不代表首次调用延迟。JVM 会按版本加载适用的类，实际性能仍取决于 CPU、JIT 和负载。JDK 版本本身不能证明启用了 SM9 专用硬件指令。
+
 ## 子包划分
 
 | Java 包 | 核心公共类 | 职责 |
