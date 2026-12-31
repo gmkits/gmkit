@@ -104,7 +104,7 @@ mvn -f packages/java/pom.xml -B -ntp \
 
 Gradle 项目可加入 `implementation("cn.gmkit:gmkit-sm9:0.11.0")`。
 
-启动时通过 `SM9.isAvailable()` 和 `SM9.nativeVersion()` 检查后端。使用密钥封装、密钥交换、选项式 IBE 或内存 PEM 前，确认 `SM9.capabilityLevel() == 2`。用 try-with-resources 关闭密钥、签名上下文和交换会话。详见 [SM9 使用手册](/manual/java/sm9.html) 和 [SM9 API](/manual/java/api/sm9.html)。
+启动时通过 `SM9.isAvailable()` 和 `SM9.nativeVersion()` 检查后端。使用密钥封装、密钥交换、选项式 IBE 或内存 PEM 前，确认 `SM9.capabilityLevel() == 2`。用 try-with-resources 关闭密钥、签名上下文、封装结果和交换会话。详见 [SM9 使用手册](/manual/java/sm9.html) 和 [SM9 API](/manual/java/api/sm9.html)。
 
 ::: warning 上线边界
 当前发布包尚未完成独立第三方安全审计。固定向量和示例测试不能替代 Provider 策略、密钥管理、协议评审、密码产品认证或目标环境安全评估。

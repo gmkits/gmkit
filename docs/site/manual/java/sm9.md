@@ -82,7 +82,7 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 - `SM9.sign`/`SM9.verify` 为一次性门面，内部创建并关闭 `SM9Signature`。
 - `SM9Signature(true)` 是签名上下文，`SM9Signature(false)` 是验签上下文。
 - `update(byte[])` 或 `update(data, offset, length)` 可分块输入。
-- `SM9.sign(signKey, data)` 输出含未压缩点的 DER 签名。使用 `SM9.sign(signKey, data, true)` 压缩签名点。等级 `2` 的 `SM9.verify` 接受两种编码。
+- `SM9.sign(signKey, data)` 输出含未压缩点的 DER 签名。流式签名的 `signer.sign(signKey)` 等同于 `signer.sign(signKey, false)`。等级 `2` 可通过 `SM9.sign(signKey, data, true)` 或 `signer.sign(signKey, true)` 压缩签名点，两种验签入口均接受两种编码。
 - 身份或消息不匹配时验签返回 `false`；空参数、关闭后的句柄或本地调用错误抛 `SM9Exception`。
 - 同一个上下文不能并发处理两条消息；需要重用时先 `reset(doSign)`，并保证前一操作已结束。
 
@@ -136,7 +136,7 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 
 </ApiTable>
 
-以上六类材料也支持在内存中导入导出。主私钥和用户私钥使用 `toEncryptedPem(password)` 与 `fromEncryptedPem(password, pem)`，用户私钥导入时还要追加派生时的 `id`。公开主密钥使用 `toPublicPem(compressed)` 与 `fromPublicPem(pem)`。
+以上六类材料也支持在内存中导入导出。主私钥和用户私钥使用 `toEncryptedPem(password)` 与 `fromEncryptedPem(password, pem)`，用户私钥导入时还要追加 `id`。`SM9EncKey.fromEncryptedPem` 要求传入派生时的非空白身份。`SM9SignKey.fromEncryptedPem` 允许传 `null`，传入字符串时必须非空白，验签时仍须使用原始身份。公开主密钥使用 `toPublicPem(compressed)` 与 `fromPublicPem(pem)`。
 
 文件路径指宿主文件系统路径。私钥文件应设置最小权限，PEM 口令从秘密管理系统读取，避免写入源码、命令历史或日志。
 
@@ -144,7 +144,7 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 
 `SM9SignMasterKey`、`SM9EncMasterKey`、`SM9SignKey`、`SM9EncKey`、`SM9Signature`、`Sm9KemEncapsulation` 和 `SM9KeyExchange` 均实现 `AutoCloseable`，推荐用 try-with-resources 管理。
 
-`close()` 可重复调用。关闭后再执行密码操作会抛 `SM9Exception`，仍可用 `getId()` 读取用户私钥的身份。签名上下文和交换会话应按任务独占。调用方负责清除已取出的密钥副本和包含密钥的完整归档。
+`close()` 可重复调用。密钥和签名上下文关闭时会等待已持锁的操作结束。关闭后再执行密码操作会抛 `SM9Exception`，仍可用 `getId()` 读取用户私钥的身份。签名上下文和交换会话应按任务独占。调用方负责清除已取出的密钥副本和包含密钥的完整归档。
 
 ## 标准证据
 

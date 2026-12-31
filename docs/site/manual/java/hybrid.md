@@ -1,6 +1,6 @@
 ---
 title: Java SM2 + SM4 混合加密
-description: 使用 GMKit Java 0.10.3 组合 SM2 与 SM4-GCM 保护会话密钥和大消息。
+description: 使用 GMKit Java 0.11.0 组合 SM2 与 SM4-GCM 保护会话密钥和大消息。
 pageInfo: false
 contributors: false
 editLink: false
@@ -67,7 +67,7 @@ tag: [SM2, SM4-GCM, 混合加密]
 }
 ```
 
-这只是字段约定示例，不是 0.10.3 自动实现的序列化格式。上线前固定 JSON 规范、字段大小写、未知字段策略和版本升级规则。
+示例只约定字段，应用需自行实现序列化。上线前固定 JSON 规范、字段大小写、未知字段策略和版本升级规则。
 
 ## 默认值与显式选项
 

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { auditCodeSamples } from './code-sample-audit.mjs';
+import { auditJavaVersions, auditSm9Types } from './java-doc-audit.mjs';
 import { analyzeTypeScriptPublicApi } from './ts-api-symbols.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -112,6 +113,12 @@ function linkCandidates(source, link) {
 const markdownFiles = await walk(docsRoot);
 const config = await readFile(configPath, 'utf8');
 const failures = [];
+const javaPom = await readFile(path.join(repoRoot, 'packages', 'java', 'pom.xml'), 'utf8');
+const javaVersion = requireMatch(javaPom, /<artifactId>gmkit-parent<\/artifactId>\s*<version>([^<]+)<\/version>/, 'packages/java/pom.xml');
+const javaEntryPages = new Set([
+  'README.md', 'guide/README.md', 'guide/getting-started.md', 'guide/java.md', 'algorithms/SM9.md',
+  'manual/java/README.md', 'manual/java/api/README.md', 'manual/java/sm9.md', 'manual/java/api/sm9.md',
+]);
 const seenCodeSampleIds = new Map();
 const forbiddenClaims = [
   '生产级',
@@ -171,6 +178,11 @@ for (const file of markdownFiles) {
   const content = await readFile(file, 'utf8');
   const prose = stripFencedCode(content);
   const frontmatter = readFrontmatter(content);
+  const page = path.relative(docsRoot, file).replaceAll('\\', '/');
+  if (javaEntryPages.has(page)) requireDocumentedVersion(content, javaVersion, page);
+  if (javaEntryPages.has(page) || page.startsWith('manual/java/')) {
+    failures.push(...auditJavaVersions(page, content, javaVersion));
+  }
 
   failures.push(...await auditCodeSamples({
     file,
@@ -338,6 +350,12 @@ const javaCoverage = await checkManualCoverage(
   manualCoverage.java,
   javaTypes.map(({ fqcn }) => fqcn),
 );
+
+failures.push(...auditSm9Types(
+  await readFile(path.join(docsRoot, 'manual/java/api/README.md'), 'utf8'),
+  javaCoverage.pages.get('manual/java/api/sm9.md') ?? '',
+  javaTypes,
+));
 
 function publicJavaMemberNames({ name, source }) {
   const names = new Set();
@@ -709,15 +727,6 @@ if (rootPackage.version !== tsPackage.version || rootPackage.version !== docsPac
 for (const relative of ['README.md', 'guide/README.md', 'guide/getting-started.md']) {
   const content = await readFile(path.join(docsRoot, relative), 'utf8');
   requireDocumentedVersion(content, tsPackage.version, relative);
-}
-
-const javaPom = await readFile(path.join(repoRoot, 'packages', 'java', 'pom.xml'), 'utf8');
-const javaVersion = requireMatch(javaPom, /<artifactId>gmkit-parent<\/artifactId>\s*<version>([^<]+)<\/version>/, 'packages/java/pom.xml');
-const javaGuide = await readFile(path.join(docsRoot, 'guide', 'getting-started.md'), 'utf8');
-requireDocumentedVersion(javaGuide, javaVersion, 'guide/getting-started.md');
-for (const relative of ['README.md', 'guide/README.md', 'guide/getting-started.md']) {
-  const content = await readFile(path.join(docsRoot, relative), 'utf8');
-  requireDocumentedVersion(content, javaVersion, relative);
 }
 
 const goMod = await readFile(path.join(docsRoot, 'examples', 'go', 'go.mod'), 'utf8');

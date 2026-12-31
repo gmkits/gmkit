@@ -1,6 +1,6 @@
 ---
 title: Java SM2 使用手册
-description: 使用 GMKit Java 0.10.3 完成标准 Z 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
+description: 使用 GMKit Java 0.11.0 完成标准 Z 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
 pageInfo: false
 contributors: false
 editLink: false
@@ -96,7 +96,7 @@ Java 兼容 `x || y || C3 || C2` 等省略点前缀 `04` 的既有协议。当�
 4. B 调用 `confirmResponder(responder.s2(), initiator.s2())`。
 5. 两次确认和共享 key 比对全部成功后，双方才接受会话。
 
-`keyBits` 单位是 bit，默认 128。确认失败在 0.10.3 中由 BC 抛出 `IllegalStateException`。失败后丢弃派生 key 和临时私钥，不继续协议。
+`keyBits` 单位是 bit，默认 128。确认失败时由 BC 抛出 `IllegalStateException`。失败后丢弃派生 key 和临时私钥，不继续协议。
 
 ## 兼容边界
 

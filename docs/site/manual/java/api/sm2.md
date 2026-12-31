@@ -814,7 +814,7 @@ mvn -pl gmkit -Dtest=PublicApiManualExamplesTest,SM2StandardVectorsTest,SM2Bounc
 <details>
 <summary>只在维护 no-Z 或空身份旧协议时展开</summary>
 
-`SM2.GM_2023_USER_ID` 与 `SM2Util.GM_2023_USER_ID` 均为空字符串且已弃用。0.10.3 的 Builder 会把空字符串重新映射为 `DEFAULT_USER_ID`，因此该常量不能表达独立的空身份。
+`SM2.GM_2023_USER_ID` 与 `SM2Util.GM_2023_USER_ID` 均为空字符串且已弃用。Builder 会把空字符串重新映射为 `DEFAULT_USER_ID`，因此该常量不能表达独立的空身份。
 
 <!-- code-reference -->
 ```java

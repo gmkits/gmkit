@@ -1,6 +1,6 @@
 ---
 title: Java SM9 API
-description: 说明 Java SM9 平台诊断、句柄、签名、IBE、PEM、文件限制与资源关闭。
+description: 查阅 Java SM9 后端诊断、签名、IBE、KEM、密钥交换、文件与内存 PEM、资源关闭。
 pageInfo: false
 contributors: false
 editLink: false
@@ -23,7 +23,7 @@ tag:
 SM9 把身份字符串直接纳入密钥派生，适合已有 KGC、身份登记和主公钥分发体系的协议。采用前应确认对端实现、五个目标平台、身份规范化规则、KGC 隔离方式和合规要求；如果系统只有普通公私钥与证书体系，不能仅凭 API 可用就把它替换成 SM9。
 
 ::: tip 接入前先验证平台
-请按 [Java SM9 使用手册](/manual/java/sm9.html) 依次完成平台诊断、KGC/用户密钥、签名、IBE、PEM 和资源关闭。随机签名与密文只做性质断言，固定标准证据单独列出。
+请按 [Java SM9 使用手册](/manual/java/sm9.html) 依次完成平台诊断、KGC/用户密钥、签名、IBE、密钥封装与交换、PEM 和资源关闭。随机签名与密文只做性质断言，固定标准证据单独列出。
 :::
 
 ## 依赖与运行平台
@@ -64,8 +64,16 @@ SM9 位于独立制品，不包含在 `cn.gmkit:gmkit` 主包中：
 | `SM9Signature` | 可增量更新的签名/验签上下文 | 是 |
 | `SM9EncMasterKey` | KGC 加密主密钥或可分发的加密主公钥 | 是 |
 | `SM9EncKey` | 与身份绑定的用户解密私钥 | 是 |
-| `SM9Exception` | 参数、句柄、PEM、I/O 或 native 操作失败 | 否 |
-| `SM9UnsupportedPlatformException` | 平台不支持或动态库未能加载 | 否 |
+| `SM9EncryptOptions` | IBE 加密方案、认证算法和点压缩设置 | 否 |
+| `SM9DecryptOptions` | IBE 解密方案和认证验收策略 | 否 |
+| `Sm9CipherScheme` | XOR、SM4-ECB 和两种 SM4-CBC 方案 | 否 |
+| `Sm9MacMode` | 加密时写入标准 SM3 或历史 HMAC | 否 |
+| `Sm9DecryptMacPolicy` | 解密时接受标准、历史或两种认证格式 | 否 |
+| `Sm9KemEncapsulation` | 密钥封装结果，含本地密钥和可传输的密文点 | 是 |
+| `SM9KeyPackage` | 密文点和完整密钥包的 DER 编解码 | 否 |
+| `SM9KeyExchange` | 一次密钥交换会话，可要求双向确认 | 是 |
+| `SM9Exception` | 参数、句柄、PEM、I/O 或后端操作失败 | 否 |
+| `SM9UnsupportedPlatformException` | 运行环境或配置使后端不可用 | 否 |
 
 </ApiTable>
 
@@ -77,22 +85,26 @@ SM9.isAvailable()
 SM9.nativeVersion()
 SM9.nativePlatform()
 SM9.nativeLoadErrorMessage()
+SM9.nativeAbiVersion()
+SM9.capabilityLevel()
 ```
 
 <ApiTable label="SM9 启动诊断" min-width="58rem">
 
 | 方法 | 返回 |
 |:--|:--|
-| `isAvailable()` | native 是否成功加载 |
-| `nativeVersion()` | 当前后端版本标识；native 不可用时仍可读取 |
+| `isAvailable()` | 当前后端是否可用。纯 Java 后端可用时也返回 `true` |
+| `nativeVersion()` | 后端版本标识，后端不可用时仍可读取 |
 | `nativePlatform()` | 如 `linux-x86_64`；无法映射时为 `unsupported` |
-| `nativeLoadErrorMessage()` | 已可用时为 null，否则为加载诊断 |
+| `nativeLoadErrorMessage()` | 后端可用时为 `null`，否则为加载诊断 |
+| `nativeAbiVersion()` | 原生 ABI 版本。纯 Java 和后端不可用时均为 `0` |
+| `capabilityLevel()` | `0` 不可用，`1` 外部旧库，`2` 支持扩展功能的原生库或纯 Java 后端 |
 
 </ApiTable>
 
-<!-- code-sample id="api-java-sm9-02" steps="检查本地动态库|诊断失败" -->
+<!-- code-sample id="api-java-sm9-02" steps="检查后端|诊断失败" -->
 ```java
-// 1. 检查本地动态库：应用启动时确认当前平台可以加载 SM9。
+// 1. 检查后端：应用启动时确认 SM9 可用。
 if (!SM9.isAvailable()) {
     // 2. 诊断失败：记录平台和加载原因，但不记录任何密钥材料。
     throw new IllegalStateException(
@@ -101,7 +113,7 @@ if (!SM9.isAvailable()) {
 }
 ```
 
-不要等到首个业务请求才发现 native 不可用。应用启动健康检查应记录平台标识和加载错误，但不要记录密钥、PEM 口令或用户私钥。诊断方法本身不会因为 native 缺失而抛错；生成密钥等实际操作会抛 `SM9UnsupportedPlatformException`。
+需要原生库时检查 `nativeAbiVersion() > 0`，需要选项式 IBE、KEM 或密钥交换时检查 `capabilityLevel() == 2`。后端不可用时，诊断方法仍可调用，生成密钥等操作会抛 `SM9UnsupportedPlatformException`。健康检查只记录平台标识和错误原因，避免记录密钥或 PEM 口令。
 
 ## 门面方法
 
@@ -132,8 +144,8 @@ byte[] decrypt(SM9EncKey encKey, byte[] ciphertext)
 
 | 方法 | 输入 | 返回/失败语义 |
 |:--|:--|:--|
-| `generateSignMasterKey` | 无 | 新的签名主密钥句柄；native 不可用或生成失败时抛异常 |
-| `generateEncMasterKey` | 无 | 新的加密主密钥句柄；native 不可用或生成失败时抛异常 |
+| `generateSignMasterKey` | 无 | 新的签名主密钥句柄，后端不可用或生成失败时抛异常 |
+| `generateEncMasterKey` | 无 | 新的加密主密钥句柄，后端不可用或生成失败时抛异常 |
 | `extractSignKey` | 非空主密钥、非空白 ID | 新的用户签名私钥句柄 |
 | `extractEncKey` | 非空主密钥、非空白 ID | 新的用户解密私钥句柄 |
 | `sign` | 非空签名私钥、非 `null` 数据 | DER 签名；空消息合法 |
@@ -216,7 +228,7 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 }
 ```
 
-签名、身份或消息不匹配时验签返回 `false`。`SM9Signature.verify` 将 native 返回码 `1` 解释为成功，其他返回码统一解释为 `false`，因此无法仅靠这个返回值区分签名不匹配、DER 解析失败与后端错误。参数非法、句柄已关闭或上下文模式/状态错误会抛 `SM9Exception`；缺失 JNI 入口会包装为 SM9Exception，JVM 致命错误仍会传播。签名含随机性，不要把一次运行得到的签名字节写成固定标准向量。
+签名、身份或消息不匹配时验签返回 `false`。`SM9Signature.verify` 将后端返回码 `1` 解释为成功，其他返回码统一解释为 `false`，因此无法仅靠这个返回值区分签名不匹配、DER 解析失败与后端错误。参数非法、句柄已关闭或上下文模式/状态错误会抛 `SM9Exception`。缺失 JNI 入口会包装为 `SM9Exception`，JVM 致命错误仍会传播。签名含随机性，不要把一次运行得到的签名字节写成固定标准向量。
 
 ## 加密密钥类型
 
@@ -289,7 +301,7 @@ try (SM9EncMasterKey master = SM9.generateEncMasterKey();
 }
 ```
 
-对 256 字节输入，API 会在进入 native 前抛 `SM9Exception`：
+无选项入口会在进入后端运算前拒绝 256 字节明文并抛出 `SM9Exception`。
 
 <!-- code-sample id="api-java-sm9-10" steps="创建 KGC 加密主密钥，句柄由 try-with-resources 关闭|构造超长输入|长度失败断言" -->
 ```java
@@ -317,6 +329,7 @@ void reset(boolean doSign)
 SM9Signature update(byte[] data)
 SM9Signature update(byte[] data, int offset, int length)
 byte[] sign(SM9SignKey signKey)
+byte[] sign(SM9SignKey signKey, boolean compressed)
 boolean verify(
     byte[] signature,
     SM9SignMasterKey masterPublicKey,
@@ -330,11 +343,12 @@ void close()
 
 | 调用 | 前置条件 | 返回/后续状态 |
 |:--|:--|:--|
-| `new SM9Signature(true)` | native 可用 | 新签名上下文 |
-| `new SM9Signature(false)` | native 可用 | 新验签上下文 |
+| `new SM9Signature(true)` | 后端可用 | 新签名上下文 |
+| `new SM9Signature(false)` | 后端可用 | 新验签上下文 |
 | `update(data)` | `data != null` | 返回当前对象，可链式调用；空数组不改变状态 |
 | `update(data, offset, length)` | 区间位于数组内 | 处理指定区间；`length == 0` 合法 |
-| `sign(signKey)` | 签名模式、私钥未关闭 | 返回 DER 签名 |
+| `sign(signKey)` | 签名模式、私钥未关闭 | 等同于 `sign(signKey, false)`，返回含未压缩点的 DER 签名 |
+| `sign(signKey, true)` | 签名模式、私钥未关闭、功能等级 `2` | 返回含压缩点的 DER 签名 |
 | `verify(signature, master, id)` | 验签模式、主公钥未关闭 | 返回 `true`/`false` |
 | `reset(doSign)` | 上下文未关闭 | 丢弃上一轮状态并选择新模式 |
 | `close()` | 任意 | 释放句柄；重复调用安全 |
@@ -365,14 +379,15 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 }
 ```
 
-进入 JNI 完成阶段的一次 `sign` 或 `verify` 后，如需继续使用同一对象，应先调用 `reset(...)`；验签返回 `false` 也一样。参数或已关闭密钥的前置校验失败尚未进入 JNI，此时保留累计消息，可以改用有效参数重试。上下文有 native 可变状态，不能跨线程并发使用；不同任务应各自创建上下文。
+一旦进入后端的 `sign` 或 `verify` 完成阶段，重用同一对象前先调用 `reset(...)`，验签返回 `false` 也一样。参数、密钥句柄或压缩能力的前置校验失败时保留累计消息，可以改用有效参数重试。每条消息使用独立上下文，避免不同任务交错追加数据。
 
 ## PEM 与身份
 
 - PEM 文件路径和口令必须非空白且不能包含 `\0`；I/O、口令或格式错误抛 `SM9Exception`。API 接受 `String` 路径，不接受 `Path` 重载。
 - 主私钥和用户私钥只提供口令加密 PEM 导出；公开主密钥可独立导出。
 - 用户 ID 使用 Java `String` 的 UTF-8 字节，首尾空格属于身份并会保留，全空白 ID 被拒绝；ID 的二进制长度单独传给 native，因此内嵌 `\0` 也会作为身份字节参与运算。
-- `SM9SignKey` 导入时的 id 是可空元数据，签名过程不读取它；`SM9EncKey` 导入也暂不验证 id，但解密时必须持有原始非空白 id。PEM 本身不替应用维护“身份—私钥”映射。
+- 文件导入 `importEncryptedPrivateKeyInfoPem` 保留传入的 `id`。签名私钥可传 `null`，解密时必须持有原始非空白身份。
+- 内存导入 `SM9SignKey.fromEncryptedPem(password, pem, id)` 接受 `null`，传入字符串时必须非空白。`SM9EncKey.fromEncryptedPem(password, pem, id)` 始终要求非空白身份。应用应把身份和 PEM 绑定保存。
 - 不要把用户 ID、文件路径或口令自动 trim 后再调用，否则可能改变身份或目标文件。
 - 生产口令不应硬编码在源码或日志中。
 
@@ -417,15 +432,12 @@ try (SM9SignMasterKey verifierKey =
 
 ## 生命周期与异常
 
-`SM9SignMasterKey`、`SM9SignKey`、`SM9EncMasterKey`、`SM9EncKey`、`SM9Signature` 都实现 `AutoCloseable`：
+`SM9SignMasterKey`、`SM9SignKey`、`SM9EncMasterKey`、`SM9EncKey`、`SM9Signature`、`Sm9KemEncapsulation` 和 `SM9KeyExchange` 均实现 `AutoCloseable`。用 try-with-resources 分别管理每个对象，`close()` 可重复调用。
 
-- 始终使用 try-with-resources。
-- `close()` 可重复调用。
-- close 后再次执行 native 操作抛 `SM9Exception`；`getId()` 仅返回 Java 元数据，关闭后仍可读取。
-- 所有句柄对象均非并发安全，`close()` 不得与使用该句柄的任何操作并发执行，调用方负责同步或所有权转移。
-- 先关闭子密钥还是主密钥没有隐式级联；每个对象都应独立关闭。
-
-`extractKey()` 返回独立 native 句柄，关闭主密钥不会自动关闭已经派生的用户私钥，关闭用户私钥也不会关闭主密钥。不要依赖垃圾回收释放这些资源。
+- 密钥句柄和签名上下文用读写锁保护。`close()` 会等待已持锁的操作结束。若关闭先完成，后续需要该句柄的操作会抛 `SM9Exception`。`getId()` 在关闭后仍可读取。
+- 锁只保护单次调用。一次签名的多次 `update` 与最终 `sign`、一次交换的收发与确认均需由同一任务按顺序完成。
+- `extractKey(id)` 返回独立句柄，主密钥和用户私钥的关闭互不影响。
+- 封装结果与交换会话关闭时会清除内部密钥，后续 `keyBytes()` 会抛 `SM9Exception`。调用方仍需清除之前取出的密钥副本。封装结果的公开密文点仍可读取。
 
 两个公开异常类型的签名如下：
 
@@ -438,7 +450,7 @@ public SM9UnsupportedPlatformException(String message);
 public SM9UnsupportedPlatformException(String message, Throwable cause);
 ```
 
-`SM9UnsupportedPlatformException` 继承 `SM9Exception`，用于平台不在内置列表或本地库加载失败。其他参数、PEM、I/O、句柄与 native 操作问题使用 `SM9Exception`；两者都是非受检异常。
+`SM9UnsupportedPlatformException` 继承 `SM9Exception`，表示运行环境或配置使后端不可用。其他参数、PEM、I/O、句柄与后端操作问题使用 `SM9Exception`。两者都是非受检异常。
 
 ## 选项式 IBE
 
@@ -475,7 +487,7 @@ public SM9UnsupportedPlatformException(String message, Throwable cause);
 
 ## 内存 PEM 和压缩签名
 
-四种密钥对象都可用 `toEncryptedPem(password)` 导出私钥。主密钥使用 `fromEncryptedPem(password, pem)` 读取，用户私钥另需第三个参数 `id`。两种主公钥支持 `toPublicPem(compressed)` 和 `fromPublicPem(pem)`。公开密钥不能派生用户私钥。签名时调用 `SM9.sign(signKey, data, true)` 可压缩签名点，原验签入口接受两种格式。跨版本发送前须确认接收端支持压缩。
+四种密钥对象都可用 `toEncryptedPem(password)` 导出私钥。主密钥使用 `fromEncryptedPem(password, pem)` 读取，用户私钥另需第三个参数 `id`。两种主公钥支持 `toPublicPem(compressed)` 和 `fromPublicPem(pem)`。公开密钥不能派生用户私钥。一次性签名调用 `SM9.sign(signKey, data, true)`，流式签名调用 `signer.sign(signKey, true)`，均可压缩签名点。等级 `2` 的验签入口接受两种格式。跨版本发送前须确认接收端支持压缩。
 
 ## 标准与发布证据
 
