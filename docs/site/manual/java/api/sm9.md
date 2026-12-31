@@ -38,7 +38,7 @@ SM9 位于独立制品，不包含在 `cn.gmkit:gmkit` 主包中：
 </dependency>
 ```
 
-运行时要求 Java 8 或更高版本。聚合 JAR 内置以下五个平台的本地动态库（JNI / FFM）；其他操作系统或 CPU 组合（以及 JDK 22+ 未开启 `--enable-native-access` 的默认状态）自动路由至内置纯 Java 引擎（若显式设置 `-Dgmkit.sm9.requireNative=true` 则强制校验本地库）：
+运行时要求 Java 8 或更高版本。下表列出正式聚合 JAR 的五个原生平台。自动模式下，未打包当前平台时可尝试系统库或纯 Java。已声明的平台缺失文件或摘要不一致时会停止加载。JDK 22+ 未开启原生访问且未指定显式库路径时默认选择纯 Java。设置 `-Dgmkit.sm9.requireNative=true` 后必须使用原生库。
 
 <ApiTable label="SM9 内置平台" min-width="52rem">
 
@@ -127,6 +127,7 @@ SM9SignKey extractSignKey(SM9SignMasterKey master, String id)
 SM9EncKey extractEncKey(SM9EncMasterKey master, String id)
 
 byte[] sign(SM9SignKey signKey, byte[] data)
+byte[] sign(SM9SignKey signKey, byte[] data, boolean compressed)
 boolean verify(
     SM9SignMasterKey masterPublicKey,
     String id,
@@ -389,6 +390,7 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 - 文件导入 `importEncryptedPrivateKeyInfoPem` 保留传入的 `id`。签名私钥可传 `null`，解密时必须持有原始非空白身份。
 - 内存导入 `SM9SignKey.fromEncryptedPem(password, pem, id)` 接受 `null`，传入字符串时必须非空白。`SM9EncKey.fromEncryptedPem(password, pem, id)` 始终要求非空白身份。应用应把身份和 PEM 绑定保存。
 - 不要把用户 ID、文件路径或口令自动 trim 后再调用，否则可能改变身份或目标文件。
+- 主公钥导出遵循系统默认权限，覆盖时保留原权限。私钥通过同目录下的受限临时文件原子替换。具体限制见 [PEM 文件权限](/manual/java/sm9.html#pem)。
 - 生产口令不应硬编码在源码或日志中。
 
 下面的测试式示例把 KGC 持有的主私钥留在生成端，只向验签端交付公开主密钥，同时把身份和用户私钥作为一条记录保存：
@@ -487,7 +489,7 @@ public SM9UnsupportedPlatformException(String message, Throwable cause);
 
 ## 内存 PEM 和压缩签名
 
-四种密钥对象都可用 `toEncryptedPem(password)` 导出私钥。主密钥使用 `fromEncryptedPem(password, pem)` 读取，用户私钥另需第三个参数 `id`。两种主公钥支持 `toPublicPem(compressed)` 和 `fromPublicPem(pem)`。公开密钥不能派生用户私钥。一次性签名调用 `SM9.sign(signKey, data, true)`，流式签名调用 `signer.sign(signKey, true)`，均可压缩签名点。等级 `2` 的验签入口接受两种格式。跨版本发送前须确认接收端支持压缩。
+四种密钥对象都可用 `toEncryptedPem(password)` 导出私钥。主密钥使用 `fromEncryptedPem(password, pem)` 读取，用户私钥另需第三个参数 `id`。两种主公钥支持 `toPublicPem(compressed)` 和 `fromPublicPem(pem)`。公开密钥不能派生用户私钥。一次性签名调用 `SM9.sign(signKey, data, true)`，流式签名调用 `signer.sign(signKey, true)`，均可压缩签名点。显式传 `false` 和省略压缩参数等价，外部等级 `1` 库也可使用。等级 `2` 的验签入口接受两种格式。跨版本发送前须确认接收端支持压缩。
 
 ## 标准与发布证据
 

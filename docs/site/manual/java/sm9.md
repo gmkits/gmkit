@@ -47,7 +47,9 @@ Java 8–21 使用 JNI，JDK 22+ 开启原生访问后可使用 FFM。两者调�
 3. **新功能检查 `SM9.capabilityLevel() == 2`**。外部 `0.10.3` 原生库仅支持等级 `1`，不可用时为 `0`。
 4. `SM9.nativeAbiVersion()` 单独报告原生 ABI。纯 Java 后端返回 `0`，但支持等级 `2` 的操作。
 
-通过 `-Dgmkit.sm9.native.path` 指定外部库时由部署方核验来源。显式路径加载失败、内置库完整性校验失败或权限拒绝时，应排查诊断信息。
+在允许原生访问的自动模式下，如果当前平台未列入 JAR 的 `platforms`，并且没有对应的原生库和摘要记录，则尝试系统库。没有可用系统库时可使用纯 Java。例如，Windows ARM64 可运行纯 Java 后端。已声明的平台缺少文件、清单与资源冲突或校验失败时，加载会终止。
+
+通过 `-Dgmkit.sm9.native.path` 指定外部库时由部署方核验来源。路径错误或权限拒绝时不会自动切到纯 Java。macOS 的 Universal2 文件按 JVM 架构选取对应切片。
 
 ## 四种密钥角色
 
@@ -132,13 +134,18 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 |:--|:--|:--|:--|
 | 签名/加密主私钥 | `exportEncryptedMasterKeyInfoPem` | `importEncryptedMasterKeyInfoPem` | 口令加密 |
 | 签名/加密主公钥 | `exportPublicMasterKeyPem` | `importPublicMasterKeyPem` | 公开材料，不使用口令 |
-| 用户签名/解密私钥 | `exportEncryptedPrivateKeyInfoPem` | `importEncryptedPrivateKeyInfoPem` | 口令加密，导入时还要传绑定 ID |
+| 用户签名/解密私钥 | `exportEncryptedPrivateKeyInfoPem` | `importEncryptedPrivateKeyInfoPem` | 口令加密，解密私钥需要原始 ID，签名私钥可传 null |
 
 </ApiTable>
 
 以上六类材料也支持在内存中导入导出。主私钥和用户私钥使用 `toEncryptedPem(password)` 与 `fromEncryptedPem(password, pem)`，用户私钥导入时还要追加 `id`。`SM9EncKey.fromEncryptedPem` 要求传入派生时的非空白身份。`SM9SignKey.fromEncryptedPem` 允许传 `null`，传入字符串时必须非空白，验签时仍须使用原始身份。公开主密钥使用 `toPublicPem(compressed)` 与 `fromPublicPem(pem)`。
 
-文件路径指宿主文件系统路径。私钥文件应设置最小权限，PEM 口令从秘密管理系统读取，避免写入源码、命令历史或日志。
+使用宿主文件系统路径，导出时不接受指向其他文件的符号链接或悬空链接。以下规则适用于内置 Rust 和纯 Java 后端。
+
+- 主公钥新建时采用系统常规权限，在 Unix 上受 `umask` 限制。覆盖已有普通文件时保留原文件及其权限，可用于可写的单文件挂载。
+- 加密私钥先写入同目录下仅所有者可访问的临时文件，再原子替换目标。Unix 权限为 `0600`，Windows 使用所有者访问控制列表。目标目录必须可写且支持原子替换。只允许写入目标文件的挂载可改用内存 PEM 接口，由宿主管理持久化。
+
+PEM 口令从秘密管理系统读取，避免写入源码、命令历史或日志。
 
 ## 资源关闭
 
@@ -148,6 +155,6 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 
 ## 标准证据
 
-`vectors/sm9.json` 分别记录标准向量、历史向量和项目夹具。固定输入测试核对签名、KEM、交换点、确认值和四类 IBE 密文。历史 `hid=0x02` 只用于内部回归。随机输出通过验签、解密、解封和双向交换验证。测试通过不代表独立安全审计或产品认证，纯 Java 的 `BigInteger` 运算也没有常量时间保证。
+`vectors/sm9.json` 分别记录标准向量、历史向量和项目夹具。固定输入测试核对签名、KEM、交换点、确认值和四类 IBE 密文。历史 `hid=0x02` 只用于内部回归。随机输出通过验签、解密、解封和双向交换验证。测试通过不代表独立安全审计或产品认证，Rust 依赖 `sm9_core` 和纯 Java 的 `BigInteger` 运算均没有常量时间保证。
 
 完整句柄成员、异常和诊断入口见 [Java SM9 API](/manual/java/api/sm9.html)。算法与编码差异见 [SM9 验证证据](/algorithms/SM9.html#验证证据)。
