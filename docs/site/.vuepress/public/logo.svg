@@ -1,38 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-label="GMKitX">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="GMKit">
   <defs>
-    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#1e3a8a"/>
+    <linearGradient id="gmkit-shield" x1="16" y1="10" x2="112" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b4f48"/>
+      <stop offset="52%" stop-color="#0f6b61"/>
+      <stop offset="100%" stop-color="#149688"/>
     </linearGradient>
-    <linearGradient id="panel" x1="0" x2="1" y1="0" y2="0">
-      <stop offset="0%" stop-color="#0ea5e9"/>
-      <stop offset="100%" stop-color="#22d3ee"/>
+    <linearGradient id="gmkit-core" x1="36" y1="32" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0fdfa"/>
+      <stop offset="100%" stop-color="#99f6e4"/>
     </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#020617" flood-opacity="0.35"/>
-    </filter>
   </defs>
-
-  <rect width="1200" height="680" fill="url(#bg)" rx="28"/>
-  <circle cx="1080" cy="110" r="190" fill="#22d3ee" opacity="0.08"/>
-  <circle cx="80" cy="600" r="180" fill="#38bdf8" opacity="0.07"/>
-
-  <g filter="url(#shadow)" transform="translate(140 150)">
-    <rect x="0" y="0" width="280" height="280" rx="42" fill="url(#panel)"/>
-    <path d="M140 54l88 42v84c0 54-37 104-88 122-51-18-88-68-88-122V96l88-42z" fill="#082f49" opacity="0.92"/>
-    <path d="M140 96l48 24v52c0 30-20 58-48 68-28-10-48-38-48-68v-52l48-24z" fill="#e0f2fe"/>
-    <rect x="124" y="132" width="32" height="76" rx="10" fill="#0ea5e9"/>
-    <circle cx="140" cy="229" r="14" fill="#0ea5e9"/>
-  </g>
-
-  <g fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif">
-    <text x="470" y="270" font-size="124" font-weight="700" letter-spacing="1">GMKitX</text>
-    <text x="470" y="340" font-size="34" opacity="0.88">SM2 / SM3 / SM4 / ZUC / SHA</text>
-    <text x="470" y="392" font-size="28" opacity="0.7">TypeScript Cryptography Toolkit</text>
-  </g>
-
-  <g fill="#7dd3fc" opacity="0.9">
-    <rect x="470" y="448" width="520" height="10" rx="5"/>
-    <rect x="470" y="474" width="420" height="10" rx="5" opacity="0.75"/>
-  </g>
+  <path
+    d="M64 8L110 27.5V62.5C110 91.6 90.3 113.8 64 121C37.7 113.8 18 91.6 18 62.5V27.5L64 8Z"
+    fill="url(#gmkit-shield)"
+  />
+  <path
+    d="M64 16.5L102 32.6V62.2C102 86.9 85.7 105.8 64 112.2C42.3 105.8 26 86.9 26 62.2V32.6L64 16.5Z"
+    fill="none"
+    stroke="#99f6e4"
+    stroke-opacity="0.34"
+    stroke-width="2.5"
+  />
+  <polygon
+    points="64,30 90,45 90,75 64,90 38,75 38,45"
+    fill="#072f2b"
+    fill-opacity="0.46"
+    stroke="url(#gmkit-core)"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M74 51.5C71.4 48.2 67.9 46.5 63.6 46.5C55.6 46.5 49.8 52.3 49.8 60C49.8 67.7 55.6 73.5 63.8 73.5C69.9 73.5 74.6 70.2 76 64.6H63.8V58.5H83V63.2C82.2 73.2 74.3 80.2 63.6 80.2C51.6 80.2 42.8 71.7 42.8 60C42.8 48.3 51.6 39.8 63.6 39.8C70.4 39.8 76.1 42.6 79.8 47.4L74 51.5Z"
+    fill="url(#gmkit-core)"
+  />
+  <circle cx="64" cy="30" r="3.6" fill="#ccfbf1"/>
+  <circle cx="90" cy="45" r="3.2" fill="#5eead4"/>
+  <circle cx="90" cy="75" r="3.2" fill="#5eead4"/>
+  <circle cx="64" cy="90" r="3.6" fill="#ccfbf1"/>
+  <circle cx="38" cy="75" r="3.2" fill="#5eead4"/>
+  <circle cx="38" cy="45" r="3.2" fill="#5eead4"/>
 </svg>

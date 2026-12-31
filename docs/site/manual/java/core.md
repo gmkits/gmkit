@@ -1,6 +1,6 @@
 ---
 title: Java 核心类型与错误
-description: 明确 GMKit Java 0.10.2 的编码、字节、Provider、安全上下文和异常边界。
+description: 明确 GMKit Java 0.10.3 的编码、字节、Provider、安全上下文和异常边界。
 pageInfo: false
 contributors: false
 editLink: false
@@ -33,7 +33,7 @@ Java 密码 API 处理 `byte[]`。`String` 重载只是把文本按某个 `Chars
 
 </ApiTable>
 
-`Texts.bytes(text, null)` 和 `Texts.text(bytes, null)` 在 0.10.2 中回落到 UTF-8。主手册仍显式传 `StandardCharsets.UTF_8`，使代码审查能直接看出协议字符集。
+`Texts.bytes(text, null)` 和 `Texts.text(bytes, null)` 在 0.10.3 中回落到 UTF-8。主手册仍显式传 `StandardCharsets.UTF_8`，使代码审查能直接看出协议字符集。
 
 ## 编码入口
 
@@ -54,7 +54,7 @@ Java 密码 API 处理 `byte[]`。`String` 重载只是把文本按某个 `Chars
 
 ## 数组所有权
 
-`byte[]` 是可变对象。0.10.2 的选项和结果对象对公开 getter 使用防御性拷贝；调用方仍应：
+`byte[]` 是可变对象。0.10.3 的选项和结果对象对公开 getter 使用防御性拷贝；调用方仍应：
 
 - 不在加密调用进行时修改传入数组；
 - 不把可变 key 数组跨请求共享给会改写它的代码；
@@ -81,7 +81,7 @@ Java 密码 API 处理 `byte[]`。`String` 重载只是把文本按某个 `Chars
 | SM2 字符串签名的 Base64 非法 | 抛 `GmkitException` | 主手册先显式 Base64 解码，再把字节交给验签 |
 | SM2 公钥、参数或密文非法 | 抛 `GmkitException` | 不返回部分结果 |
 | SM4-GCM/CCM 认证失败 | 抛 `GmkitException` | 丢弃输出 |
-| SM2 密钥交换确认失败 | 0.10.2 由 BC 抛 `IllegalStateException` | 在协议边界按协商失败处理 |
+| SM2 密钥交换确认失败 | 0.10.3 由 BC 抛 `IllegalStateException` | 在协议边界按协商失败处理 |
 | SM9 平台或本地调用失败 | SM9 专用异常/诊断结果 | 见 SM9 手册 |
 
 </ApiTable>

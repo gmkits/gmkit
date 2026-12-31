@@ -729,7 +729,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 </ApiTable>
 
-弃用只影响迁移提示，不改变 0.10.2 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
+弃用只影响迁移提示，不改变 0.10.3 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
 
 </details>
 

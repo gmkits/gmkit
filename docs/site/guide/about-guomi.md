@@ -27,7 +27,7 @@ tag:
 | 256 位对称认证加密 | `AES-256-GCM`、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`（`gmkitx/aead`、`cn.gmkit.aead`） | 提供 256 位对称安全裕度与 128 位认证标签；有 AES-NI 硬件时优先 `AES-256-GCM`，随机 Nonce 优先 `XChaCha20-Poly1305` |
 | 纯国密对称认证加密 | `SM4-GCM` 或 `SM4-CCM`（`gmkitx/gm`、`cn.gmkit.sm4`） | 对接 RFC 8998 或国密业务系统；禁止在新协议中使用无认证的 `ECB` 或裸 `CBC` |
 | 纯国密身份签名与交换 | `SM2`（`gmkitx/gm`、`cn.gmkit.sm2`） | 跨端须固定非空 `userId`、公钥压缩格式、`raw/der` 签名格式及 `C1C3C2` 密文排列 |
-| 标识密码（无需证书分发公钥） | `SM9`（`cn.gmkit:gmkit-sm9`） | 仅 Java 侧提供五平台内置 JNI 实现，遵循 `GM/T 0044.1~4-2025` |
+| 标识密码（无需证书分发公钥） | `SM9`（`cn.gmkit:gmkit-sm9`） | Java 侧独立 Multi-Release 包（五平台 JNI / JDK 22+ Panama FFM + 零警告纯 Java 双引擎），遵循 `GM/T 0044.1~4-2025` |
 | 高熵会话密钥派生 | `HKDF`（支持 `SM3`、`SHA-256/384/512`、`SHA3-256`） | 将 ECDH / KEM 共享秘密派生为对称子密钥，在 `info` 中写入协议版本与用途标签 |
 | 用户口令存储与口令派生密钥 | `Argon2id`（首选）或高迭代 `PBKDF2`（`gmkitx/kdf`、`cn.gmkit.kdf`） | `Argon2id`（RFC 9106）通过内存硬化抵御 GPU/ASIC 暴力破解；严禁单次 `SM3`/`SHA-256` 存口令 |
 | 摘要校验与消息认证码 | `SM3`、`SHA-256/384/512`、`SHA3-256/384/512`、`SHAKE256` 及对应 `HMAC` | 公开文件完整性核对需配合数字签名确认发布者身份；避免 `hash(key + msg)` 自制 MAC |

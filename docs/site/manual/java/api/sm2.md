@@ -546,7 +546,7 @@ byte[] computeE(
     boolean skipZComputation);
 ```
 
-`SM2Util.signDigest` 另有尾部 `GmSecurityContext` 的四参数重载。`computeZ` 和 `computeE(..., false)` 都返回 32 字节。`computeE` 的布尔参数是 0.10.2 已发布签名，新调用必须传 `false`。`signDigest` 不强制 `eHash` 必须为 32 字节，`verifyDigest` 只接受 DER 签名；高级调用方必须自行固定 e 的长度、来源和签名格式。
+`SM2Util.signDigest` 另有尾部 `GmSecurityContext` 的四参数重载。`computeZ` 和 `computeE(..., false)` 都返回 32 字节。`computeE` 的布尔参数是 0.10.3 已发布签名，新调用必须传 `false`。`signDigest` 不强制 `eHash` 必须为 32 字节，`verifyDigest` 只接受 DER 签名；高级调用方必须自行固定 e 的长度、来源和签名格式。
 
 ## 签名格式工具 `SM2Signatures`
 
@@ -814,7 +814,7 @@ mvn -pl gmkit -Dtest=PublicApiManualExamplesTest,SM2StandardVectorsTest,SM2Bounc
 <details>
 <summary>只在维护 no-Z 或空身份旧协议时展开</summary>
 
-`SM2.GM_2023_USER_ID` 与 `SM2Util.GM_2023_USER_ID` 均为空字符串且已弃用。0.10.2 的 Builder 会把空字符串重新映射为 `DEFAULT_USER_ID`，因此该常量不能表达独立的空身份。
+`SM2.GM_2023_USER_ID` 与 `SM2Util.GM_2023_USER_ID` 均为空字符串且已弃用。0.10.3 的 Builder 会把空字符串重新映射为 `DEFAULT_USER_ID`，因此该常量不能表达独立的空身份。
 
 <!-- code-reference -->
 ```java

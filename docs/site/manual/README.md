@@ -1,6 +1,6 @@
 ---
 title: GMKit 使用手册
-description: 从安装验证到协议接入和高级能力，按任务学习 GMKit 0.10.2 的 TypeScript 与 Java 用法。
+description: 从安装验证到协议接入和高级能力，按任务学习 GMKit 0.10.3 的 TypeScript 与 Java 用法。
 pageInfo: false
 contributors: false
 editLink: false
@@ -15,7 +15,7 @@ tag:
 
 # GMKit 使用手册
 
-本手册只描述已发布的 GMKit `0.10.2`。先完成五分钟快速入门，再按业务任务选择语言章节；需要逐成员签名时进入 API 说明书。
+本手册只描述已发布的 GMKit `0.10.3`。先完成五分钟快速入门，再按业务任务选择语言章节；需要逐成员签名时进入 API 说明书。
 
 ## 阅读顺序
 
@@ -31,14 +31,14 @@ tag:
 
 <div class="doc-path-grid">
   <a class="doc-path-card" href="/manual/typescript/">
-    <span class="doc-path-label">gmkitx · 0.10.2</span>
+    <span class="doc-path-label">gmkitx / 0.10.3</span>
     <strong>TypeScript 使用手册</strong>
-    <small>Node.js、浏览器、显式编码、SM2、SM3、SM4、ZUC、SHA 与高级运行环境。</small>
+    <small>Node.js、浏览器、显式编码、国密、256 位 AEAD、KDF、后量子与混合信封。</small>
   </a>
   <a class="doc-path-card" href="/manual/java/">
-    <span class="doc-path-label">cn.gmkit · 0.10.2</span>
+    <span class="doc-path-label">cn.gmkit / 0.10.3</span>
     <strong>Java 使用手册</strong>
-    <small>Java 8、Provider、安全上下文、SM2、SM3、SM4、ZUC、SM9 和混合加密。</small>
+    <small>Java 8~25、Provider、安全上下文、国密、SM9 双引擎、现代 AEAD 与混合加密。</small>
   </a>
   <a class="doc-path-card" href="/manual/interoperability.html">
     <span class="doc-path-label">Java ↔ TypeScript</span>
