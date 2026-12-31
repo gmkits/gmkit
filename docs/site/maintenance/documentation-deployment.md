@@ -12,7 +12,7 @@ tag:
 
 # 文档构建与部署
 
-文档站由 `.github/workflows/docs.yml` 构建。Pull Request 与 `main` 使用同一套 `docs:verify` 门禁和同一个站点 artifact；Pull Request 只上传 artifact，`main` 才部署。工作流变绿表示本次构建和部署检查通过，不代表算法实现通过第三方安全认证。
+`.github/workflows/docs.yml` 在 Pull Request 和 `main` 上都执行 `docs:verify`，并上传验证过的站点产物。Pull Request 只验证。`main` 推送只有在安装页对应的制品均可下载时才部署。确认线上版本时，检查部署任务及 `deployment.json` 中的提交号。
 
 ## 本地验证
 
@@ -23,7 +23,7 @@ npm ci
 npm run docs:verify
 ```
 
-`docs:verify` 会构建 gmkitx，生成 TypeDoc 与 Java/SM9 聚合 Javadoc，检查公开 API、版本、措辞、部署契约和链接，再执行 Node、Go、Python、Rust、Hutool 示例。SM9 普通文档 lane 只做平台诊断和 native 不可用边界检查；Java Javadoc 使用 `doclint=all`，公共成员缺少参数、返回值或异常说明时会失败。SM9 真实运行证据来自专用五平台 Action。
+`docs:verify` 会构建 gmkitx，生成 TypeDoc 与 Java/SM9 聚合 Javadoc，检查公开 API、版本、措辞、部署契约和链接，再执行 Node、Go、Python、Rust、Hutool 示例。SM9 普通文档测试只检查平台诊断和后端不可用时的行为。Java Javadoc 使用 `doclint=all`，公共成员缺少参数、返回值或异常说明时会失败。SM9 原生库在五个平台分别执行测试。
 
 VuePress 使用锁文件安装的工具链，Rolldown 正确性和未知警告直接使构建失败，仅自身的性能报告按下文策略完整输出（配置依据见 [Vite build.rolldownOptions](https://vite.dev/config/build-options.html#build-rolldownoptions)）。浏览器兼容数据库的更新时间提示不属于打包器警告，应在依赖维护时单独更新。内容关键词、TypeDoc 参数标签和成员覆盖检查可以防止遗漏，但不能证明注释语义正确，仍需对照实现和可执行示例审查。
 
@@ -39,13 +39,22 @@ Rust 示例默认使用临时 Cargo 缓存下载锁定依赖。若本机证书�
 
 `deployment.json` 和 `api/versions.json` 由后续部署或快照步骤更新，因此排除压缩并清理旧副本，避免源站优先返回过期压缩内容。
 
+部署前按 `docs/site/catalog/packages.json` 分别读取 npm 和 Maven 版本，检查 `gmkitx` 压缩包、`gmkit-parent` 和 `gmkit-bom` 的 POM，以及 `gmkit` 和 `gmkit-sm9` 的 POM 与 JAR。检查允许 HTTPS 重定向，每轮只重试尚不可用的文件。
+
+| 触发方式 | 制品仍不可下载时的处理 |
+| --- | --- |
+| `main` 推送 | 间隔 5 秒检查两轮，仍缺失时保留构建产物并在摘要中说明跳过部署 |
+| 手动 `deploy=true` 或正式发版联动 | 每分钟重试一次，最多检查 16 轮，耗尽后任务失败并列出缺失文件 |
+
+主站更新按以下顺序执行。
+
 1. Action 写入 `deployment.json`，记录 commit、构建时间、Action run 和 Java/TypeScript 版本。
-2. 同一个 artifact 通过 rsync 部署到 CN 源站的 `/home/gmkit-site/www/`。
+2. 上传产物并完成上述制品检查后，核对站点 SHA-256 和提交号，通过 rsync 部署到 CN 源站的 `/home/gmkit-site/www/`。
 3. 源站检查首页、TypeDoc、Javadoc 和 `deployment.json` 中的 commit。
 4. 源站验证通过后，调用中国大陆 EdgeOne 的 `CreatePurgeTask`，同时刷新 `gmkit.cn` 与 `www.gmkit.cn`。
 5. 轮询 `https://gmkit.cn/deployment.json`，直到读取到本次 commit，并确认 `https://www.gmkit.cn/deployment.json` 通过 HTTPS 跳转到规范域名的同一路径。
 
-rsync 使用 `--delay-updates --delete-delay`。latest 部署明确排除 `/api/*/versions/` 和 `/api/versions.json`，避免覆盖或删除由 tag 快照工作流维护的历史 API。
+rsync 使用 `--delay-updates --delete-delay`。主站更新包括两种语言的最新 API，排除 `/api/*/versions/` 和 `/api/versions.json`，保留快照工作流维护的历史 API 和版本索引。
 
 ## GitHub Secrets
 
@@ -64,20 +73,24 @@ rsync 使用 `--delay-updates --delete-delay`。latest 部署明确排除 `/api/
 
 ## 手动执行
 
-`workflow_dispatch` 默认只验证并上传 artifact。需要人工重新部署 latest 时，选择 `deploy=true`；仍会从头执行完整门禁，不复用未验证的本地构建。
+手动运行 `docs.yml` 默认只验证并上传产物。若版本快照已验证，只有主站部署失败，待制品同步完成后在默认分支选择 `deploy=true` 重跑整站验证和部署。
 
 EdgeOne 请求失败、限流重试耗尽、源站校验失败、CDN 未读到本次 commit，或 `www` 没有通过 HTTPS 跳转到规范域名，都会使工作流失败。`https://gmkit.cn` 是规范域名；`https://www.gmkit.cn` 只作为兼容入口，不维护第二份站点内容。
 
 ## API 版本快照
 
-`.github/workflows/docs-api-snapshot.yml` 监听稳定的 `ts-v*`、`java-v*` 标签。工作流使用当前文档工具链 checkout 对应不可变 tag 的源码，生成单语言 API，然后只同步到：
+稳定版实际发布成功后，`publish-java.yml` 或 `publish-ts.yml` 在默认分支异步启动 `docs-api-snapshot.yml`。发布工作流只确认触发成功，站点更新结果要查看对应的 **Docs API Snapshot** 运行记录。预发布和演练不会触发同步。
+
+快照使用当前文档工具链，按 `java-v<version>` 或 `ts-v<version>` 不可变标签提取源码。发布联动先等待制品可下载，再把单语言 API 部署到对应目录。
 
 - TypeScript：`/api/typescript/versions/<version>/`
 - Java：`/api/java/versions/<version>/`
 
-preview 或其他预发布标签不会进入 `api/versions.json`。更新版本清单前，部署脚本会通过 SSH 逐个确认清单中所有版本的 `index.html` 已存在；缺少任一快照时不会覆盖现有清单。
+工作流只将源站已有 `index.html` 和 `snapshot-manifest.json` 的快照列入 `api/versions.json`，逐一核对标签提交。本次发布的快照缺失或提交不符时，清单更新失败。
 
-首次回填按以下顺序手动执行，并选择 `deploy=true`：
+正式发版传入 `sync_site=true`。快照和清单通过公网验证后，工作流再调用 `docs.yml` 更新主站和最新 API。两次部署共用 `docs-production-deploy` 并发组，按顺序执行。快照或清单失败时，修复原因后可在默认分支重跑对应的快照工作流，保留原标签并设置 `mode=snapshot`、`deploy=true`、`publish_manifest=true` 和 `sync_site=true`。无需重新发布包。
+
+历史快照回填时使用 `deploy=true`，保留默认的 `sync_site=false`，只更新指定快照和可选的版本清单。例如首次回填可按以下顺序执行。
 
 1. `java-v0.10.0`，`publish_manifest=false`。
 2. `java-v0.10.1`，`publish_manifest=false`。
