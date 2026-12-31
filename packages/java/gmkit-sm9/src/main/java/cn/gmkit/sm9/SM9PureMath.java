@@ -138,9 +138,10 @@ final class SM9PureMath {
 
     /** 二次扩域 Fp2 = Fp[u] / (u^2 + 2)，表示 a0 + a1 * u。 */
     static final class Fp2 {
-        static final Fp2 ZERO_FP2 = new Fp2(ZERO, ZERO);
-        static final Fp2 ONE = new Fp2(SM9PureMath.ONE, ZERO);
-        static final Fp2 FIVE_U = new Fp2(ZERO, FIVE);
+        // 导入公钥可能先初始化 Fp2。避免经外部类的 P2 再次读取未赋值的 Fp2.ONE。
+        static final Fp2 ZERO_FP2 = new Fp2(BigInteger.ZERO, BigInteger.ZERO);
+        static final Fp2 ONE = new Fp2(BigInteger.ONE, BigInteger.ZERO);
+        static final Fp2 FIVE_U = new Fp2(BigInteger.ZERO, BigInteger.valueOf(5L));
 
         final BigInteger a0;
         final BigInteger a1;
@@ -481,7 +482,7 @@ final class SM9PureMath {
 
     /** G1 群点 E(Fp): y^2 = x^3 + 5（雅可比射影坐标 X, Y, Z）。 */
     static final class G1Point {
-        static final G1Point INFINITY = new G1Point(ONE, ONE, ZERO);
+        static final G1Point INFINITY = new G1Point(BigInteger.ONE, BigInteger.ONE, BigInteger.ZERO);
 
         final BigInteger X;
         final BigInteger Y;

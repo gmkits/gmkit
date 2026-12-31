@@ -11,7 +11,7 @@ public final class ParityPeer {
     private static final byte[] EMPTY = new byte[0];
     private static final byte[] ALICE = bytes("Alice"), BOB = bytes("Bob"), MSG = bytes("gmkit-sm9");
     private static final List<String> MODES = Arrays.asList("xor", "ecb", "cbc-zero", "cbc-prefix");
-    private static final SM9PureBackend engine = new SM9PureBackend();
+    private static final SM9Backend engine = SM9Dispatcher.backend();
     private static Path dir;
     private static long master, bob, alice;
 

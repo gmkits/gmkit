@@ -106,7 +106,7 @@ public final class SM9EncKey implements AutoCloseable {
         return new SM9EncKey(handle, id);
     }
 
-    private long handleLocked() {
+    long handleLocked() {
         if (closed || handle == 0L) {
             throw new SM9Exception(SM9Messages.handleClosed("SM9EncKey"));
         }
@@ -131,6 +131,56 @@ public final class SM9EncKey implements AutoCloseable {
             }
         } finally {
             lock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * 将私钥导出为加密的 PEM 字节。
+     * @param password 非空加密口令
+     * @return 加密 PEM 字节串
+     * @throws SM9Exception 口令或密钥无效，或后端不支持
+     */
+    public byte[] toEncryptedPem(String password) {
+        lock.readLock().lock();
+        try {
+            return SM9V2.exportPem(6, handleLocked(), password, false);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * 从加密 PEM 字节导入私钥。
+     * @param password 非空解密口令
+     * @param pem 加密 PEM 字节串
+     * @param id 密钥所属的用户标识
+     * @return 需关闭的私钥对象
+     * @throws SM9Exception 口令或 PEM 无效，或后端不支持
+     */
+    public static SM9EncKey fromEncryptedPem(String password, byte[] pem, String id) {
+        SM9Checks.requireNonBlank(id, "id");
+        return new SM9EncKey(SM9V2.importPem(6, password, pem), id);
+    }
+
+    ReentrantReadWriteLock.ReadLock readLock() { return lock.readLock(); }
+
+    /**
+     * 认证并解密 IBE 密文。
+     * @param ciphertext DER 密文
+     * @param options 预先约定的解密参数
+     * @return 认证通过的明文
+     * @throws SM9Exception 参数无效、认证或解密失败
+     */
+    public byte[] decrypt(byte[] ciphertext, SM9DecryptOptions options) {
+        if (SM9Checks.requireNonEmpty(ciphertext, "ciphertext").length > SM9.MAX_SINGLE_IBE_CIPHERTEXT_BYTES) {
+            throw new SM9Exception("SM9 input too large");
+        }
+        int flags = SM9Checks.requireNonNull(options, "options").flags();
+        lock.readLock().lock();
+        try {
+            return SM9V2.call(11, handleLocked(), flags, SM9V2.id(id), ciphertext);
+        } finally {
+            lock.readLock().unlock();
         }
     }
 }

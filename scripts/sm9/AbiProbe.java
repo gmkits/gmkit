@@ -15,6 +15,18 @@ public final class AbiProbe {
             throw new AssertionError(result + " " + SM9.nativeVersion() + " " + SM9.nativeLoadErrorMessage());
         }
         if (!SM9.isAvailable() && SM9.nativeLoadErrorMessage() == null) throw new AssertionError("no diagnostic");
+        if (args.length == 2 && backend.nativeAbiVersion() == 1) {
+            try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+                 SM9EncKey bob = master.extractKey("Bob")) {
+                byte[] msg = {1, 2, 3};
+                if (!java.util.Arrays.equals(msg, bob.decrypt(master.encrypt(msg, "Bob")))) {
+                    throw new AssertionError("v1 interoperability failed");
+                }
+                try { SM9.kemEncapsulate(master, "Bob", 32); }
+                catch (SM9Exception expected) { return; }
+                throw new AssertionError("v1 accepted KEM");
+            }
+        }
         if (args.length > 2) {
             if ("late".equals(args[2])) {
                 try { SM9.generateSignMasterKey(); } catch (SM9Exception expected) { return; }

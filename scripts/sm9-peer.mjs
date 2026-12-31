@@ -31,9 +31,10 @@ export function withPeer(action) {
     const data = join(dir, 'data')
     mkdirSync(data)
     function peer(mode, path = data, impl = 'JNI', lib = jar, main = 'LegacyPeer', opts = [], capture = false) {
+      if (lib !== jar && process.env.SM9_TEST_LIBRARY && impl !== 'Pure-Java') opts = [...opts, '-Dgmkit.sm9.native.path=' + process.env.SM9_TEST_LIBRARY]
       const policy = impl === 'Pure-Java' ? 'pure' : impl.toLowerCase()
       const output = run('java', ['--enable-native-access=ALL-UNNAMED', '-Dgmkit.sm9.backend=' + policy,
-        ...opts, '-cp', [dir, lib, bc].join(delimiter), main, path, mode, impl], capture ? { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' } : {})
+        ...opts, '-cp', [dir, lib, bc].join(delimiter), main, path, mode, impl], capture ? { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', timeout: 120000 } : { timeout: 120000 })
     if (capture) process.stdout.write(output)
     return output
     }

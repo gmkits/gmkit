@@ -1,0 +1,135 @@
+package cn.gmkit.sm9;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SM9V2Test {
+    private static final byte[] MSG = "密钥封装与密钥交换".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] EMPTY = new byte[0];
+
+    @Test
+    void memoryPemAndCompressedSignature() {
+        assertEquals(2, SM9.capabilityLevel(), SM9.nativeLoadErrorMessage());
+        String pass = "口令-👋";
+        try (SM9SignMasterKey original = SM9.generateSignMasterKey();
+             SM9SignMasterKey master = SM9SignMasterKey.fromEncryptedPem(pass, original.toEncryptedPem(pass));
+             SM9SignMasterKey pub = SM9SignMasterKey.fromPublicPem(master.toPublicPem(true));
+             SM9SignKey sign = master.extractKey("Alice");
+             SM9SignKey copy = SM9SignKey.fromEncryptedPem(pass, sign.toEncryptedPem(pass), "Alice")) {
+            byte[] der = SM9.sign(copy, MSG, true);
+            assertEquals(72, der.length);
+            assertTrue(SM9.verify(pub, "Alice", MSG, der));
+            assertFalse(SM9.verify(pub, "Bob", MSG, der));
+            assertThrows(SM9Exception.class, () -> pub.toEncryptedPem(pass));
+            byte[] pem = sign.toEncryptedPem(pass);
+            assertThrows(SM9Exception.class, () -> SM9SignKey.fromEncryptedPem("wrong", pem, "Alice"));
+        }
+        try (SM9EncMasterKey original = SM9.generateEncMasterKey();
+             SM9EncMasterKey master = SM9EncMasterKey.fromEncryptedPem(pass, original.toEncryptedPem(pass));
+             SM9EncMasterKey pub = SM9EncMasterKey.fromPublicPem(master.toPublicPem(true));
+             SM9EncKey user = master.extractKey("Bob");
+             SM9EncKey copy = SM9EncKey.fromEncryptedPem(pass, user.toEncryptedPem(pass), "Bob")) {
+            assertArrayEquals(MSG, copy.decrypt(pub.encrypt(MSG, "Bob")));
+            assertThrows(SM9Exception.class, () -> pub.extractKey("Alice"));
+        }
+    }
+
+    @Test
+    void kemSeparatesWireBytesAndLocalArchive() {
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey(); SM9EncKey bob = master.extractKey("Bob")) {
+            for (boolean compressed : new boolean[]{false, true}) {
+                Sm9KemEncapsulation result = compressed ? SM9.kemEncapsulate(master, "Bob", 32, true)
+                    : SM9.kemEncapsulate(master, "Bob", 32);
+                try (Sm9KemEncapsulation local = SM9KeyPackage.decode(SM9KeyPackage.encode(result))) {
+                    byte[] raw = result.ciphertextBytes();
+                    byte[] blob = result.ciphertextDer();
+                    byte[] archive = SM9KeyPackage.encode(local);
+                    assertEquals(compressed ? 33 : 65, raw.length);
+                    assertEquals(compressed ? 36 : 68, blob.length);
+                    assertEquals(compressed ? 72 : 104, archive.length);
+                    assertArrayEquals(raw, SM9KeyPackage.fromDer(blob));
+                    assertArrayEquals(blob, SM9KeyPackage.toDer(raw));
+                    assertArrayEquals(local.keyBytes(), SM9.kemDecapsulate(bob, raw, 32));
+                    assertThrows(SM9Exception.class, () -> SM9.kemDecapsulate(bob, blob, 32));
+                    assertThrows(SM9Exception.class, () -> SM9.kemDecapsulate(bob, archive, 32));
+                    raw[0] = 0;
+                    blob[2] = 1;
+                    assertThrows(SM9Exception.class, () -> SM9KeyPackage.fromDer(blob));
+                    assertThrows(SM9Exception.class, () -> SM9KeyPackage.decode(Arrays.copyOf(archive, archive.length + 1)));
+                    assertArrayEquals(result.ciphertextBytes(), local.ciphertextBytes());
+                    Arrays.fill(result.keyBytes(), (byte) 0);
+                    assertArrayEquals(result.keyBytes(), local.keyBytes());
+                } finally {
+                    result.close();
+                    result.close();
+                }
+                assertThrows(SM9Exception.class, result::keyBytes);
+            }
+            for (int length : new int[]{0, 1025, Integer.MAX_VALUE}) {
+                assertThrows(SM9Exception.class, () -> SM9.kemEncapsulate(master, "Bob", length));
+                assertThrows(SM9Exception.class, () -> SM9.keyExchange(bob, "Alice", false, length, true, false));
+            }
+        }
+    }
+
+    @Test
+    void authenticatedIbeRequiresTheSelectedProfile() {
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey(); SM9EncKey bob = master.extractKey("Bob")) {
+            byte[] legacy = SM9.encrypt(master, "Bob", MSG);
+            assertThrows(SM9Exception.class, () -> bob.decrypt(legacy, SM9DecryptOptions.defaults()));
+            assertArrayEquals(MSG, bob.decrypt(legacy, new SM9DecryptOptions(Sm9CipherScheme.KDF_STREAM_XOR,
+                Sm9DecryptMacPolicy.DUAL_READ_COMPAT)));
+            assertArrayEquals(MSG, bob.decrypt(master.encrypt(MSG, "Bob", SM9EncryptOptions.defaults())));
+            for (Sm9CipherScheme mode : Sm9CipherScheme.values()) {
+                SM9EncryptOptions enc = new SM9EncryptOptions(mode, Sm9MacMode.STANDARD_SM3, true);
+                SM9DecryptOptions dec = new SM9DecryptOptions(mode, Sm9DecryptMacPolicy.STRICT_STANDARD_SM3);
+                byte[] ct = SM9.encrypt(master, "Bob", new byte[256], enc);
+                assertArrayEquals(new byte[256], SM9.decrypt(bob, ct, dec));
+                assertThrows(SM9Exception.class, () -> bob.decrypt(ct));
+                if (mode != Sm9CipherScheme.KDF_STREAM_XOR) {
+                    assertThrows(SM9Exception.class, () -> new SM9EncryptOptions(mode, Sm9MacMode.GMSSL_LEGACY_HMAC, false));
+                    assertThrows(SM9Exception.class, () -> new SM9DecryptOptions(mode, Sm9DecryptMacPolicy.DUAL_READ_COMPAT));
+                    assertThrows(SM9Exception.class, () -> bob.decrypt(ct, SM9DecryptOptions.defaults()));
+                }
+                ct[ct.length - 1] ^= 1;
+                assertThrows(SM9Exception.class, () -> bob.decrypt(ct, dec));
+            }
+        }
+    }
+
+    @Test
+    void confirmedExchangeWithholdsKeyUntilTheCorrectStep() {
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+             SM9EncKey alice = master.extractKey("Alice"); SM9EncKey bob = master.extractKey("Bob")) {
+            for (int tamper : new int[]{0, 1, 2}) {
+                try (SM9KeyExchange a = SM9.keyExchange(alice, "Bob", true, 32, true, true);
+                     SM9KeyExchange b = SM9.keyExchange(bob, "Alice", false, 32, true, false)) {
+                    byte[] ra = a.publicPoint(), rb = b.publicPoint();
+                    byte[] s1 = b.receive(ra, EMPTY);
+                    assertThrows(SM9Exception.class, a::keyBytes);
+                    assertThrows(SM9Exception.class, b::keyBytes);
+                    if (tamper == 1) {
+                        s1[0] ^= 1;
+                        assertThrows(SM9Exception.class, () -> a.receive(rb, s1));
+                        assertThrows(SM9Exception.class, a::keyBytes);
+                        assertThrows(SM9Exception.class, a::publicPoint);
+                        continue;
+                    }
+                    byte[] s2 = a.receive(rb, s1);
+                    assertThrows(SM9Exception.class, b::keyBytes);
+                    if (tamper == 2) {
+                        s2[0] ^= 1;
+                        assertThrows(SM9Exception.class, () -> b.confirm(s2));
+                        assertThrows(SM9Exception.class, b::keyBytes);
+                    } else {
+                        b.confirm(s2);
+                        assertArrayEquals(a.keyBytes(), b.keyBytes());
+                    }
+                }
+            }
+        }
+    }
+}
