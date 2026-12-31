@@ -7,12 +7,12 @@
     <parent>
         <groupId>cn.gmkit</groupId>
         <artifactId>gmkit-parent</artifactId>
-        <version>0.10.2</version>
+        <version>0.10.3</version>
     </parent>
 
     <artifactId>gmkit</artifactId>
     <name>GMKit</name>
-    <description>GMKit 主运行时国密算法工具库，支持 SM2、SM3、SM4、ZUC</description>
+    <description>GMKit 主运行时多算法密码工具库，支持国密（SM2/SM3/SM4/ZUC）、256 位 AEAD（AES-GCM/ChaCha20-Poly1305/XChaCha20）、SHA-3/HKDF/Argon2id、后量子（ML-KEM/ML-DSA）与混合加密</description>
 
     <dependencies>
         <!-- 仅用于共享向量的 Draft 2020-12 校验，不进入运行时依赖。 -->

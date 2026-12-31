@@ -1,23 +1,23 @@
 ---
-title: GMKit 旧系统迁移
-description: 将 GMKit 0.10.2 的弃用别名、自动识别和非标准兼容入口迁移到明确 API。
+title: GMKit 旧系统与 1.0 迁移指南
+description: 将 GMKit 0.10.x 的弃用别名、自动识别和非标准兼容入口迁移到 1.0 稳定 Bytes-First API。
 pageInfo: false
 contributors: false
 editLink: false
 icon: route
 category: [使用手册, 迁移]
-tag: [弃用, 兼容, 升级]
+tag: [弃用, 兼容, 升级, 1.0.0]
 ---
 
-# GMKit 旧系统迁移
+# GMKit 旧系统与 1.0 迁移指南
 
-本页是旧入口的唯一使用者索引。新代码从 [TypeScript 手册](/manual/typescript/) 或 [Java 手册](/manual/java/) 开始，不从本页选择 API。
+本页汇总 `0.x` 历史兼容入口向 `1.0.0` 稳定契约的替换方法。完整的 `0.10.3 -> 0.11.0 -> 1.0.0` 阶段时间线与新架构设计参见 [1.0.0 稳定 API 规范与演进路线图](/guide/v1-roadmap.html)；新项目请直接按 [TypeScript 手册](/manual/typescript/) 或 [Java 手册](/manual/java/) 接入。
 
 迁移原则是“先锁定现有字节行为，再改入口名称和协议字段”。不要同时更换算法、编码、key 和数据格式，否则无法判断差异来源。
 
 ## TypeScript 无前缀别名
 
-下列别名在 0.10.2 仍可运行，但已弃用：
+下列别名在 0.10.3 仍可运行，但已弃用并计划在 `1.0.0` 删除：
 
 <ApiTable label="TypeScript 无前缀别名迁移" min-width="66rem">
 

@@ -18,7 +18,7 @@ tag: [API, TypeScript, Java]
 
 | 发布单元 | 公共边界 | 非公共路径 |
 |:--|:--|:--|
-| `gmkitx` | `packages/ts/src/index.ts` 经 package `exports` 暴露的根入口；另开放 `gmkitx/package.json` | `src/*`、`dist/*` 深度导入 |
+| `gmkitx` | `package.json#exports` 开放的 `gmkitx`、`gmkitx/gm`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 与 `gmkitx/package.json` | `src/*`、`dist/chunk-*` 深度导入 |
 | `cn.gmkit:gmkit` | 发布 JAR 中 `cn.gmkit` 下的 public 类型和成员 | package-private 实现、测试源码 |
 | `cn.gmkit:gmkit-sm9` | 发布 JAR 中 `cn.gmkit.sm9` 的 public 类型和成员 | JNI bridge/loader 的 package-private 实现 |
 
@@ -37,6 +37,10 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 | SM4 | `sm4` | `sm4Encrypt`, `sm4Decrypt`, `sm4DecryptBytes` |
 | ZUC | `zuc` | `zucEncrypt`, `zucDecrypt`, `zucDecryptBytes`, `zucKeystream`, `zucKeystreamWords`, `zucGenerateKeystream`, `eea3`, `eea3Encrypt`, `eia3` |
 | SHA | `sha` | `sha1`, `sha256`, `sha384`, `sha512`, `hmacSha256`, `hmacSha384`, `hmacSha512` |
+| 256 位 AEAD | `aead` | `aesGcmGenerateKey`, `aesGcmGenerateNonce`, `aesGcmSeal`, `aesGcmOpen`, `aesGcmSealAsync`, `aesGcmOpenAsync`, `aesGcmEncrypt`, `aesGcmDecrypt`, `aes256GcmSeal`, `aes256GcmOpen`, `aes256GcmSealAsync`, `aes256GcmOpenAsync`, `aes256GcmEncrypt`, `aes256GcmDecrypt`, `chacha20Poly1305GenerateKey`, `chacha20Poly1305GenerateNonce`, `chacha20Poly1305Seal`, `chacha20Poly1305Open`, `chacha20Poly1305SealAsync`, `chacha20Poly1305OpenAsync`, `chacha20Poly1305Encrypt`, `chacha20Poly1305Decrypt`, `xchacha20Poly1305GenerateKey`, `xchacha20Poly1305GenerateNonce`, `xchacha20Poly1305Seal`, `xchacha20Poly1305Open`, `xchacha20Poly1305SealAsync`, `xchacha20Poly1305OpenAsync`, `xchacha20Poly1305Encrypt`, `xchacha20Poly1305Decrypt` |
+| SHA-3 与 KDF | `kdf` | `sha3_256`, `sha3_384`, `sha3_512`, `shake128`, `shake256`, `hmacSha3_256`, `hmacSha3_384`, `hmacSha3_512`, `hkdfExtract`, `hkdfExpand`, `hkdf`, `hkdfAsync`, `pbkdf2`, `pbkdf2Async`, `argon2id`, `argon2idAsync` |
+| 后量子与 X25519 | `pqc` | `x25519Keygen`, `x25519PublicFromPrivate`, `x25519SharedSecret`, `x25519SharedSecretAsync`, `mlKem768Keygen`, `mlKem768Encapsulate`, `mlKem768Decapsulate`, `mlKem768EncapsulateAsync`, `mlKem768DecapsulateAsync`, `mlKem1024Keygen`, `mlKem1024Encapsulate`, `mlKem1024Decapsulate`, `mlKem1024EncapsulateAsync`, `mlKem1024DecapsulateAsync`, `mlDsa65Keygen`, `mlDsa65Sign`, `mlDsa65Verify`, `mlDsa65VerifyAsync`, `mlDsa87Keygen`, `mlDsa87Sign`, `mlDsa87Verify`, `mlDsa87VerifyAsync` |
+| 混合加密 | `hybrid` | `x25519MlKem768Keygen`, `x25519MlKem768Encapsulate`, `x25519MlKem768Decapsulate`, `sm2MlKem768Keygen`, `sm2MlKem768Encapsulate`, `sm2MlKem768Decapsulate`, `hybridSeal`, `hybridOpen`, `hybridSealAsync`, `hybridOpenAsync` |
 
 推荐顶层函数能直接表达算法归属。命名空间适合统一注入；类适合保存状态或配置。不要混用无前缀旧别名编写新代码。
 
@@ -49,6 +53,7 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 | SM4 | `SM4` | `SM4Options`, `SM4DecryptOptions`, `SM4CipherResult`, `SM4GCMResult`, `SM4CCMResult`, `SM4AEADResult` |
 | ZUC | `ZUC`, `ZUCState` | `ZUCOptions`, `ZUCDecryptOptions` |
 | SHA | `SHA1`, `SHA256`, `SHA384`, `SHA512` | `SHAOptions` |
+| 现代与后量子 | `AEAD_TAG_LENGTH`, `AEAD_NONCE_LENGTH`, `XCHACHA20_NONCE_LENGTH`, `AEAD_KEY_256_LENGTH`, `ML_KEM_768_SIZES`, `ML_KEM_1024_SIZES`, `ML_DSA_65_SIZES`, `ML_DSA_87_SIZES`, `X25519_KEY_LENGTH`, `SM2_MLKEM768_SIZES`, `X25519_MLKEM768_SIZES` | `AeadDetachedResult`, `KdfHashAlgorithm`, `Argon2idOptions`, `ByteKeyPair`, `KemEncapsulation`, `MlDsaSignOptions`, `MlDsaVerifyOptions`, `HybridSealSuite`, `HybridSealOptions`, `HybridKemDeterministicSeed` |
 
 `ZUCState` 和 `zucGenerateKeystream` 是较底层入口，适合明确按 32-bit word 处理的协议实现；普通字节数据使用高层 API。
 
@@ -73,8 +78,8 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 | 字节运算 | `xor`, `rotl`, `bytes4ToUint32BE`, `uint32ToBytes4BE`, `constantTimeEqual` |
 | 格式判断 | `isHexString`, `isBase64String` |
 | 随机源 | `configureRNG`, `setRNGPolicy`, `setCustomRNG`, `clearCustomRNG`, `hasCustomRNG`, `getRandomBytes` |
-| 环境/文本 | `setTextCodec`, `getEnvReport` |
-| 公共类型 | `BytesLike`, `RNGPolicy`, `TextCodec`, `EnvReport` |
+| 环境/文本/后端 | `setTextCodec`, `getEnvReport`, `configureCryptoBackend`, `getCryptoBackendMode`, `getCryptoBackendReport` |
+| 公共类型 | `BytesLike`, `RNGPolicy`, `TextCodec`, `EnvReport`, `CryptoBackendMode`, `CryptoBackendKind`, `CryptoBackendReport` |
 | ASN.1 签名 | `encodeSignature`, `decodeSignature`, `rawToDer`, `derToRaw`, `asn1ToXml`, `signatureToXml` |
 
 上述工具的精确语义见 [公共能力](/api/common.html)。`asn1ToXml` 是受限调试输出，不是 X.509/PKCS 通用解析器。
@@ -147,6 +152,16 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 | `SM2Sm4HybridPayload` | 保存加密 key、密文、IV、AAD、tag、mode 和 padding |
 
 它是 Java 混合加密值对象，不是跨语言序列化格式。跨系统传输前仍需定义 JSON/二进制 schema、字段编码和版本。
+
+### `cn.gmkit.aead`、`cn.gmkit.hash`、`cn.gmkit.kdf`、`cn.gmkit.pqc`、`cn.gmkit.hybrid`
+
+| 包 | 公共类型 | 作用 |
+|:--|:--|:--|
+| `cn.gmkit.aead` | `AesGcm`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AeadResult` | 256 位现代认证加密与分离标签结果对象 |
+| `cn.gmkit.hash` | `Sha2`, `Sha3` | SHA-2、FIPS 202 SHA-3、SHAKE128/256 与对应 HMAC |
+| `cn.gmkit.kdf` | `Hkdf`, `HkdfHash`, `Pbkdf2`, `Argon2id`, `Argon2idOptions` | 支持 SM3/SHA-2/SHA3-256 的 HKDF/PBKDF2 与 RFC 9106 Argon2id |
+| `cn.gmkit.pqc` | `MlKem`, `MlKemVariant`, `MlDsa`, `MlDsaVariant`, `X25519`, `ByteKeyPair`, `KemEncapsulation` | NIST FIPS 203/204 后量子密码与 RFC 7748 X25519 |
+| `cn.gmkit.hybrid` | `HybridKem`, `HybridKemSuite`, `HybridSeal`, `HybridSealSuite` | SM2/X25519 + ML-KEM-768 混合 KEM 与跨语言 GMH1 混合加密信封 |
 
 ### `cn.gmkit.sm9`
 

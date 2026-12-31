@@ -16,7 +16,7 @@ tag:
 
 # Java API 说明书
 
-GMKit Java 当前版本为 `0.10.2`，由主包 `cn.gmkit:gmkit` 和独立 SM9 包 `cn.gmkit:gmkit-sm9` 组成。本说明书覆盖公开顶层类型、构造器、方法重载、Builder 字段、默认值、异常和资源生命周期。当前类型数量由构建产物生成：<ApiPackageSummary package-id="java" />。
+GMKit Java 当前版本为 `0.10.3`，由主包 `cn.gmkit:gmkit`（含国密、256 位现代 AEAD、SHA-2/SHA-3、HKDF/PBKDF2/Argon2id、后量子 ML-KEM/ML-DSA、X25519 与跨语言 GMH1 混合加密，零新增第三方依赖）和独立 SM9 包 `cn.gmkit:gmkit-sm9` 组成。本说明书覆盖公开顶层类型、构造器、方法重载、Builder 字段、默认值、异常和资源生命周期。当前类型数量由构建产物生成：<ApiPackageSummary package-id="java" />。
 
 第一次接入先按 [Java 使用手册](/manual/java/) 完成安装、自检、成功与失败案例；需要核对某个方法的参数、重载或异常时，再从下方目录进入对应 API 页。应用代码只使用发布 JAR 中的 public 类型，不依赖 package-private 实现。
 
@@ -34,7 +34,7 @@ GMKit Java 当前版本为 `0.10.2`，由主包 `cn.gmkit:gmkit` 和独立 SM9 �
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.2</version>
+  <version>0.10.3</version>
 </dependency>
 ```
 
@@ -46,7 +46,7 @@ GMKit Java 当前版本为 `0.10.2`，由主包 `cn.gmkit:gmkit` 和独立 SM9 �
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.2</version>
+  <version>0.10.3</version>
 </dependency>
 ```
 
@@ -150,8 +150,33 @@ if (!byInstance.equals(byUtility)) {
   </a>
   <a class="doc-path-card" href="./integration.html">
     <span class="doc-path-label">2 个公开类型</span>
-    <strong>SM2 + SM4 混合加密</strong>
-    <small>随机会话 key、默认 GCM、载荷字段、篡改失败和序列化边界。</small>
+    <strong>SM2 + SM4 内存混合对象</strong>
+    <small>Java 进程内随机会话 key、默认 GCM 载荷字段与序列化说明。</small>
+  </a>
+  <a class="doc-path-card" href="./aead.html">
+    <span class="doc-path-label">cn.gmkit.aead</span>
+    <strong>256 位认证加密 (AEAD)</strong>
+    <small>AesGcm、ChaCha20Poly1305、XChaCha20Poly1305 与 AeadResult。</small>
+  </a>
+  <a class="doc-path-card" href="./hash.html">
+    <span class="doc-path-label">cn.gmkit.hash</span>
+    <strong>SHA-2 与 SHA-3 哈希</strong>
+    <small>Sha2、Sha3、SHAKE128/256 可扩展输出及 HMAC-SHA2/SHA3。</small>
+  </a>
+  <a class="doc-path-card" href="./kdf.html">
+    <span class="doc-path-label">cn.gmkit.kdf</span>
+    <strong>现代密钥派生 (KDF)</strong>
+    <small>Hkdf（含 SM3）、HkdfHash、Pbkdf2、Argon2id 与 Argon2idOptions。</small>
+  </a>
+  <a class="doc-path-card" href="./pqc.html">
+    <span class="doc-path-label">cn.gmkit.pqc</span>
+    <strong>后量子密码与 X25519</strong>
+    <small>MlKem、MlKemVariant、MlDsa、MlDsaVariant、X25519、ByteKeyPair 与 KemEncapsulation。</small>
+  </a>
+  <a class="doc-path-card" href="./hybrid.html">
+    <span class="doc-path-label">cn.gmkit.hybrid</span>
+    <strong>抗 ECC 风险混合加密</strong>
+    <small>HybridKem、HybridKemSuite、HybridSeal 与跨语言 GMH1 混合信封套件。</small>
   </a>
 </div>
 

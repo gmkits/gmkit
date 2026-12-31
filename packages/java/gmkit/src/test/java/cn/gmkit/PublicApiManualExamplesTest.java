@@ -1,12 +1,31 @@
 package cn.gmkit;
 
+import cn.gmkit.aead.AeadResult;
+import cn.gmkit.aead.AesGcm;
+import cn.gmkit.aead.XChaCha20Poly1305;
 import cn.gmkit.core.ByteEncodings;
 import cn.gmkit.core.GmkitException;
 import cn.gmkit.core.HexCodec;
 import cn.gmkit.core.InputFormat;
 import cn.gmkit.core.OutputFormat;
+import cn.gmkit.hash.Sha3;
+import cn.gmkit.hybrid.HybridKem;
+import cn.gmkit.hybrid.HybridKemSuite;
+import cn.gmkit.hybrid.HybridSeal;
+import cn.gmkit.hybrid.HybridSealSuite;
 import cn.gmkit.integration.SM2Sm4Hybrid;
 import cn.gmkit.integration.SM2Sm4HybridPayload;
+import cn.gmkit.kdf.Argon2id;
+import cn.gmkit.kdf.Argon2idOptions;
+import cn.gmkit.kdf.Hkdf;
+import cn.gmkit.kdf.HkdfHash;
+import cn.gmkit.pqc.ByteKeyPair;
+import cn.gmkit.pqc.KemEncapsulation;
+import cn.gmkit.pqc.MlDsa;
+import cn.gmkit.pqc.MlDsaVariant;
+import cn.gmkit.pqc.MlKem;
+import cn.gmkit.pqc.MlKemVariant;
+import cn.gmkit.pqc.X25519;
 import cn.gmkit.sm2.SM2;
 import cn.gmkit.sm2.SM2KeyPair;
 import cn.gmkit.sm2.SM2SignOptions;
@@ -178,6 +197,89 @@ class PublicApiManualExamplesTest {
         // 2. 计算 HMAC-SM3 并断言：消息变化后认证值必须不同。
         assertFalse(SM3Util.hmacHex(key, message).equals(SM3Util.hmacHex(key, changedMessage)));
         // #endregion java-sm3-hmac-example
+    }
+
+    @Test
+    void modernAeadHashKdfPqcAndHybridManualExamplesWork() {
+        // #region java-aead-example
+        // 1. 执行 AES-256-GCM 合并与分离式加密解密往返断言。
+        byte[] aeadKey = AesGcm.generateKey(256);
+        byte[] nonce12 = AesGcm.generateNonce();
+        byte[] plain = "order=GMKIT-AEAD-01".getBytes(StandardCharsets.UTF_8);
+        byte[] sealed = AesGcm.seal(aeadKey, nonce12, plain, AAD);
+        assertArrayEquals(plain, AesGcm.open(aeadKey, nonce12, sealed, AAD));
+        AeadResult detached = AesGcm.encrypt(aeadKey, nonce12, plain, AAD);
+        assertArrayEquals(plain, AesGcm.decrypt(aeadKey, nonce12, detached.ciphertext(), detached.tag(), AAD));
+
+        // 2. 执行 XChaCha20-Poly1305 扩展 Nonce 往返断言。
+        byte[] nonce24 = XChaCha20Poly1305.generateNonce();
+        assertArrayEquals(plain, XChaCha20Poly1305.open(aeadKey, nonce24, XChaCha20Poly1305.seal(aeadKey, nonce24, plain, AAD), AAD));
+
+        // 3. 篡改认证标签触发异常拒绝断言。
+        sealed[sealed.length - 1] ^= 0x01;
+        assertThrows(GmkitException.class, () -> AesGcm.open(aeadKey, nonce12, sealed, AAD));
+        // #endregion java-aead-example
+
+        // #region java-hash-example
+        // 1. 计算 SHA3-256 摘要并校验标准固定向量断言。
+        byte[] abc = "abc".getBytes(StandardCharsets.UTF_8);
+        assertEquals(
+            "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+            Sha3.sha3_256Hex(abc));
+
+        // 2. 计算 SHAKE256 与 HMAC-SHA3 并校验输出长度断言。
+        assertEquals(48, Sha3.shake256(abc, 48).length);
+        assertEquals(32, Sha3.hmacSha3_256(abc, abc).length);
+
+        // 3. 传入越界长度触发非法参数拒绝断言。
+        assertThrows(GmkitException.class, () -> Sha3.shake256(abc, 0));
+        // #endregion java-hash-example
+
+        // #region java-kdf-example
+        // 1. 执行 HKDF-SM3 与 Argon2id 密钥派生并校验长度断言。
+        byte[] salt = new byte[16];
+        byte[] subKey = Hkdf.derive(HkdfHash.SM3, aeadKey, salt, "gmkit-v1".getBytes(StandardCharsets.UTF_8), 32);
+        byte[] pwdKey = Argon2id.derive(
+            "correct-horse-battery".getBytes(StandardCharsets.UTF_8),
+            salt,
+            Argon2idOptions.builder().timeCost(2).memoryCostKiB(256).parallelism(1).tagLength(32).build());
+        assertEquals(32, subKey.length);
+        assertEquals(32, pwdKey.length);
+
+        // 2. 传入不足 8 字节短盐触发非法参数拒绝断言。
+        assertThrows(GmkitException.class, () -> Argon2id.derive(abc, new byte[4]));
+        // #endregion java-kdf-example
+
+        // #region java-pqc-example
+        // 1. 执行 ML-KEM-768 封装解封装往返断言。
+        ByteKeyPair kemKp = MlKem.keygen(MlKemVariant.ML_KEM_768);
+        KemEncapsulation enc = MlKem.encapsulate(MlKemVariant.ML_KEM_768, kemKp.publicKey());
+        assertArrayEquals(enc.sharedSecret(), MlKem.decapsulate(MlKemVariant.ML_KEM_768, kemKp.secretKey(), enc.ciphertext()));
+
+        // 2. 执行 ML-DSA-65 签名与验签成功断言。
+        ByteKeyPair dsaKp = MlDsa.keygen(MlDsaVariant.ML_DSA_65);
+        byte[] ctx = "gmkit-release-v1".getBytes(StandardCharsets.UTF_8);
+        byte[] sig = MlDsa.sign(MlDsaVariant.ML_DSA_65, dsaKp.secretKey(), plain, ctx, false);
+        assertTrue(MlDsa.verify(MlDsaVariant.ML_DSA_65, dsaKp.publicKey(), plain, sig, ctx));
+
+        // 3. 篡改上下文或传入全零低阶点触发验签失败与异常拒绝断言。
+        assertFalse(MlDsa.verify(MlDsaVariant.ML_DSA_65, dsaKp.publicKey(), plain, sig));
+        ByteKeyPair xKp = X25519.keygen();
+        assertThrows(GmkitException.class, () -> X25519.sharedSecret(xKp.secretKey(), new byte[32]));
+        // #endregion java-pqc-example
+
+        // #region java-pqc-hybrid-example
+        // 1. 生成 SM2 加 ML-KEM-768 混合密钥对。
+        ByteKeyPair hybridKp = HybridKem.keygen(HybridKemSuite.SM2_MLKEM768);
+
+        // 2. 执行 GMH1 混合信封封装与开启往返断言。
+        byte[] envelope = HybridSeal.seal(HybridSealSuite.SM2_MLKEM768_AES256GCM, hybridKp.publicKey(), plain, AAD);
+        assertArrayEquals(plain, HybridSeal.open(hybridKp.secretKey(), envelope, AAD));
+
+        // 3. 篡改信封字节触发认证失败异常拒绝断言。
+        envelope[10] ^= 0x01;
+        assertThrows(GmkitException.class, () -> HybridSeal.open(hybridKp.secretKey(), envelope, AAD));
+        // #endregion java-pqc-hybrid-example
     }
 
     @Test

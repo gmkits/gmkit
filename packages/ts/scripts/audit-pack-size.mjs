@@ -7,8 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-const maxPackedKB = Number(process.env.PACK_MAX_KB || 320);
-const maxUnpackedKB = Number(process.env.UNPACKED_MAX_KB || 900);
+const maxPackedKB = Number(process.env.PACK_MAX_KB || 520);
+const maxUnpackedKB = Number(process.env.UNPACKED_MAX_KB || 1650);
 const allowSourceMap = process.env.ALLOW_SOURCEMAP === '1';
 
 let stdout = '';
@@ -63,16 +63,19 @@ for (const file of files.slice(0, 10)) {
 }
 
 const violations = [];
+const subpaths = ['index', 'gm', 'aead', 'kdf', 'pqc', 'hybrid'];
 const requiredFiles = [
   'LICENSE',
   'README.md',
   'THIRD_PARTY_NOTICES.md',
-  'dist/index.cjs',
-  'dist/index.d.cts',
-  'dist/index.d.ts',
   'dist/index.global.js',
-  'dist/index.js',
   'package.json',
+  ...subpaths.flatMap((name) => [
+    `dist/${name}.js`,
+    `dist/${name}.cjs`,
+    `dist/${name}.d.ts`,
+    `dist/${name}.d.cts`,
+  ]),
 ];
 for (const requiredFile of requiredFiles) {
   if (!packedPaths.has(requiredFile)) {
@@ -81,13 +84,17 @@ for (const requiredFile of requiredFiles) {
 }
 
 const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-for (const dependency of ['@noble/curves', '@noble/hashes']) {
+for (const dependency of ['@noble/curves', '@noble/hashes', '@noble/ciphers', '@noble/post-quantum']) {
   if (manifest.dependencies?.[dependency]) {
     violations.push(`${dependency} must not be a runtime dependency because it is bundled into dist`);
   }
 }
 
-for (const declarationFile of ['dist/index.d.ts', 'dist/index.d.cts']) {
+const declarationFiles = files
+  .map((file) => file.path.replace(/\\/g, '/'))
+  .filter((filePath) => filePath.endsWith('.d.ts') || filePath.endsWith('.d.cts'));
+
+for (const declarationFile of declarationFiles) {
   const declarationPath = path.join(root, declarationFile);
   if (packedPaths.has(declarationFile)) {
     const declarations = readFileSync(declarationPath, 'utf8');

@@ -16,7 +16,7 @@ tag:
 
 # 开始使用
 
-GMKit `0.10.2` 分别发布 TypeScript 和 Java 制品。先选语言，跑通固定向量和失败断言，再进入算法说明书确定协议字段。
+GMKit `0.10.3` 分别发布 TypeScript 和 Java 制品，同时覆盖国密（SM2/SM3/SM4/ZUC/SM9）、256 位现代认证加密（AEAD）、SHA-3/HKDF/Argon2id 与 NIST 后量子混合加密。先选语言跑通固定向量和篡改拒绝断言，再进入算法选型与 `1.0` 路线图确定协议字段。
 
 <div class="quickstart-grid">
   <article class="quickstart-card">
@@ -36,7 +36,7 @@ GMKit `0.10.2` 分别发布 TypeScript 和 Java 制品。先选语言，跑通�
 ## 四步完成首次接入
 
 <ol class="quickstart-flow">
-  <li><strong>安装</strong><span>锁定 <code>0.10.2</code>，只从 npm 或 Maven 发布入口导入。</span></li>
+  <li><strong>安装</strong><span>锁定 <code>0.10.3</code>，按需从包根或子路径（如 <code>gmkitx/gm</code>、<code>gmkitx/aead</code>、<code>gmkitx/hybrid</code>）导入。</span></li>
   <li><strong>首次运行</strong><span>完成一次 SM2 签名验签或 SM4-GCM 加解密往返。</span></li>
   <li><strong>固定向量</strong><span>用 SM3 <code>abc</code> 校验依赖、字符编码和输出格式。</span></li>
   <li><strong>失败测试</strong><span>把订单金额改为 <code>99.00</code>，确认篡改消息、AAD、tag 或签名不会通过。</span></li>

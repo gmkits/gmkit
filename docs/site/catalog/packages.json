@@ -7,7 +7,7 @@
       "status": "published",
       "ecosystem": "npm",
       "coordinates": "gmkitx",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "tagPrefix": "ts-v",
       "guide": "/guide/typescript.html",
       "manual": "/manual/typescript/",
@@ -19,7 +19,11 @@
         "SM3",
         "SM4",
         "ZUC",
-        "SHA"
+        "SHA-2 / SHA-3 / SHAKE",
+        "AES-256-GCM / ChaCha20 / XChaCha20",
+        "HKDF / PBKDF2 / Argon2id",
+        "ML-KEM / ML-DSA / X25519",
+        "SM2-MLKEM768 / X25519-MLKEM768 Hybrid"
       ]
     },
     {
@@ -31,7 +35,7 @@
         "cn.gmkit:gmkit",
         "cn.gmkit:gmkit-sm9"
       ],
-      "version": "0.10.2",
+      "version": "0.10.3",
       "tagPrefix": "java-v",
       "guide": "/guide/java.html",
       "manual": "/manual/java/",
@@ -45,7 +49,11 @@
         "SM4",
         "ZUC",
         "SM9",
-        "SM2-SM4 Hybrid"
+        "SHA-2 / SHA-3 / SHAKE",
+        "AES-256-GCM / ChaCha20 / XChaCha20",
+        "HKDF / PBKDF2 / Argon2id",
+        "ML-KEM / ML-DSA / X25519",
+        "SM2-MLKEM768 / X25519-MLKEM768 Hybrid"
       ]
     }
   ]

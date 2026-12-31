@@ -1,6 +1,6 @@
 {
   "name": "gmkit-docs-site",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "private": true,
   "description": "Documentation portal for GMKit Java and TypeScript packages",
   "type": "module",

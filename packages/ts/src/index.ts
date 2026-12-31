@@ -2,16 +2,13 @@
  * gmkitx 顶层入口。
  *
  * 算法范围：
- * - 国密：SM2、SM3、SM4、ZUC（含 EEA3 / EIA3）
- * - 国际：SHA-1、SHA-256、SHA-384、SHA-512（含 HMAC）
+ * - 国密（`gmkitx/gm`）：SM2、SM3、SM4、ZUC（含 EEA3 / EIA3）
+ * - 现代 256 位认证加密（`gmkitx/aead`）：AES-GCM（128/256）、ChaCha20-Poly1305、XChaCha20-Poly1305
+ * - 现代哈希与密钥派生（`gmkitx/kdf`）：SHA-2、SHA-3、SHAKE、HKDF（含 SM3）、PBKDF2、Argon2id
+ * - 后量子与密钥协商（`gmkitx/pqc`）：ML-KEM-768/1024、ML-DSA-65/87、X25519
+ * - 抗 ECC 风险混合加密（`gmkitx/hybrid`）：SM2-MLKEM768、X25519-MLKEM768 与 `GMH1` 混合信封
  *
- * 三种使用方式（任选其一，能力对等）：
- *   import * as gmkit from 'gmkitx';                 // 命名空间
- *   import { sm2, sm3, sm4, zuc, sha } from 'gmkitx'; // 算法模块
- *   import { sm2Encrypt, sm3Digest, sha256 } from 'gmkitx'; // 具名函数（推荐）
- *
- * generateKeyPair / sign / digest 等无算法前缀旧名继续兼容，但已标记弃用。
- * 新代码请使用带算法前缀的具名函数，或使用 sm2 / sm3 等算法命名空间。
+ * 运行时在 Node 18~24+ 与浏览器 `WebCrypto` 可用时自动优先委托宿主原生实现，缺失时无缝回退纯 TS 实现。
  */
 
 // ============================================================================
@@ -23,6 +20,10 @@ import * as sm3Functions from './crypto/sm3';
 import * as sm4Functions from './crypto/sm4';
 import * as zucFunctions from './crypto/zuc';
 import * as shaFunctions from './crypto/sha';
+import * as aeadFunctions from './crypto/aead';
+import * as kdfFunctions from './crypto/kdf';
+import * as pqcFunctions from './crypto/pqc';
+import * as hybridFunctions from './crypto/hybrid';
 import { SM2 as SM2Class } from './crypto/sm2/class';
 import { SM3 as SM3Class } from './crypto/sm3/class';
 import { SM4 as SM4Class } from './crypto/sm4/class';
@@ -88,6 +89,39 @@ export const sha = {
   SHA512: SHA512Class,
   /** SHA-1 增量摘要类，仅用于旧协议兼容。 */
   SHA1: SHA1Class,
+};
+
+/**
+ * 现代 256 位认证加密（AEAD）模块命名空间（Bytes-First，宿主原生优先）。
+ * 包含 AES-GCM、ChaCha20-Poly1305、XChaCha20-Poly1305 的同步与 WebCrypto 异步接口。
+ * @namespace
+ */
+export const aead = {
+  ...aeadFunctions,
+};
+
+/**
+ * 现代哈希（FIPS 202 SHA-3 / SHAKE）与密钥派生（HKDF / PBKDF2 / Argon2id）模块命名空间。
+ * @namespace
+ */
+export const kdf = {
+  ...kdfFunctions,
+};
+
+/**
+ * 后量子密码（NIST FIPS 203 ML-KEM / FIPS 204 ML-DSA）与 X25519 密钥协商模块命名空间。
+ * @namespace
+ */
+export const pqc = {
+  ...pqcFunctions,
+};
+
+/**
+ * 抗 ECC 风险混合 KEM（SM2-MLKEM768 / X25519-MLKEM768）与 `GMH1` 混合加密信封模块命名空间。
+ * @namespace
+ */
+export const hybrid = {
+  ...hybridFunctions,
 };
 
 // ============================================================================
@@ -267,6 +301,130 @@ export type { SHAOptions } from './crypto/sha';
 export { SHA256, SHA384, SHA512, SHA1 } from './crypto/sha/class';
 
 // ============================================================================
+// 现代 256 位 AEAD、SHA-3/KDF、后量子与混合加密具名导出
+// ============================================================================
+
+export {
+  AEAD_TAG_LENGTH,
+  AEAD_NONCE_LENGTH,
+  XCHACHA20_NONCE_LENGTH,
+  AEAD_KEY_256_LENGTH,
+  aesGcmGenerateKey,
+  aesGcmGenerateNonce,
+  aesGcmSeal,
+  aesGcmOpen,
+  aesGcmSealAsync,
+  aesGcmOpenAsync,
+  aesGcmEncrypt,
+  aesGcmDecrypt,
+  aes256GcmSeal,
+  aes256GcmOpen,
+  aes256GcmSealAsync,
+  aes256GcmOpenAsync,
+  aes256GcmEncrypt,
+  aes256GcmDecrypt,
+  chacha20Poly1305GenerateKey,
+  chacha20Poly1305GenerateNonce,
+  chacha20Poly1305Seal,
+  chacha20Poly1305Open,
+  chacha20Poly1305SealAsync,
+  chacha20Poly1305OpenAsync,
+  chacha20Poly1305Encrypt,
+  chacha20Poly1305Decrypt,
+  xchacha20Poly1305GenerateKey,
+  xchacha20Poly1305GenerateNonce,
+  xchacha20Poly1305Seal,
+  xchacha20Poly1305Open,
+  xchacha20Poly1305SealAsync,
+  xchacha20Poly1305OpenAsync,
+  xchacha20Poly1305Encrypt,
+  xchacha20Poly1305Decrypt,
+  type AeadDetachedResult,
+} from './crypto/aead';
+
+export {
+  sha3_256,
+  sha3_384,
+  sha3_512,
+  shake128,
+  shake256,
+  hmacSha3_256,
+  hmacSha3_384,
+  hmacSha3_512,
+  hkdfExtract,
+  hkdfExpand,
+  hkdf,
+  hkdfAsync,
+  pbkdf2,
+  pbkdf2Async,
+  argon2id,
+  argon2idAsync,
+  type KdfHashAlgorithm,
+  type Argon2idOptions,
+} from './crypto/kdf';
+
+export {
+  ML_KEM_768_SIZES,
+  ML_KEM_1024_SIZES,
+  ML_DSA_65_SIZES,
+  ML_DSA_87_SIZES,
+  X25519_KEY_LENGTH,
+  x25519Keygen,
+  x25519PublicFromPrivate,
+  x25519SharedSecret,
+  x25519SharedSecretAsync,
+  mlKem768Keygen,
+  mlKem768Encapsulate,
+  mlKem768Decapsulate,
+  mlKem768EncapsulateAsync,
+  mlKem768DecapsulateAsync,
+  mlKem1024Keygen,
+  mlKem1024Encapsulate,
+  mlKem1024Decapsulate,
+  mlKem1024EncapsulateAsync,
+  mlKem1024DecapsulateAsync,
+  mlDsa65Keygen,
+  mlDsa65Sign,
+  mlDsa65Verify,
+  mlDsa65VerifyAsync,
+  mlDsa87Keygen,
+  mlDsa87Sign,
+  mlDsa87Verify,
+  mlDsa87VerifyAsync,
+  type ByteKeyPair,
+  type KemEncapsulation,
+  type MlDsaSignOptions,
+  type MlDsaVerifyOptions,
+} from './crypto/pqc';
+
+export {
+  SM2_MLKEM768_SIZES,
+  X25519_MLKEM768_SIZES,
+  x25519MlKem768Keygen,
+  x25519MlKem768Encapsulate,
+  x25519MlKem768Decapsulate,
+  sm2MlKem768Keygen,
+  sm2MlKem768Encapsulate,
+  sm2MlKem768Decapsulate,
+  hybridSeal,
+  hybridOpen,
+  hybridSealAsync,
+  hybridOpenAsync,
+  type HybridSealSuite,
+  type HybridSealOptions,
+  type HybridKemDeterministicSeed,
+} from './crypto/hybrid';
+
+export {
+  configureCryptoBackend,
+  getCryptoBackendMode,
+  getCryptoBackendReport,
+  type CryptoBackendMode,
+  type CryptoBackendKind,
+  type CryptoBackendReport,
+} from './core/runtime-crypto';
+
+// ============================================================================
 // 常量和类型导出
 // ============================================================================
 
@@ -351,6 +509,14 @@ export default {
   zuc,
   /** SHA 与 HMAC API 命名空间。 */
   sha,
+  /** 现代 256 位 AEAD 命名空间。 */
+  aead,
+  /** SHA-3 / SHAKE 与密钥派生命名空间。 */
+  kdf,
+  /** 后量子 KEM/签名与 X25519 命名空间。 */
+  pqc,
+  /** 抗 ECC 风险混合 KEM 与混合信封命名空间。 */
+  hybrid,
   // 推荐使用的顶层函数导出
   /** 具名导出 {@link sm2GenerateKeyPair}。 */
   sm2GenerateKeyPair,

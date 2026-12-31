@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.10.3 - 2026-12-31
+
+- **新增五大 `1.0` Bytes-First 密码子包（零新增第三方依赖，保持 Java 8 兼容）**：
+  - `cn.gmkit.aead`：`AesGcm`（优先调用 JVM JCA `AES/GCM/NoPadding` 硬件指令集，兼容回退 BouncyCastle）、`ChaCha20Poly1305`、`XChaCha20Poly1305`（24 字节随机安全 Nonce）与不可变 `AeadResult`。
+  - `cn.gmkit.hash`：`Sha2`（`SHA-256/384/512` 与 `HMAC-SHA2`）和 `Sha3`（`SHA3-256/384/512`、`SHAKE128/256` 与 `HMAC-SHA3`）。
+  - `cn.gmkit.kdf`：原生支持 `SM3` / `SHA-2` / `SHA3-256` 的 RFC 5869 `Hkdf`、字节级 RFC 8018 `Pbkdf2` 以及 RFC 9106 `Argon2id`（`v0x13`）与 `Argon2idOptions`。
+  - `cn.gmkit.pqc`：NIST FIPS 203 `MlKem`（`ML_KEM_768`、`ML_KEM_1024`）、NIST FIPS 204 `MlDsa`（`ML_DSA_65`、`ML_DSA_87`）、RFC 7748 `X25519`（强制拦截低阶点全零输出）及不可变值对象 `ByteKeyPair`、`KemEncapsulation`。
+  - `cn.gmkit.hybrid`：`HybridKem`（`SM2_MLKEM768`、`X25519_MLKEM768`）与跨语言互通的 `GMH1` 混合加密信封 `HybridSeal`（四组套件，与 TypeScript `gmkitx/hybrid` 通过 `vectors/interop.json` 双向字节级验证）。
+- **清理过期文档**：移除 `packages/java/docs/github-actions.md` 与 `packages/java/docs/performance.md` 过期独立说明，统一归入主站点与 `1.0.0` 演进规范。
+
 ## 0.10.2 - 2026-12-30
 
 - **混合加密 `SM2Sm4Hybrid` 强制 AEAD 认证模式**：加密与解密侧均要求 `GCM`（固定 16 字节认证标签）或 `CCM`，在 SM2 私钥解封前拒绝篡改 `mode` 为 `CTR`/`CBC` 等未认证模式的载荷及截断标签；前置校验接收方公钥并在 `finally` 中清零一次性 SM4 会话密钥。

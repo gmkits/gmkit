@@ -23,7 +23,7 @@ tag:
 这些函数大多不保存状态，但 `setTextCodec`、`configureRNG` 和 `setCustomRNG` 会改变当前模块实例的全局配置。应用应在启动阶段统一配置，不要在并发请求中反复切换。
 
 ::: tip 本页适用范围
-以下签名和行为按 `gmkitx 0.10.2` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定。
+以下签名和行为按 `gmkitx 0.10.3` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定；新增的 `aead`、`kdf`、`pqc`、`hybrid` 模块统一直接使用 `Uint8Array`。
 :::
 
 ::: tip 先看数据边界
@@ -748,13 +748,30 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 </ApiTable>
 
+## 宿主原生密码后端配置与探测
+
+`gmkitx` 的现代密码模块默认启用原生优先路由（`CryptoBackendMode = 'auto'`），在 Node 18~24+ 优先调用 `node:crypto`，在浏览器异步接口优先调用 `WebCrypto` `crypto.subtle`，缺失时自动回退内置纯 TypeScript 实现（`'pure-ts'`）。
+
+<ApiTable label="原生密码后端配置与报告 API" min-width="70rem">
+
+| 导出名称 | 签名 / 字段 | 说明 |
+|:--|:--|:--|
+| `CryptoBackendMode` | `'auto' \| 'pure-ts'` | `'auto'` 为默认原生优先模式；`'pure-ts'` 强制走内置纯 TS 实现 |
+| `CryptoBackendKind` | `'node:crypto' \| 'webcrypto' \| 'pure-ts'` | 单项算法的实际承载后端标识 |
+| `CryptoBackendReport` | `{ mode, hasNodeCrypto, hasWebCryptoSubtle, nodeVersion, opensslVersion, syncBackends, asyncBackends }` | 运行时后端探测快照，不修改全局状态 |
+| `configureCryptoBackend(mode)` | `(mode: CryptoBackendMode) => void` | 在启动或跨后端一致性测试时切换后端策略；未知字符串抛 `Error` |
+| `getCryptoBackendMode()` | `() => CryptoBackendMode` | 返回当前生效的后端模式 |
+| `getCryptoBackendReport()` | `() => CryptoBackendReport` | 返回各算法族同步与异步路径命中的后端明细 |
+
+</ApiTable>
+
 ## 本页覆盖的公共 API
 
-- 类型：`BytesLike`、`OutputFormatType`、`InputFormatType`、`PaddingModeType`、`CipherModeType`、`SM2CipherModeType`、`RNGPolicy`、`TextCodec`、`EnvReport`。
+- 类型：`BytesLike`、`OutputFormatType`、`InputFormatType`、`PaddingModeType`、`CipherModeType`、`SM2CipherModeType`、`RNGPolicy`、`TextCodec`、`EnvReport`、`CryptoBackendMode`、`CryptoBackendKind`、`CryptoBackendReport`。
 - 常量：`OutputFormat`、`InputFormat`、`PaddingMode`、`CipherMode`、`SM2CipherMode`、`OID`、`DEFAULT_USER_ID`。
 - 编码：`hexToBytes`、`bytesToHex`、`base64ToBytes`、`bytesToBase64`、`stringToBytes`、`bytesToString`、`normalizeInput`、`decodeInput`、`encodeOutput`、`autoDecodeString`、`isHexString`、`isBase64String`、`setTextCodec`。
 - 字节：`xor`、`rotl`、`bytes4ToUint32BE`、`uint32ToBytes4BE`、`constantTimeEqual`。
-- 随机与环境：`configureRNG`、`setRNGPolicy`、`setCustomRNG`、`clearCustomRNG`、`hasCustomRNG`、`getRandomBytes`、`getEnvReport`。
+- 随机、环境与后端路由：`configureRNG`、`setRNGPolicy`、`setCustomRNG`、`clearCustomRNG`、`hasCustomRNG`、`getRandomBytes`、`getEnvReport`、`configureCryptoBackend`、`getCryptoBackendMode`、`getCryptoBackendReport`。
 - ASN.1：`encodeSignature`、`decodeSignature`、`rawToDer`、`derToRaw`、`asn1ToXml`、`signatureToXml`。
 - 无算法前缀兼容名称：`generateKeyPair`、`getPublicKeyFromPrivateKey`、`compressPublicKey`、`decompressPublicKey`、`sign`、`verify`、`keyExchange`、`digest`、`hmac`。
 

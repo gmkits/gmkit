@@ -1,46 +1,39 @@
 ---
 title: 算法与协议能力
-description: 对照 SM2、SM3、SM4、ZUC、SM9 和 SHA 的双语言能力、协议字段与验证边界。
+description: 对照国密（SM2/SM3/SM4/ZUC/SM9）、256 位 AEAD、SHA-3/KDF 与 NIST 后量子混合加密的双语言能力与协议字段。
 icon: shield
 category:
   - 算法
 tag:
   - 算法
+  - 后量子
   - 跨语言
-  - 协议
 ---
 
 # 算法与协议能力
 
-本目录只处理算法选择、协议字段、双语言差异和验证证据。函数签名、重载、默认值、异常和可执行案例集中在各语言 API 说明书，避免同一调用方法在多处重复维护。
+本目录聚焦算法选型、二进制协议布局、跨语言参数对齐与标准依据。具体函数签名、重载、返回值和异常条件统一维护在 [TypeScript 说明书](/api/typescript/) 与 [Java 说明书](/api/java/) 中。
 
-## 当前支持矩阵
+## 双语言支持矩阵
 
-<ApiTable label="GMKit 算法支持矩阵" min-width="68rem">
+<ApiTable label="GMKit 算法支持矩阵" min-width="70rem">
 
-| 能力 | Java `gmkit` | TypeScript `gmkitx` | 说明 |
+| 算法族 | Java `cn.gmkit` | TypeScript `gmkitx` | 关键协议能力 |
 |:--|:--:|:--:|:--|
-| [SM2](/algorithms/SM2) | 支持 | 支持 | 密钥、公钥压缩、加解密、签名验签、密钥交换 |
-| [SM3](/algorithms/SM3) | 支持 | 支持 | 摘要与 HMAC；TS 另有增量状态机 |
-| [SM4](/algorithms/SM4) | 支持 | 支持 | ECB、CBC、CTR、CFB、OFB、GCM、CCM |
-| [ZUC](/algorithms/ZUC) | 支持 | 支持 | ZUC-128、128-EEA3、128-EIA3 |
-| [SM9](/algorithms/SM9.html) | `gmkit-sm9` | 不提供 | Java API 通过 JNI 调用 JAR 内 GmSSL 本地动态库 |
-| [SHA](/algorithms/SHA) | 使用 JDK | 支持 | `gmkitx` 提供 SHA-1/256/384/512 与 HMAC；Java 主包不封装 SHA |
+| [SM2](/algorithms/SM2) | `cn.gmkit.sm2` | `gmkitx/gm` | 256 位 `sm2p256v1` 密钥、公钥压缩、加解密、签名验签、密钥交换 |
+| [SM3](/algorithms/SM3) | `cn.gmkit.sm3` | `gmkitx/gm` | 256 位国密杂凑与 HMAC-SM3 |
+| [SM4](/algorithms/SM4) | `cn.gmkit.sm4` | `gmkitx/gm` | 128 位分组密码：GCM、CCM、CBC、CTR、CFB、OFB、ECB |
+| [ZUC](/algorithms/ZUC) | `cn.gmkit.zuc` | `gmkitx/gm` | ZUC-128、3GPP 128-EEA3 消息加密、128-EIA3 完整性认证 |
+| [SM9](/algorithms/SM9.html) | `cn.gmkit:gmkit-sm9` | 不提供 | 五平台内置 JNI/GmSSL 标识签名与标识加密（`GM/T 0044.1~4-2025`） |
+| [SHA-2](/algorithms/SHA) | `cn.gmkit.hash.Sha2` | `gmkitx` (`sha`) | FIPS 180-4 SHA-256 / SHA-384 / SHA-512 与对应 HMAC |
+| [256 位 AEAD](/algorithms/AEAD) | `cn.gmkit.aead` | `gmkitx/aead` | `AES-128/256-GCM`、`ChaCha20-Poly1305`（12B Nonce）、`XChaCha20-Poly1305`（24B Nonce） |
+| [SHA-3 与 KDF](/algorithms/KDF) | `cn.gmkit.{hash,kdf}` | `gmkitx/kdf` | `SHA3-256/384/512`、`SHAKE128/256`、`HKDF`（含 SM3）、`PBKDF2`、`Argon2id` |
+| [后量子与混合加密](/algorithms/PQC-HYBRID) | `cn.gmkit.{pqc,hybrid}` | `gmkitx/{pqc,hybrid}` | `ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519`、`SM2-MLKEM768`、`X25519-MLKEM768` 与 `GMH1` 信封 |
 
 </ApiTable>
 
-“支持”只表示当前发布包存在对应 API，并由列出的测试覆盖；不等同于密码产品认证或对所有第三方实现的互操作承诺。
+## 跨语言通用约定
 
-## 阅读顺序
-
-1. 先按业务目标选择算法，再核对该算法页列出的协议字段和双语言差异。
-2. 把 mode、padding、编码、`userId`、IV/nonce、tag 和版本写入协议，而不是留给接收方猜测。
-3. 进入 [TypeScript 说明书](/api/typescript/) 或 [Java 说明书](/api/java/) 选择具体入口并运行成功、失败案例。
-4. 用固定向量验证确定性操作，再双向验证随机签名或密文；历史制品签名从 [版本签名索引](/api/#已发布版本签名索引) 核对。
-
-## 共同约定
-
-- 文档中的 bit 与 byte 会明确标注；SM2 密钥交换在 TS 使用 `keyLength` 字节，在 Java 使用 `keyBits` 位。
-- 字符串示例均按 UTF-8。二进制数据应使用 `Uint8Array` 或 `byte[]`，不要经过文本解码。
-- Hex 输出使用小写；Base64 使用 RFC 4648 基本字母表并带标准填充。
-- 项目共享向量用于锁定两端协议字段。只有标注外部标准来源的 case 才作为对应标准的固定参考。
+- **Bytes-First 二进制协议**：`aead`、`kdf`、`pqc`、`hybrid` 全系接收并返回原始字节（`Uint8Array` / `byte[]`），跨网传输时由业务层显式编码为小写 Hex 或标准 RFC 4648 Base64。
+- **文本统一 UTF-8**：所有涉及字符串转字节的摘要、口令和关联数据均固定采用 UTF-8 编码。
+- **共享向量锁定**：`vectors/interop.json` 包含 70 组双向验证用例，覆盖国密、AEAD、SHA-3/KDF、PQC 及四套 `GMH1` 混合加密信封。

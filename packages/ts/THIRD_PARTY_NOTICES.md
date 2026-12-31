@@ -1,9 +1,11 @@
 # Third-Party Notices
 
-`gmkitx` 的 ESM、CommonJS 和 IIFE 构建产物内联了以下组件的代码：
+`gmkitx` 的 ESM、CommonJS 和 IIFE 构建产物内联了以下组件的代码（运行时 `dependencies` 为空）：
 
 - `@noble/curves` 2.2.0, <https://github.com/paulmillr/noble-curves>
 - `@noble/hashes` 2.2.0, <https://github.com/paulmillr/noble-hashes>
+- `@noble/ciphers` 2.5.0, <https://github.com/paulmillr/noble-ciphers>
+- `@noble/post-quantum` 0.8.2, <https://github.com/paulmillr/noble-post-quantum>
 
 上述组件均按 MIT License 发布，版权声明和许可证全文如下。该声明仅适用于
 列出的第三方组件；`gmkitx` 自身继续按 Apache License 2.0 发布。
@@ -11,7 +13,7 @@
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+Copyright (c) 2022-2026 Paul Miller (https://paulmillr.com)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -1,49 +1,55 @@
-# GMKitX
+# gmkitx (TypeScript / JavaScript)
 
-`gmkitx` 是 GMKit 的 TypeScript/JavaScript 包，提供 SM2、SM3、SM4、ZUC、SHA-2 和 HMAC。接入流程统一维护在 [TypeScript 使用手册](https://gmkit.cn/manual/typescript/)；本页只保留安装与最小自检。
+`gmkitx` 是 GMKit 的零运行时依赖 TypeScript/JavaScript 密码包，提供国密算法（`SM2`、`SM3`、`SM4`、`ZUC`）、256 位现代认证加密（`AES-256-GCM`、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`）、现代哈希与密钥派生（`SHA-3`、`SHAKE`、`HKDF`、`PBKDF2`、`Argon2id`）以及 NIST 后量子与混合加密（`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519`、`SM2-MLKEM768`、`X25519-MLKEM768`）。
 
-> 当前 `0.x` 版本尚未完成独立第三方安全审计。上线前仍需完成密钥管理、随机源、nonce、协议字段和合规评估。
+> 当前 `0.x` 版本尚未完成独立第三方安全审计。新增子路径采用 `1.0` Bytes-First（`Uint8Array`）稳定契约；上线前请核对随机源策略（生产建议 `configureRNG('strict')`）、Nonce 唯一性与密钥管理方案。
 
-## 安装
+## 安装与子路径导入
 
 ```bash
-npm install gmkitx@0.10.2
+npm install gmkitx@0.10.3
 ```
 
-发布包支持 Node.js 18+、ESM、CommonJS、浏览器 IIFE 和 TypeScript 声明。应用从 `gmkitx` 根入口使用具名导出，不导入 `dist/*` 或 `src/*`。
+支持 Node.js 18+（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法）、现代浏览器、Edge Worker、ESM、CommonJS 与 IIFE：
 
-## 30 秒自检
+| 导入路径 | 用途 | 代表导出 |
+|:--|:--|:--|
+| `gmkitx` | 聚合根入口（含 `0.x` 兼容入口与全部命名空间） | `sm2`, `sm3`, `sm4`, `zuc`, `sha`, `aead`, `kdf`, `pqc`, `hybrid` |
+| `gmkitx/gm` | 纯国密子路径（不含后量子模块体积与无前缀旧别名） | `sm2GenerateKeyPair`, `sm2Sign`, `sm3Digest`, `sm4Encrypt`, `zucEncrypt` |
+| `gmkitx/aead` | 256 位认证加密（`node:crypto` / `WebCrypto` 优先） | `aes256GcmSeal`, `aes256GcmSealAsync`, `chacha20Poly1305Seal`, `xchacha20Poly1305Seal` |
+| `gmkitx/kdf` | `SHA-3` / `SHAKE` 与密钥派生 | `sha3_256`, `shake256`, `hkdf`, `hkdfAsync`, `pbkdf2`, `argon2id`, `argon2idAsync` |
+| `gmkitx/pqc` | NIST FIPS 203/204 后量子密码与 `X25519` | `mlKem768Keygen`, `mlKem768Encapsulate`, `mlDsa65Sign`, `x25519SharedSecret` |
+| `gmkitx/hybrid` | 抗 ECC 风险混合 KEM 与 `GMH1` 混合加密信封 | `sm2MlKem768Keygen`, `x25519MlKem768Keygen`, `hybridSeal`, `hybridOpen` |
+
+## 快速验证
 
 ```ts
-import { sm3Digest } from 'gmkitx';
+import { sm3Digest, stringToBytes, bytesToString } from 'gmkitx/gm';
+import { sm2MlKem768Keygen, hybridSeal, hybridOpen } from 'gmkitx/hybrid';
 
-// 1. 计算摘要：使用标准输入 abc 检查包入口和 UTF-8 路径。
-const actual = sm3Digest('abc');
-const expected =
-  '66c7f0f462eeedd9d1f2d46bdc10e4e2'
-  + '4167c4875cf2f7a2297da02b8f4ba8e0';
-
-// 2. 固定向量断言：结果不一致时停止接入，不继续测试随机算法。
-if (actual !== expected) {
-  throw new Error(`SM3 vector mismatch: ${actual}`);
+// 1. 国密 SM3 固定向量自检
+if (sm3Digest('abc') !== '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0') {
+  throw new Error('SM3 vector mismatch');
 }
+
+// 2. 国密 SM2 + 后量子 ML-KEM-768 + AES-256-GCM 混合信封加密与开启
+const recipient = sm2MlKem768Keygen();
+const aad = stringToBytes('tenant=demo;v=1');
+const envelope = hybridSeal(recipient.publicKey, stringToBytes('敏感业务载荷'), {
+  suite: 'SM2-MLKEM768-AES256GCM',
+  aad,
+});
+const plain = bytesToString(hybridOpen(recipient.secretKey, envelope, aad));
 ```
 
-这段代码只证明依赖和固定摘要路径可用。接着应在手册中完成严格随机源、SM2 签名验签、SM4-GCM 加解密和篡改失败测试。
+## 文档与本地校验
 
-## 文档
-
-- [五分钟快速入门](https://gmkit.cn/guide/typescript.html)
-- [TypeScript 使用手册](https://gmkit.cn/manual/typescript/)
-- [TypeScript API 参数](https://gmkit.cn/api/typescript/)
-- [跨语言协议接入](https://gmkit.cn/manual/interoperability.html)
-- [旧系统迁移](https://gmkit.cn/manual/migration.html)
-
-## 仓库内验证
+- [快速入门](https://gmkit.cn/guide/typescript.html) · [1.0.0 稳定 API 路线图](https://gmkit.cn/guide/v1-roadmap.html)
+- [TypeScript 使用手册](https://gmkit.cn/manual/typescript/) · [TypeScript API 说明书](https://gmkit.cn/api/typescript/)
+- [旧系统迁移指南](https://gmkit.cn/manual/migration.html)
 
 ```bash
-npm ci
 npm run verify -w packages/ts
 ```
 
-Apache License 2.0，见 [LICENSE](LICENSE)。第三方版权与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Apache License 2.0，见 [LICENSE](LICENSE)。内联组件许可证声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -9,14 +9,36 @@ import {
   SM3,
   SM4,
   ZUC,
+  aes256GcmOpen,
+  aes256GcmSeal,
+  aesGcmGenerateKey,
+  aesGcmGenerateNonce,
+  argon2id,
+  bytesToHex,
   decodeInput,
   derToRaw,
   encodeOutput,
   hexToBytes,
+  hkdf,
   hmacSha256,
+  hybridOpen,
+  hybridSeal,
+  mlDsa65Keygen,
+  mlDsa65Sign,
+  mlDsa65Verify,
+  mlKem768Decapsulate,
+  mlKem768Encapsulate,
+  mlKem768Keygen,
   rawToDer,
+  sha3_256,
+  sm2MlKem768Keygen,
   sm3Digest,
   sm3Hmac,
+  stringToBytes,
+  x25519Keygen,
+  x25519SharedSecret,
+  xchacha20Poly1305GenerateNonce,
+  xchacha20Poly1305Seal,
   zucGenerateKeystream,
 } from '../../../../packages/ts/dist/index.js';
 
@@ -142,5 +164,88 @@ assert.deepEqual(
 // 4. 非法参数断言：key 长度不是 16 字节时必须抛错。
 assert.throws(() => new ZUC('00', zero).keystream(8));
 // #endregion ts-zuc-example
+
+// #region ts-aead-example
+// 1. 生成密钥与随机参数：准备 32 字节密钥、12 字节与 24 字节 Nonce 及 AAD。
+const aeadKey = aesGcmGenerateKey(256);
+const aeadNonce12 = aesGcmGenerateNonce();
+const aeadNonce24 = xchacha20Poly1305GenerateNonce();
+const aeadPlain = stringToBytes('order=GMKIT-AEAD-01&amount=256.00');
+const aeadContext = stringToBytes('tenant=gmkit;v=1');
+
+// 2. 执行 AES-256-GCM 加密与解密往返断言。
+const aesSealed = aes256GcmSeal(aeadKey, aeadNonce12, aeadPlain, aeadContext);
+assert.deepEqual(aes256GcmOpen(aeadKey, aeadNonce12, aesSealed, aeadContext), aeadPlain);
+
+// 3. 执行 XChaCha20-Poly1305 加密并校验长度断言。
+const xchachaSealed = xchacha20Poly1305Seal(aeadKey, aeadNonce24, aeadPlain, aeadContext);
+assert.equal(xchachaSealed.length, aeadPlain.length + 16);
+
+// 4. 篡改密文触发认证失败断言。
+const tamperedAes = new Uint8Array(aesSealed);
+tamperedAes[0] ^= 0x01;
+assert.throws(() => aes256GcmOpen(aeadKey, aeadNonce12, tamperedAes, aeadContext));
+// #endregion ts-aead-example
+
+// #region ts-kdf-example
+// 1. 计算 SHA3-256 并校验固定向量断言。
+assert.equal(
+  bytesToHex(sha3_256(stringToBytes('abc'))),
+  '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532',
+);
+
+// 2. 执行 HKDF-SM3 与 Argon2id 密钥派生断言。
+const kdfSalt = new Uint8Array(16).fill(0x42);
+const subKey = hkdf('sm3', aeadKey, kdfSalt, stringToBytes('gmkit-enc-v1'), 32);
+const pwdHash = argon2id(stringToBytes('correct-horse-battery'), kdfSalt, {
+  timeCost: 2,
+  memoryCostKiB: 256,
+  parallelism: 1,
+  tagLength: 32,
+});
+assert.equal(subKey.length, 32);
+assert.equal(pwdHash.length, 32);
+
+// 3. 传入过短盐值触发非法参数拒绝断言。
+assert.throws(() => argon2id(stringToBytes('pwd'), new Uint8Array(4)));
+// #endregion ts-kdf-example
+
+// #region ts-pqc-example
+// 1. 执行 ML-KEM-768 密钥生成与封装解封装往返断言。
+const kemKeys = mlKem768Keygen();
+const kemOut = mlKem768Encapsulate(kemKeys.publicKey);
+assert.deepEqual(mlKem768Decapsulate(kemKeys.secretKey, kemOut.ciphertext), kemOut.sharedSecret);
+
+// 2. 执行 ML-DSA-65 域分隔签名与验签成功断言。
+const dsaKeys = mlDsa65Keygen();
+const pqcMsg = stringToBytes('artifact-sha256=deadbeef');
+const pqcCtx = stringToBytes('gmkit-release-v1');
+const pqcSig = mlDsa65Sign(dsaKeys.secretKey, pqcMsg, { context: pqcCtx });
+assert.equal(mlDsa65Verify(dsaKeys.publicKey, pqcMsg, pqcSig, { context: pqcCtx }), true);
+
+// 3. 篡改上下文与低阶点输入触发验签失败及拒绝断言。
+assert.equal(mlDsa65Verify(dsaKeys.publicKey, pqcMsg, pqcSig), false);
+const xKeys = x25519Keygen();
+assert.throws(() => x25519SharedSecret(xKeys.secretKey, new Uint8Array(32)));
+// #endregion ts-pqc-example
+
+// #region ts-hybrid-example
+// 1. 生成国密加后量子混合密钥对。
+const hybridKeys = sm2MlKem768Keygen();
+const hybridPlain = stringToBytes('长周期机密载荷：SM2 + ML-KEM-768 双保险保护');
+const hybridAad = stringToBytes('doc-id=GMH1-001');
+
+// 2. 执行 GMH1 混合信封加密与解密往返断言。
+const gmh1Envelope = hybridSeal(hybridKeys.publicKey, hybridPlain, {
+  suite: 'SM2-MLKEM768-AES256GCM',
+  aad: hybridAad,
+});
+assert.deepEqual(hybridOpen(hybridKeys.secretKey, gmh1Envelope, hybridAad), hybridPlain);
+
+// 3. 篡改信封头部或关联数据触发认证失败断言。
+const badEnvelope = new Uint8Array(gmh1Envelope);
+badEnvelope[10] ^= 0x01;
+assert.throws(() => hybridOpen(hybridKeys.secretKey, badEnvelope, hybridAad));
+// #endregion ts-hybrid-example
 
 console.log('TypeScript public API manual examples passed');

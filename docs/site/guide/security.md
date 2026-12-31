@@ -1,6 +1,6 @@
 ---
 title: 安全边界
-description: 上线前检查随机源、密钥生命周期、IV 与 nonce、认证失败和运行环境限制。
+description: 核对宿主原生后端、随机源策略、Nonce 约束、后量子与混合加密边界及认证失败处理。
 icon: shield
 order: 3
 category:
@@ -8,85 +8,75 @@ category:
 tag:
   - 安全
   - 密钥管理
+  - 后量子
 ---
 
 # 安全边界
 
 ::: danger 上线前提
-GMKitX 尚未完成独立第三方安全审计，也不负责密钥托管、证书信任、协议防重放或运行环境加固。请勿把单元测试通过等同于完成安全评估。
+GMKit 尚未完成独立第三方安全审计，也不替代 KMS/HSM 密钥托管、PKI 证书信任链校验、会话防重放或主机运行环境加固。请勿把向量测试通过等同于系统整体安全评估。
 :::
 
 ## 按用途选择密码方案
 
-先确定接收方要验证什么、数据要保密多久，再确定协议由哪一层执行。下表中的 TLS、后量子方案和口令存储均由对应组件提供。近期研究对这些选择的影响见[格密码、P-256 与 SM2 的近期研究](/guide/crypto-research-2026-12.html)。
+近期素数域椭圆曲线研究进展对长周期机密性方案的影响参见 [格密码、P-256 与 SM2 的近期研究](/guide/crypto-research-2026-12.html)。
 
-<ApiTable label="密码用途、算法与实现组件" min-width="65rem">
+<ApiTable label="密码任务、约束条件与 GMKit 对应模块" min-width="68rem">
 
-| 任务 | 选择与使用条件 | 实现组件 |
+| 任务 | 安全使用条件 | 对应模块 |
 |:--|:--|:--|
-| 保护网站或 API 的连接 | 使用 TLS 1.3。双方支持时优先协商混合组 `X25519MLKEM768`。分别检查实际协商组和证书的根、中间 CA；前者决定如何建立会话密钥，后者决定浏览器是否信任身份。国密互通按对端协议选择 SM 套件。[Chrome 建议](https://blog.google/security/keeping-https-connections-safe-in-chrome/) · [RFC 8998](https://www.rfc-editor.org/info/rfc8998/) | 维护中的 TLS 协议栈或网关 |
-| 加密并验证文件或业务消息 | 通用协议用 AES-GCM 或 ChaCha20-Poly1305；国密协议用 SM4-GCM 或 SM4-CCM。同一密钥下每条消息使用唯一 nonce，连同密文保存 nonce、认证标签及重建 AAD 所需字段。解密通过认证后才交付明文。ECB、裸 CBC 仅用于读取或对接指定旧格式。[可运行的 SM4-GCM 示例](/manual/typescript/sm4.html) · [TLS 1.3 中的 AEAD](https://www.rfc-editor.org/rfc/rfc8446) | SM4 用 GMKit；AES 和 ChaCha20 用系统密码库或成熟外部库 |
-| 验证签名 | 国密互操作用 SM2，约定用户标识、消息字节和 raw/DER 编码。长期签名系统评估 ML-DSA；需要基于哈希的后量子签名时，比较 SLH-DSA 的签名大小、签发耗时与设备验签能力。[SM2 手册](/algorithms/SM2.html) · [NIST 签名标准](https://csrc.nist.gov/News/2024/postquantum-cryptography-fips-approved/) | SM2 用 GMKit；后量子签名用支持标准的密码库或签名服务 |
-| 在双方之间建立密钥 | 国密协议规定 SM2 密钥交换时，按协议核对双方身份、角色和确认值。长期系统评估 ML-KEM，由上层协议完成身份认证和密钥派生，再用会话密钥加密数据。[FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) | SM2 用 GMKit；ML-KEM 由协议栈或外部密码库提供 |
-| 校验文件内容 | 有可信参考摘要时，计算 SHA-256 或 SM3 并比较。发布者身份另用签名验证。[摘要接口](/algorithms/SHA.html) | SM3 用 GMKit；SHA-256 用 gmkitx 或 JDK |
-| 验证共享密钥双方的消息 | 按协议用 HMAC-SHA-256 或 HMAC-SM3，双方约定消息字节和密钥。需要同时保密时选择上面的认证加密方案。[摘要与 HMAC 手册](/manual/typescript/digest-hmac.html) | gmkitx；Java 用 JDK 的 HMAC-SHA-256 或 GMKit 的 HMAC-SM3 |
-| 存储登录口令 | 使用 Argon2id，为每条口令记录生成独立随机盐，保存盐、算法版本、成本参数和验证值。以可承受的内存、并发量和登录延迟实测成本。单次 SHA-256 或 SM3 的计算速度会让攻击者也能快速试猜。[RFC 9106](https://www.rfc-editor.org/rfc/rfc9106) | 维护中的口令哈希库或身份服务 |
+| 传输链路保护（HTTPS / RPC） | 使用 TLS 1.3，优先协商 `X25519MLKEM768` 等后量子混合组，独立校验证书链与域名身份 | 操作系统 / 网关 TLS 协议栈 |
+| 长周期敏感数据混合加密（防未来 ECC 或量子突破） | 采用经典 ECDH + 格密码 KEM 双保险组合，将套件头、KEM 密文与业务上下文绑定进 AEAD AAD | TS：`gmkitx/hybrid`（`hybridSeal`）<br>Java：`cn.gmkit.hybrid.HybridSeal` |
+| 256 位业务报文或文件块认证加密 | 同一密钥下每条消息使用唯一 Nonce；解密通过 128 位 Tag 校验前严禁向下游传递明文 | TS：`gmkitx/aead`<br>Java：`cn.gmkit.aead` |
+| 国密对称认证加密 | 使用 `SM4-GCM` 或 `SM4-CCM`，连同密文保存 Nonce、Tag 及重建 AAD 所需元数据 | TS：`gmkitx/gm`（`sm4`）<br>Java：`cn.gmkit.sm4` |
+| 数字签名与长期代码/文档验签 | 国密互操作用 `SM2`（固定 `userId` 与 DER/RAW 格式）；长周期抗量子验签采用 `ML-DSA-65` 或 `ML-DSA-87`，用 `context` 隔离不同业务域 | TS：`gmkitx/gm`、`gmkitx/pqc`<br>Java：`cn.gmkit.sm2`、`cn.gmkit.pqc` |
+| 双方共享密钥建立与派生 | 协商或解封装得到的原始共享秘密必须经 `HKDF`（`SM3` 或 `SHA-256`）及明确 `info` 标签派生对称会话密钥 | TS：`gmkitx/pqc` + `gmkitx/kdf`<br>Java：`cn.gmkit.pqc` + `cn.gmkit.kdf` |
+| 登录口令哈希与口令派生密钥 | 使用 `Argon2id`（每条记录独立 16 字节以上随机盐，按主机内存与并发实测 `memoryCostKiB` 与 `timeCost`） | TS：`gmkitx/kdf`（`argon2id`）<br>Java：`cn.gmkit.kdf.Argon2id` |
 
 </ApiTable>
 
-## 随机数
+## 宿主原生后端与侧信道边界
 
-密钥生成、SM2 加密和签名依赖随机数。默认策略是 `warn`：缺少 CSPRNG 时打印一次警告并继续兼容运行。这是为了不直接破坏受限小程序，但降级随机源不具备密码学安全性。
+JavaScript JIT 与垃圾回收无法在纯脚本层承诺严格恒定时间或物理内存擦除。为此，`gmkitx` 默认开启 `configureCryptoBackend('auto')` 原生优先机制：
 
-安全敏感应用应选择其一：
+- **Node.js（18~24+）**：自动通过 `node:crypto` 调用底层 OpenSSL C/汇编实现（含硬件 AES-NI `AES-GCM`、`ChaCha20-Poly1305`、`SHA-3`/`SHAKE`、`HKDF-SM3`/`SHA-2`、`PBKDF2`、`X25519`，以及 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`）。
+- **浏览器 / Edge Worker**：调用 `*Async` 接口（如 `aes256GcmSealAsync`、`hkdfAsync`、`pbkdf2Async`、`x25519SharedSecretAsync`、`hybridSealAsync`）时优先委托宿主 `WebCrypto`（`crypto.subtle`）。
+- **纯 TS 兜底**：仅在宿主未提供对应算法（如浏览器端国密 `SM2/SM3/SM4/ZUC` 或旧运行时的 `ML-KEM`）时回退至内置纯 TS 实现。可通过 `getCryptoBackendReport()` 在启动阶段审计实际命中的后端。
 
-<!-- code-sample id="guide-security-01" steps="启用严格策略|注入平台随机源" -->
+## 随机源策略
+
+密钥生成、封装、Nonce 采样以及 SM2/ML-DSA 随机化签名均依赖密码学安全随机数生成器（CSPRNG）。`0.10.x` 为兼容受限小程序保留默认 `'warn'`，`1.0.0` 将切换为默认 `'strict'`。生产环境应在进程启动时显式开启严格策略：
+
+<!-- code-sample id="guide-security-01" steps="启用严格策略|检查当前运行时的原生密码后端报告" -->
 ```ts
-import { configureRNG, setCustomRNG } from 'gmkitx';
+import { configureRNG, getCryptoBackendReport } from 'gmkitx';
 
-// 1. 启用严格策略：环境没有 CSPRNG 时立即拒绝随机操作。
+// 1. 启用严格策略：环境缺少系统 CSPRNG 时立即拒绝生成密钥与随机 Nonce。
 configureRNG('strict');
 
-// 2. 注入平台随机源：受限平台应接入自身保证的 CSPRNG。
-setCustomRNG((length) => platformSecureRandom(length));
+// 2. 检查当前运行时的原生密码后端报告。
+const backend = getCryptoBackendReport();
+if (!backend.hasNodeCrypto && !backend.hasWebCryptoSubtle) {
+  throw new Error('Production environment lacks native crypto support');
+}
 ```
 
-不得在生产环境注入固定种子或确定性测试 RNG。
-自定义 RNG 必须返回精确长度的 `Uint8Array`；库会拒绝错误类型和长度。Web Crypto 请求超过 65536 字节时会自动分块，避免把平台单次调用上限误判为“没有 CSPRNG”。
+## Nonce 与认证错误处理
 
-## 密钥生命周期
+<ApiTable label="AEAD 与流密码 Nonce 约束" min-width="62rem">
 
-- 不要把私钥、SM4 key 或 HMAC key 写入源码、URL、日志和前端持久化存储。
-- 浏览器端长期密钥会暴露给同源脚本、扩展、XSS 和调试工具；高价值密钥优先保留在服务端、HSM 或受控密钥服务中。
-- `Uint8Array.fill(0)` 只能尽力覆盖当前缓冲区，不能保证 JavaScript 引擎、复制值或垃圾回收内存中的所有副本被清除。
-- 定义密钥版本、轮换、吊销、备份和灾难恢复流程。
-
-## IV 与 nonce
-
-<ApiTable label="IV 与 nonce 要求" min-width="58rem">
-
-| 模式 | 要求 |
-|:--|:--|
-| SM4-GCM | 同一 key 下 nonce 必须唯一；推荐 12 字节 |
-| SM4-CCM | 同一 key 下 nonce 必须唯一；长度 7-13 字节 |
-| SM4-CTR/CFB/OFB/CBC | 同一 key 下不得按会泄露模式的方式重复 IV；具体生成方式应写入协议 |
-| ZUC | 同一 key/IV 会产生相同密钥流，严禁复用 |
+| 算法 / 模式 | Nonce / IV 长度 | 安全要求 |
+|:--|:--:|:--|
+| `AES-128/256-GCM`、`ChaCha20-Poly1305`、`SM4-GCM` | 12 字节 | 同一密钥下严禁重用；重用会直接破坏认证标签防伪造能力并泄露明文异或 |
+| `XChaCha20-Poly1305` | 24 字节 | 允许在单把长期密钥下由 CSPRNG 直接随机采样 Nonce |
+| `SM4-CCM` | 7~13 字节 | 同一密钥下严禁重用，长度决定单条消息最大字节上限 |
+| `ZUC-128` / `SM4-CTR/CFB/OFB` | 16 字节 | 仅提供机密性、无完整性认证；重用密钥流会导致明文直接暴露 |
 
 </ApiTable>
 
-随机 nonce 需要评估碰撞概率；高吞吐系统更适合使用持久化计数器、分区前缀或经过证明的 nonce 分配方案。
-
-## 认证与错误处理
-
-- 新协议优先 SM4-GCM/CCM，并在解密成功前不处理明文。
-- CBC/CTR/CFB/OFB 和通用 ZUC 不提供认证，不能单独抵御篡改。
-- 验签失败、tag 不匹配、SM2 C3 不匹配都应视为认证失败；不要继续使用输出。
-- 对外错误响应不应泄露密钥、明文、完整堆栈或可用于构造解密预言的细粒度差异。
-
-## JavaScript 运行环境
-
-JavaScript JIT、共享运行时和垃圾回收使严格常量时间和内存清除难以保证。对于侧信道威胁高、合规要求强或长期持有主密钥的系统，应评估经审计的本地动态库（native）模块、受控 Java 服务或硬件密码模块。
+- **统一认证拒绝**：`aes256GcmOpen`、`chacha20Poly1305Open`、`xchacha20Poly1305Open`、`hybridOpen` 与 Java 对应 `open`/`decrypt` 在 Tag、头部或 AAD 不匹配时均直接抛出异常，不返回部分明文。对外接口应统一返回通用鉴权/解密失败响应，避免暴露细粒度预言信息。
+- **低阶点与曲线点校验**：`X25519` 在双端均强制拒绝产生全零共享秘密的低阶点公钥；`SM2-MLKEM768` 强制校验非压缩公钥位于 `sm2p256v1` 曲线且非无穷远点。
 
 ## 漏洞报告
 
-安全问题不要附带真实密钥或生产数据。优先通过仓库维护者提供的私密渠道报告；若只能使用 GitHub Issues，请先提交不含利用细节的最小说明。
+报告潜在安全缺陷时请勿附带真实生产密钥或业务敏感明文，优先通过维护者私密联系渠道提交复现条件与受影响版本范围。

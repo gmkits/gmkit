@@ -24,11 +24,11 @@ tag:
 
 | 环境 | 制品 | 最低基线 | 额外检查 |
 |:--|:--|:--|:--|
-| Node.js | `gmkitx@0.10.2` | Node.js 18 | ESM/CJS 入口、安全随机源 |
-| 现代浏览器 | `gmkitx@0.10.2` | ES2020、TextEncoder/TextDecoder | Web Crypto、CSP、XSS 与密钥暴露 |
-| 受限小程序 | `gmkitx@0.10.2` | 兼容 ES2020 语义 | 注入平台 CSPRNG，必要时注入 UTF-8 codec |
-| Java 服务 | `cn.gmkit:gmkit:0.10.2` | Java 8 | Bouncy Castle Provider、SecureRandom |
-| Java + SM9 | `cn.gmkit:gmkit-sm9:0.10.2` | Java 8 + 受支持平台 | JNI/GmSSL 可用性和句柄关闭 |
+| Node.js | `gmkitx@0.10.3` | Node.js 18（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法） | ESM/CJS 子路径入口、安全随机源 |
+| 现代浏览器 | `gmkitx@0.10.3` | ES2020、TextEncoder/TextDecoder | WebCrypto `crypto.subtle`、CSP、XSS 与密钥暴露 |
+| 受限小程序 | `gmkitx@0.10.3` | 兼容 ES2020 语义 | 注入平台 CSPRNG，必要时注入 UTF-8 codec |
+| Java 服务 | `cn.gmkit:gmkit:0.10.3` | Java 8 | Bouncy Castle Provider、SecureRandom |
+| Java + SM9 | `cn.gmkit:gmkit-sm9:0.10.3` | Java 8 + 受支持平台 | JNI/GmSSL 可用性和句柄关闭 |
 
 </ApiTable>
 
@@ -37,7 +37,7 @@ tag:
 ## 五项验收
 
 <ol class="doc-steps">
-  <li><strong>依赖可复现</strong><span>锁定 <code>0.10.2</code>，构建日志能确认实际解析到的 npm 或 Maven 制品版本。</span></li>
+  <li><strong>依赖可复现</strong><span>锁定 <code>0.10.3</code>，构建日志能确认实际解析到的 npm 或 Maven 制品版本。</span></li>
   <li><strong>固定向量一致</strong><span>SM3 <code>abc</code> 得到 <code>66c7f0f4…8f4ba8e0</code>，先排除包入口、UTF-8 和输出格式问题。</span></li>
   <li><strong>随机操作成功</strong><span>使用生产环境随机源完成一次 SM2 签名验签或 SM4-GCM 加解密。</span></li>
   <li><strong>篡改一定失败</strong><span>修改消息、身份、AAD、ciphertext、tag 或签名，确认返回 <code>false</code> 或抛出文档规定的异常。</span></li>
