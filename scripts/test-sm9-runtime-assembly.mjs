@@ -1,94 +1,80 @@
 #!/usr/bin/env node
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { assemble } from './assemble-sm9-runtime.mjs'
+import { expectedSymbols, nativePath, platformFiles, platforms, rust, sha256, verifyBundle, verifyExports } from './sm9-runtime.mjs'
 
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
-import { mkdtemp } from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
-import { spawn } from 'node:child_process'
+// Minimal machine headers for assembly tests only. Native jobs build and
+// execute real libraries on each host and check their complete export table.
+function fixture(platform) {
+  const bytes = Buffer.alloc(128)
+  const arm = platform.endsWith('-aarch64')
+  if (platform.startsWith('linux')) {
+    bytes.writeUInt32LE(0x464c457f, 0)
+    bytes.set([2, 1], 4)
+    bytes.writeUInt16LE(3, 16)
+    bytes.writeUInt16LE(arm ? 183 : 62, 18)
+  } else if (platform.startsWith('darwin')) {
+    bytes.writeUInt32LE(0xfeedfacf, 0)
+    bytes.writeUInt32LE(arm ? 0x100000c : 0x1000007, 4)
+    bytes.writeUInt32LE(6, 12)
+  } else {
+    bytes.writeUInt16LE(0x5a4d, 0)
+    bytes.writeUInt32LE(64, 60)
+    bytes.writeUInt32LE(0x4550, 64)
+    bytes.writeUInt16LE(0x8664, 68)
+    bytes.writeUInt16LE(0x2000, 86)
+  }
+  return bytes
+}
 
-const platformFiles = Object.freeze({
-  'linux-x86_64': ['libgmkitsm9.so', 'libgmssl.so.3'],
-  'linux-aarch64': ['libgmkitsm9.so', 'libgmssl.so.3'],
-  'darwin-x86_64': ['libgmkitsm9.dylib', 'libgmssl.3.dylib'],
-  'darwin-aarch64': ['libgmkitsm9.dylib', 'libgmssl.3.dylib'],
-  'windows-x86_64': ['gmkitsm9.dll', 'gmssl.dll'],
+test('one binary per target, reproducible metadata, no stale or misplaced content', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gmkit-sm9-assembly-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const input = join(root, 'input')
+  const output = join(root, 'output')
+  const commit = 'a'.repeat(40)
+  for (const platform of platforms) {
+    const dir = join(input, 'sm9-native-' + platform)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, platformFiles[platform]), fixture(platform))
+  }
+  await assemble(input, output, commit)
+  const metadata = join(output, 'META-INF/gmkit')
+  const manifest = await readFile(join(metadata, 'sm9-native.sha256'), 'utf8')
+  const hashes = platforms.map(p => sha256(fixture(p)) + '  ' + nativePath(p)).sort()
+  assert.equal(hashes.length, 5)
+  assert.equal(manifest, hashes.join('\n') + '\n')
+  const props = await readFile(join(metadata, 'sm9-native.properties'), 'utf8')
+  for (const field of ['bundle.format=2', 'engine=gmkit-sm9-rs', 'abi.version=2',
+    'linux.glibc.max=2.34', 'source.commit=' + commit, 'platforms=' + platforms.join(','),
+    'cargo.lock.sha256=' + sha256(await readFile(join(rust, 'Cargo.lock')))]) {
+    assert.ok(props.split('\n').includes(field), field)
+  }
+  await assert.rejects(verifyBundle(output, 'b'.repeat(40)), /metadata/)
+  await writeFile(join(metadata, 'sm9-native.sha256'), manifest + hashes[0] + '\n')
+  await assert.rejects(verifyBundle(output, commit), /SHA-256/)
+  await assemble(input, output, commit, ['linux-aarch64'])
+  await verifyBundle(output, commit, ['linux-aarch64'])
+  await assert.rejects(verifyBundle(output, commit), /metadata/)
+  const windows = join(input, 'sm9-native-windows-x86_64')
+  await writeFile(join(windows, 'gmssl.dll'), 'legacy')
+  await assert.rejects(assemble(input, output, commit), /Expected only/)
+  await rm(join(windows, 'gmssl.dll'))
+  await writeFile(join(windows, 'gmkitsm9.dll'), fixture('darwin-x86_64'))
+  await assert.rejects(assemble(input, output, commit), /architecture/)
+  await rm(join(windows, 'gmkitsm9.dll'))
+  await assert.rejects(assemble(input, output, commit), /windows-x86_64\/gmkitsm9\.dll/)
+  await verifyBundle(output, commit, ['linux-aarch64'])
 })
 
-const repoRoot = path.resolve(import.meta.dirname, '..')
-const assembler = path.join(repoRoot, 'scripts', 'assemble-sm9-runtime.mjs')
-
-function runAssembler(input, output) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [
-      assembler,
-      '--input', input,
-      '--output', output,
-      '--gmssl-commit', 'test-commit',
-    ], { stdio: 'pipe' })
-    let stderr = ''
-    child.stderr.on('data', (chunk) => { stderr += chunk })
-    child.on('error', reject)
-    child.on('exit', (code) => resolve({ code, stderr }))
-  })
-}
-
-async function sha256(value) {
-  return createHash('sha256').update(value).digest('hex')
-}
-
-async function main() {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'gmkit-sm9-assembly-'))
-  const input = path.join(root, 'input')
-  const output = path.join(root, 'output')
-  try {
-    const contents = new Map()
-    for (const [platform, files] of Object.entries(platformFiles)) {
-      for (const file of files) {
-        const content = Buffer.from(`fixture:${platform}:${file}`)
-        contents.set(`native/${platform}/${file}`, content)
-        const source = path.join(input, platform, file)
-        await mkdir(path.dirname(source), { recursive: true })
-        await writeFile(source, content)
-      }
-    }
-
-    const success = await runAssembler(input, output)
-    if (success.code !== 0) throw new Error(`完整 runtime 组装失败：${success.stderr}`)
-
-    const manifest = await readFile(path.join(output, 'META-INF', 'gmkit', 'sm9-native.sha256'), 'utf8')
-    const entries = new Map(manifest.trim().split(/\r?\n/).map((line) => {
-      const [, hash, resource] = line.match(/^([0-9a-f]{64})  (.+)$/u) ?? []
-      if (!hash || !resource) throw new Error(`SHA-256 清单格式错误：${line}`)
-      return [resource, hash]
-    }))
-    if (entries.size !== contents.size) throw new Error('SHA-256 清单条目数量错误')
-    for (const [resource, content] of contents) {
-      if (entries.get(resource) !== await sha256(content)) {
-        throw new Error(`SHA-256 清单内容错误：${resource}`)
-      }
-    }
-
-    const properties = await readFile(path.join(output, 'META-INF', 'gmkit', 'sm9-native.properties'), 'utf8')
-    for (const platform of Object.keys(platformFiles)) {
-      if (!properties.includes(platform)) throw new Error(`平台未写入 properties：${platform}`)
-    }
-    if (!properties.includes('linux.build.baseline=ubuntu-24.04') || !properties.includes('linux.glibc.max=2.34')) {
-      throw new Error('Linux 构建基线或 GLIBC 上限未写入 properties')
-    }
-
-    await rm(path.join(input, 'windows-x86_64', 'gmssl.dll'))
-    const missing = await runAssembler(input, path.join(root, 'missing-output'))
-    if (missing.code === 0 || !missing.stderr.includes('windows-x86_64/gmssl.dll')) {
-      throw new Error('缺失 native 文件时没有返回明确失败')
-    }
-    console.log('SM9 runtime assembly checks passed')
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-}
-
-main().catch((error) => {
-  console.error(error.stack ?? error.message)
-  process.exitCode = 1
+test('strict 30+30 legacy and 4+4 v2 export sets for nm and PE listings', async () => {
+  const names = [...await expectedSymbols()]
+  assert.equal(await verifyExports(names.map(n => '0100 T _' + n).join('\n')), 68)
+  assert.equal(await verifyExports(names.map(n => '  1  0  100 ' + n).join('\n')), 68)
+  await assert.rejects(verifyExports(names.slice(1).join('\n')), /Missing/)
+  await assert.rejects(verifyExports([...names, 'gmkit_sm9_test_panic'].join('\n')), /unexpected/)
 })

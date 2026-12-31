@@ -72,10 +72,10 @@ class SM9LifecycleSecurityTest {
     }
 
     @Test
-    void packagedGmsslLicenseCarriesUpstreamGmsslAttribution() throws Exception {
+    void packagedRustInventoryIdentifiesSm9Dependencies() throws Exception {
         try (InputStream in = SM9LifecycleSecurityTest.class.getClassLoader()
-                .getResourceAsStream("META-INF/licenses/gmssl/LICENSE")) {
-            assertNotNull(in, "META-INF/licenses/gmssl/LICENSE must be present on classpath");
+                .getResourceAsStream("META-INF/licenses/rust/THIRD-PARTY.txt")) {
+            assertNotNull(in, "META-INF/licenses/rust/THIRD-PARTY.txt must be present on classpath");
             java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
             byte[] chunk = new byte[1024];
             int read;
@@ -83,7 +83,7 @@ class SM9LifecycleSecurityTest {
                 buffer.write(chunk, 0, read);
             }
             String text = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
-            assertTrue(text.contains("The GmSSL Project"), "GmSSL LICENSE must attribute The GmSSL Project");
+            assertTrue(text.contains("sm9_core ") && text.contains("zeroize "), "Missing runtime attribution");
         }
     }
 }
