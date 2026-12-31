@@ -33,9 +33,13 @@
     "studio:dev": "npm run build:ts && npm run dev -w apps/gmkit-studio --",
     "studio:type-check": "npm run build:ts && npm run type-check -w apps/gmkit-studio",
     "studio:test": "npm run build:ts && npm run test:unit -w apps/gmkit-studio",
-    "studio:verify": "npm run build:ts && npm run type-check -w apps/gmkit-studio && npm run test:unit -w apps/gmkit-studio && npm run build -w apps/gmkit-studio"
+    "studio:verify": "npm run build:ts && npm run type-check -w apps/gmkit-studio && npm run test:unit -w apps/gmkit-studio && npm run build -w apps/gmkit-studio",
+    "test:sm9-vectors": "node scripts/test-sm9-vectors.mjs"
   },
   "engines": {
     "node": ">=22.15.0"
+  },
+  "devDependencies": {
+    "ajv": "^8.21.0"
   }
 }
