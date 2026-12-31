@@ -62,6 +62,27 @@ async function sha256(path) {
   return createHash('sha256').update(await readFile(path)).digest('hex')
 }
 
+async function verifyMultiReleaseJar(jarFile, label, requiredMrEntries) {
+  const listing = execFileSync('jar', ['--list', '--file', jarFile], { encoding: 'utf8' })
+    .split(/\r?\n/u)
+    .filter(Boolean)
+  for (const requiredEntry of requiredMrEntries) {
+    if (!listing.includes(requiredEntry)) {
+      throw new Error(`${label} 发布 JAR 缺少必需的 Multi-Release 条目（请确认使用 JDK 25+ 构建）：${requiredEntry}`)
+    }
+  }
+  const extractDir = await mkdtemp(join(tmpdir(), `gmkit-mr-audit-${label}-`))
+  try {
+    execFileSync('jar', ['--extract', '--file', jarFile, 'META-INF/MANIFEST.MF'], { cwd: extractDir })
+    const manifest = await readFile(join(extractDir, 'META-INF', 'MANIFEST.MF'), 'utf8')
+    if (!/^Multi-Release:\s*true\r?$/mu.test(manifest)) {
+      throw new Error(`${label} 发布 JAR 的 MANIFEST.MF 未声明 Multi-Release: true`)
+    }
+  } finally {
+    await rm(extractDir, { recursive: true, force: true })
+  }
+}
+
 async function verifySm9Jar(jarFile, gmsslCommit) {
   const listing = execFileSync('jar', ['--list', '--file', jarFile], { encoding: 'utf8' })
     .split(/\r?\n/u)
@@ -141,6 +162,20 @@ async function main() {
   await verifyArtifact(repository, 'gmkit-bom', version, ['.pom'], signatures)
   await verifyArtifact(repository, 'gmkit', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
   await verifyArtifact(repository, 'gmkit-sm9', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
+  await verifyMultiReleaseJar(join(groupDir, 'gmkit', version, `gmkit-${version}.jar`), 'gmkit', [
+    'META-INF/versions/9/module-info.class',
+    'META-INF/versions/9/cn/gmkit/hash/Sha3JcaBridge.class',
+    'META-INF/versions/11/cn/gmkit/aead/ChaCha20JcaBridge.class',
+    'META-INF/versions/11/cn/gmkit/pqc/X25519JcaBridge.class',
+    'META-INF/versions/25/cn/gmkit/hash/Sha3JcaBridge.class',
+    'META-INF/versions/25/cn/gmkit/kdf/HkdfJcaBridge.class',
+    'META-INF/versions/25/cn/gmkit/pqc/PqcJcaBridge.class',
+  ])
+  await verifyMultiReleaseJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), 'gmkit-sm9', [
+    'META-INF/versions/9/module-info.class',
+    'META-INF/versions/22/cn/gmkit/sm9/SM9FfmBackend.class',
+    'META-INF/versions/22/cn/gmkit/sm9/SM9RuntimeSelector.class',
+  ])
   await verifySm9Jar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), gmsslCommit)
 
   process.stdout.write(`Maven release audit passed: cn.gmkit:*:${version}\n`)

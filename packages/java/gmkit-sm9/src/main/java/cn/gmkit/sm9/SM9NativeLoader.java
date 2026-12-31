@@ -52,7 +52,107 @@ final class SM9NativeLoader {
 
     private static boolean loaded;
 
+    private static Path[] preparedFfmPaths;
+
     private SM9NativeLoader() {
+    }
+
+    /**
+     * 在不调用任何受限原生方法（{@code System.load} / {@code Linker}）的前提下，
+     * 定位或解压并校验（SHA-256）供 JDK 22+ FFM {@code SymbolLookup.libraryLookup} 使用的动态库路径。
+     *
+     * @return 长度为 2 的路径数组 {@code [dependencyPathOrNull, bridgePath]}
+     * @throws SM9UnsupportedPlatformException 当前平台不在内置 native 清单中或缺少资源时抛出
+     * @throws SM9Exception                    路径非法、库文件缺失、I/O 失败或 SHA-256 校验失败时抛出
+     */
+    static synchronized Path[] prepareLibraryPathsForFfm() {
+        if (preparedFfmPaths != null) {
+            return preparedFfmPaths;
+        }
+
+        // 1. 显式指定的绝对路径。
+        String explicit = System.getProperty(NATIVE_PATH_PROPERTY);
+        if (explicit != null && !explicit.trim().isEmpty()) {
+            final Path bridge;
+            try {
+                bridge = java.nio.file.Paths.get(explicit.trim()).toAbsolutePath();
+            } catch (RuntimeException ex) {
+                throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
+            }
+            if (!Files.isRegularFile(bridge)) {
+                throw new SM9Exception(SM9Messages.nativeUnavailable(
+                    new IllegalStateException("指定的 native 库不存在 / explicit native library not found: " + bridge)));
+            }
+            Path dir = bridge.getParent();
+            Path dep = (dir != null && Files.isRegularFile(dir.resolve(dependencyLibFileName())))
+                ? dir.resolve(dependencyLibFileName())
+                : null;
+            preparedFfmPaths = new Path[]{dep, bridge};
+            return preparedFfmPaths;
+        }
+
+        // 2. java.library.path 目录扫描（不触发 System.loadLibrary 受限方法警告）。
+        String libPathProp = System.getProperty("java.library.path", "");
+        if (!libPathProp.isEmpty()) {
+            String bridgeName = bridgeLibFileName();
+            String depName = dependencyLibFileName();
+            for (String entry : libPathProp.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+                if (entry == null || entry.trim().isEmpty()) {
+                    continue;
+                }
+                try {
+                    Path dir = java.nio.file.Paths.get(entry.trim()).toAbsolutePath();
+                    Path bridgeCandidate = dir.resolve(bridgeName);
+                    if (Files.isRegularFile(bridgeCandidate)) {
+                        Path depCandidate = dir.resolve(depName);
+                        preparedFfmPaths = new Path[]{
+                            Files.isRegularFile(depCandidate) ? depCandidate : null,
+                            bridgeCandidate
+                        };
+                        return preparedFfmPaths;
+                    }
+                } catch (RuntimeException ignored) {
+                    // 忽略非法路径片段
+                }
+            }
+        }
+
+        // 3. JAR 内置资源（带完整 SHA-256 校验）。
+        String platform = detectPlatform();
+        Path tempDir;
+        try {
+            tempDir = Files.createTempDirectory("gmkit-sm9-ffm-");
+        } catch (IOException e) {
+            throw new SM9Exception(SM9Messages.nativeUnavailable(e), e);
+        }
+        tempDir.toFile().deleteOnExit();
+
+        String dependency = dependencyLibFileName();
+        String bridge = bridgeLibFileName();
+        Path dependencyFile = null;
+        Path bridgeFile = null;
+        boolean success = false;
+        try {
+            Map<String, String> hashes = loadHashManifest();
+            dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
+            bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
+            if (dependencyFile == null || bridgeFile == null) {
+                throw new SM9UnsupportedPlatformException(
+                    SM9Messages.nativeUnavailable(new IllegalStateException(
+                        "缺少 native 资源 / missing native resource: "
+                            + RESOURCE_ROOT + "/" + platform + "/"
+                            + (dependencyFile == null ? dependency : bridge))));
+            }
+            preparedFfmPaths = new Path[]{dependencyFile.toAbsolutePath(), bridgeFile.toAbsolutePath()};
+            success = true;
+            return preparedFfmPaths;
+        } finally {
+            if (!success) {
+                deleteQuietly(bridgeFile);
+                deleteQuietly(dependencyFile);
+                deleteQuietly(tempDir);
+            }
+        }
     }
 
     /**

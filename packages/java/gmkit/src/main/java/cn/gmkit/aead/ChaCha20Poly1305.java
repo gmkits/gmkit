@@ -4,8 +4,6 @@ import cn.gmkit.core.Bytes;
 import cn.gmkit.core.GmSecurityContexts;
 import cn.gmkit.core.GmkitException;
 import cn.gmkit.core.Messages;
-import org.bouncycastle.crypto.params.AEADParameters;
-import org.bouncycastle.crypto.params.KeyParameter;
 
 /**
  * RFC 8439 ChaCha20-Poly1305 认证加密工具类（256 位密钥 + 96 位 Nonce + 128 位认证标签）。
@@ -147,18 +145,6 @@ public final class ChaCha20Poly1305 {
     }
 
     private static byte[] process(boolean forEncryption, byte[] key, byte[] nonce, byte[] input, byte[] aad) {
-        try {
-            org.bouncycastle.crypto.modes.ChaCha20Poly1305 cipher = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-            byte[] cleanAad = (aad != null && aad.length > 0) ? aad : null;
-            cipher.init(forEncryption, new AEADParameters(new KeyParameter(key), TAG_LENGTH * 8, nonce, cleanAad));
-            byte[] out = new byte[cipher.getOutputSize(input.length)];
-            int len = cipher.processBytes(input, 0, input.length, out, 0);
-            len += cipher.doFinal(out, len);
-            return len == out.length ? out : Bytes.copyOfRange(out, 0, len);
-        } catch (Exception ex) {
-            throw new GmkitException(Messages.bilingual(
-                "ChaCha20-Poly1305 认证标签校验失败",
-                "ChaCha20-Poly1305 authentication failed"), ex);
-        }
+        return ChaCha20JcaBridge.process(forEncryption, key, nonce, input, aad);
     }
 }

@@ -42,8 +42,8 @@ public final class SM9Signature implements AutoCloseable {
      * @throws SM9Exception native 不可用或上下文初始化失败时抛出
      */
     public SM9Signature(boolean doSign) {
-        SM9NativeBridge.requireAvailable();
-        long context = SM9NativeBridge.sm9SignCtxNew();
+        SM9Dispatcher.requireAvailable();
+        long context = SM9Dispatcher.sm9SignCtxNew();
         if (context == 0L) {
             throw new SM9Exception(SM9Messages.operationReturnedNull("sign ctx new"));
         }
@@ -52,7 +52,7 @@ public final class SM9Signature implements AutoCloseable {
         try {
             init(context, doSign);
         } catch (RuntimeException ex) {
-            SM9NativeBridge.sm9SignCtxFree(context);
+            SM9Dispatcher.sm9SignCtxFree(context);
             this.ctx = 0L;
             this.closed = true;
             throw ex;
@@ -61,8 +61,8 @@ public final class SM9Signature implements AutoCloseable {
 
     private void init(long context, boolean doSign) {
         int code = doSign
-                ? SM9NativeBridge.sm9SignInit(context)
-                : SM9NativeBridge.sm9VerifyInit(context);
+                ? SM9Dispatcher.sm9SignInit(context)
+                : SM9Dispatcher.sm9VerifyInit(context);
         if (code != 1) {
             throw new SM9Exception(SM9Messages.operationFailed(doSign ? "sign init" : "verify init", code));
         }
@@ -79,19 +79,19 @@ public final class SM9Signature implements AutoCloseable {
         try {
             ctxLocked();
             // 先初始化新的 native context；失败时保留旧句柄和旧状态，避免半初始化对象继续被使用。
-            long next = SM9NativeBridge.sm9SignCtxNew();
+            long next = SM9Dispatcher.sm9SignCtxNew();
             if (next == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("sign ctx reset"));
             }
             try {
                 init(next, doSign);
             } catch (RuntimeException ex) {
-                SM9NativeBridge.sm9SignCtxFree(next);
+                SM9Dispatcher.sm9SignCtxFree(next);
                 throw ex;
             }
             long previous = ctx;
             ctx = next;
-            SM9NativeBridge.sm9SignCtxFree(previous);
+            SM9Dispatcher.sm9SignCtxFree(previous);
             this.doSign = doSign;
             this.finished = false;
         } finally {
@@ -129,8 +129,8 @@ public final class SM9Signature implements AutoCloseable {
                 return this;
             }
             int code = doSign
-                    ? SM9NativeBridge.sm9SignUpdate(ctx, data, offset, length)
-                    : SM9NativeBridge.sm9VerifyUpdate(ctx, data, offset, length);
+                    ? SM9Dispatcher.sm9SignUpdate(ctx, data, offset, length)
+                    : SM9Dispatcher.sm9VerifyUpdate(ctx, data, offset, length);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.operationFailed(doSign ? "sign update" : "verify update", code));
             }
@@ -159,7 +159,7 @@ public final class SM9Signature implements AutoCloseable {
                 long keyHandle = signKey.handleLocked();
                 // 参数/句柄检查失败时尚未调用 JNI finish，保留累计消息以便用有效密钥重试。
                 finished = true;
-                byte[] signature = SM9NativeBridge.sm9SignFinish(ctx, keyHandle);
+                byte[] signature = SM9Dispatcher.sm9SignFinish(ctx, keyHandle);
                 if (signature == null) {
                     throw new SM9Exception(SM9Messages.operationReturnedNull("sign finish"));
                 }
@@ -195,7 +195,7 @@ public final class SM9Signature implements AutoCloseable {
             try {
                 long keyHandle = masterPublicKey.handleLocked();
                 finished = true;
-                int code = SM9NativeBridge.sm9VerifyFinish(ctx, signature, keyHandle, idBytes);
+                int code = SM9Dispatcher.sm9VerifyFinish(ctx, signature, keyHandle, idBytes);
                 return code == 1;
             } finally {
                 masterPublicKey.readLock().unlock();
@@ -237,7 +237,7 @@ public final class SM9Signature implements AutoCloseable {
                 long toFree = ctx;
                 ctx = 0L;
                 closed = true;
-                SM9NativeBridge.sm9SignCtxFree(toFree);
+                SM9Dispatcher.sm9SignCtxFree(toFree);
             } else {
                 ctx = 0L;
                 closed = true;

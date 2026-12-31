@@ -46,13 +46,15 @@ class SM9NativeSecurityTest {
         Path jar = directory.resolve("security-fixture.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
             for (Class<?> type : new Class<?>[] {Probe.class, DenyingSecurityManager.class,
-                    SM9.class, SM9NativeBridge.class, SM9NativeLoader.class, SM9Messages.class,
+                    SM9.class, SM9Backend.class, SM9Dispatcher.class, SM9RuntimeSelector.class,
+                    SM9JniBackend.class, SM9PureBackend.class, SM9PureMath.class, SM9PurePrimitives.class,
+                    SM9NativeBridge.class, SM9NativeLoader.class, SM9Messages.class,
                     SM9Exception.class, SM9UnsupportedPlatformException.class, SM9Checks.class,
                     SM9Signature.class, SM9SignKey.class, SM9SignMasterKey.class,
                     SM9EncKey.class, SM9EncMasterKey.class}) {
-                String name = type.getName().replace('.', '/') + ".class";
-                output.putNextEntry(new JarEntry(name));
-                try (InputStream input = type.getClassLoader().getResourceAsStream(name)) {
+                String prefix = type.getName().replace('.', '/');
+                output.putNextEntry(new JarEntry(prefix + ".class"));
+                try (InputStream input = type.getClassLoader().getResourceAsStream(prefix + ".class")) {
                     byte[] buffer = new byte[8192];
                     int count;
                     while ((count = input.read(buffer)) != -1) {
@@ -60,6 +62,20 @@ class SM9NativeSecurityTest {
                     }
                 }
                 output.closeEntry();
+                for (Class<?> nested : type.getDeclaredClasses()) {
+                    String nestedEntry = nested.getName().replace('.', '/') + ".class";
+                    output.putNextEntry(new JarEntry(nestedEntry));
+                    try (InputStream input = nested.getClassLoader().getResourceAsStream(nestedEntry)) {
+                        if (input != null) {
+                            byte[] buffer = new byte[8192];
+                            int count;
+                            while ((count = input.read(buffer)) != -1) {
+                                output.write(buffer, 0, count);
+                            }
+                        }
+                    }
+                    output.closeEntry();
+                }
             }
         }
 

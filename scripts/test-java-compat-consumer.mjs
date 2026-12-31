@@ -168,20 +168,40 @@ try {
   const candidateCoreJar = path.join(javaRoot, 'gmkit', 'target', `gmkit-${version}.jar`);
   const candidateSm9Jar = path.join(javaRoot, 'gmkit-sm9', 'target', `gmkit-sm9-${version}.jar`);
 
-  // 2) 校验候选生产 JAR 字节码主版本号严格保持 Java 8 (major=52)，且不含任何 Doclet 工具类
+  // 2) 校验候选生产 JAR：根类严格保持 Java 8 (major=52)，Multi-Release 版本层严格匹配对应字节码版本 (44 + N)
   const inspectDir = path.join(tempRoot, 'inspect-jars');
   for (const [label, jarPath] of [['gmkit', candidateCoreJar], ['gmkit-sm9', candidateSm9Jar]]) {
     const outDir = path.join(inspectDir, label);
     await mkdir(outDir, { recursive: true });
     execFileSync(javaTool('jar'), ['xf', jarPath], { cwd: outDir });
+    const manifestText = await readFile(path.join(outDir, 'META-INF', 'MANIFEST.MF'), 'utf8');
     const classFiles = await collectFiles(outDir, '.class');
     assert.ok(classFiles.length > 0, `${label} JAR 未包含任何 .class 文件`);
+    let rootClasses = 0;
+    let mrClasses = 0;
     for (const cls of classFiles) {
       assert.ok(!cls.includes('Doclet'), `生产 JAR 不得包含 Doclet 工具类: ${cls}`);
+      const relPath = path.relative(outDir, cls).replaceAll('\\', '/');
       const buf = await readFile(cls);
       assert.equal(buf.readUInt32BE(0), 0xcafebabe, `非法 class 魔数: ${cls}`);
       const major = buf.readUInt16BE(6);
-      assert.equal(major, 52, `${label} 类文件字节码基线漂移（期望 Java 8 major=52，实际=${major}）: ${cls}`);
+      const mrMatch = /^META-INF\/versions\/(\d+)\//.exec(relPath);
+      if (mrMatch) {
+        mrClasses += 1;
+        const releaseNum = Number(mrMatch[1]);
+        assert.equal(
+          major,
+          44 + releaseNum,
+          `${label} Multi-Release 类字节码版本不匹配（versions/${releaseNum} 期望 major=${44 + releaseNum}，实际=${major}）: ${relPath}`,
+        );
+      } else {
+        rootClasses += 1;
+        assert.equal(major, 52, `${label} 根类文件字节码基线漂移（期望 Java 8 major=52，实际=${major}）: ${relPath}`);
+      }
+    }
+    assert.ok(rootClasses > 0, `${label} JAR 缺少 Java 8 根类文件`);
+    if (mrClasses > 0) {
+      assert.match(manifestText, /^Multi-Release:\s*true\r?$/m, `${label} JAR 含多版本类但 MANIFEST 未声明 Multi-Release: true`);
     }
   }
 

@@ -4,17 +4,13 @@ import cn.gmkit.core.Bytes;
 import cn.gmkit.core.GmkitException;
 import cn.gmkit.core.HexCodec;
 import cn.gmkit.core.Messages;
-import org.bouncycastle.crypto.digests.SHA3Digest;
 import org.bouncycastle.crypto.digests.SHAKEDigest;
-import org.bouncycastle.crypto.macs.HMac;
-import org.bouncycastle.crypto.params.KeyParameter;
-
-import java.security.MessageDigest;
 
 /**
  * FIPS 202 SHA-3（SHA3-256 / SHA3-384 / SHA3-512）、可扩展输出函数（SHAKE128 / SHAKE256）与 HMAC-SHA3 工具类。
  * <p>
- * 在 JDK 9+ 环境优先委托 JVM 原生 {@code SHA3-*} {@link MessageDigest}，在 Java 8 环境自动回退至 BouncyCastle {@link SHA3Digest}。
+ * 通过 Multi-Release JAR 在 JDK 9+ 委托 JVM 原生 {@code SHA3-*} {@link java.security.MessageDigest}、
+ * 在 JDK 25+ 委托原生 {@code HmacSHA3-*} {@link javax.crypto.Mac}，在 Java 8 自动使用 BouncyCastle 实现。
  */
 public final class Sha3 {
 
@@ -149,15 +145,7 @@ public final class Sha3 {
 
     private static byte[] sha3(String jcaName, int bitLength, byte[] data) {
         Bytes.requireNonNull(data, jcaName + " input");
-        try {
-            return MessageDigest.getInstance(jcaName).digest(data);
-        } catch (Exception ignored) {
-            SHA3Digest digest = new SHA3Digest(bitLength);
-            digest.update(data, 0, data.length);
-            byte[] out = new byte[digest.getDigestSize()];
-            digest.doFinal(out, 0);
-            return out;
-        }
+        return Sha3JcaBridge.sha3(jcaName, bitLength, data);
     }
 
     private static byte[] shake(int bitStrength, byte[] data, int outputLength) {
@@ -179,11 +167,6 @@ public final class Sha3 {
         String label = "HMAC-SHA3-" + bitLength;
         Bytes.requireNonNull(key, label + " key");
         Bytes.requireNonNull(data, label + " data");
-        HMac hmac = new HMac(new SHA3Digest(bitLength));
-        hmac.init(new KeyParameter(key));
-        hmac.update(data, 0, data.length);
-        byte[] out = new byte[hmac.getMacSize()];
-        hmac.doFinal(out, 0);
-        return out;
+        return Sha3JcaBridge.hmacSha3(bitLength, key, data);
     }
 }

@@ -34,7 +34,7 @@ gmkit/
 ### 宿主原生加速策略
 
 - **TypeScript (`gmkitx`)**：运行时自动识别宿主能力——在 Node.js（18~24+）优先调用原生 `node:crypto`（含 OpenSSL 3 `SM3-HKDF`、`AES-GCM`、`ChaCha20-Poly1305`、`SHA-3`/`SHAKE`、`X25519` 以及 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`）；在浏览器与 Edge Worker 的 `*Async` 接口优先调用 `WebCrypto`（`crypto.subtle`）；宿主未提供的算法自动无缝回退至内联的纯 TypeScript 实现。
-- **Java (`cn.gmkit:gmkit`)**：在标准 JVM 上对 `AES-GCM`、`SHA-2`、`SHA-3`（JDK 9+）优先委托 JCA 原生实现以利用 CPU AES-NI / ARMv8 / SHA 硬件指令集；其余算法由 `bcprov-jdk18on:1.87` 承载（根字节码保持 Java 8 兼容，并在 JDK 9/11/15/17/21/25 下自动启用 `Multi-Release` 多版本优化）。
+- **Java (`cn.gmkit:gmkit` & `cn.gmkit:gmkit-sm9`)**：采用标准 `Multi-Release JAR`（根类保持 Java 8 `major=52` 兼容，底层依赖 `bcprov-jdk18on:1.87`）——主包在 JDK 8 走 JCA `AES-GCM`/`SHA-2`，在 JDK 9+ 启用 `module-info.class` 与 JCA `SHA3-*`，在 JDK 11+ 启用 JCA `ChaCha20-Poly1305`/`X25519`，在 JDK 25+ 直接启用 JCA 原生 `ML-KEM`/`ML-DSA`/`HKDF`；`gmkit-sm9` 在 JDK 8~21 走 JNI，在 **JDK 22+（JEP 454）** 自动切换至 **Project Panama FFM**，并在未传 `--enable-native-access` 裸跑时通过 `Module.isNativeAccessEnabled()` 自动无警告回退至内置纯 Java `SM9` 引擎（与 GmSSL PEM/签名/密文逐字节互通，全程 0 控制台受限告警）。
 
 ## 常用验证命令
 

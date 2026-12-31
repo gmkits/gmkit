@@ -1,0 +1,868 @@
+package cn.gmkit.sm9;
+
+import cn.gmkit.sm9.SM9PureMath.Fp12;
+import cn.gmkit.sm9.SM9PureMath.G1Point;
+import cn.gmkit.sm9.SM9PureMath.G2Point;
+import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
+import cn.gmkit.sm9.SM9PurePrimitives.Sm3State;
+
+import java.io.IOException;
+import java.math.BigInteger;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 零外部依赖的纯 Java SM9（GM/T 0044.1~5-2025）后端实现。
+ * <p>
+ * 用于在 JDK 22/24/25+ 未显式开启 {@code --enable-native-access} 时实现 100% 零受限方法警告运行，
+ * 并在所有签名、IBE 密文与 GmSSL PKCS#8 PBES2 加密/公开 PEM 格式上与原生后端逐字节互通。
+ */
+final class SM9PureBackend implements SM9Backend {
+
+    static final String VERSION = "GmKit SM9 Pure-Java (GM/T 0044-2025)";
+
+    private static final byte HID_SIGN = 0x01;
+    private static final byte HID_ENC = 0x03;
+    private static final byte HASH1_PREFIX = 0x01;
+    private static final byte HASH2_PREFIX = 0x02;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final AtomicLong nextHandle = new AtomicLong(1000L);
+    private final ConcurrentHashMap<Long, SignMasterState> signMasters = new ConcurrentHashMap<Long, SignMasterState>();
+    private final ConcurrentHashMap<Long, SignKeyState> signKeys = new ConcurrentHashMap<Long, SignKeyState>();
+    private final ConcurrentHashMap<Long, EncMasterState> encMasters = new ConcurrentHashMap<Long, EncMasterState>();
+    private final ConcurrentHashMap<Long, EncKeyState> encKeys = new ConcurrentHashMap<Long, EncKeyState>();
+    private final ConcurrentHashMap<Long, SignCtxState> signCtxs = new ConcurrentHashMap<Long, SignCtxState>();
+
+    private static final class SignMasterState {
+        volatile byte[] ksBytes;
+        final G2Point ppubs;
+
+        SignMasterState(byte[] ksBytes, G2Point ppubs) {
+            this.ksBytes = ksBytes;
+            this.ppubs = ppubs;
+        }
+
+        void wipe() {
+            byte[] ks = ksBytes;
+            ksBytes = null;
+            if (ks != null) {
+                Arrays.fill(ks, (byte) 0);
+            }
+        }
+    }
+
+    private static final class SignKeyState {
+        volatile G1Point ds;
+        final G2Point ppubs;
+
+        SignKeyState(G1Point ds, G2Point ppubs) {
+            this.ds = ds;
+            this.ppubs = ppubs;
+        }
+
+        void wipe() {
+            ds = null;
+        }
+    }
+
+    private static final class EncMasterState {
+        volatile byte[] keBytes;
+        final G1Point ppube;
+
+        EncMasterState(byte[] keBytes, G1Point ppube) {
+            this.keBytes = keBytes;
+            this.ppube = ppube;
+        }
+
+        void wipe() {
+            byte[] ke = keBytes;
+            keBytes = null;
+            if (ke != null) {
+                Arrays.fill(ke, (byte) 0);
+            }
+        }
+    }
+
+    private static final class EncKeyState {
+        volatile G2Point de;
+        final G1Point ppube;
+
+        EncKeyState(G2Point de, G1Point ppube) {
+            this.de = de;
+            this.ppube = ppube;
+        }
+
+        void wipe() {
+            de = null;
+        }
+    }
+
+    private static final class SignCtxState {
+        final Sm3State sm3 = new Sm3State();
+        boolean initialized;
+
+        void init() {
+            sm3.reset();
+            sm3.update(HASH2_PREFIX);
+            initialized = true;
+        }
+
+        void wipe() {
+            sm3.wipe();
+            initialized = false;
+        }
+    }
+
+    @Override
+    public String version() {
+        return VERSION;
+    }
+
+    @Override
+    public boolean isAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean isNative() {
+        return false;
+    }
+
+    @Override
+    public Throwable loadError() {
+        return null;
+    }
+
+    private static BigInteger randomScalar() {
+        byte[] buf = new byte[32];
+        while (true) {
+            SECURE_RANDOM.nextBytes(buf);
+            BigInteger k = new BigInteger(1, buf);
+            if (k.signum() > 0 && k.compareTo(SM9PureMath.N) < 0) {
+                Arrays.fill(buf, (byte) 0);
+                return k;
+            }
+        }
+    }
+
+    /**
+     * H1 / H2 规约：取 Ha 前 40 字节大端整数，计算 {@code (Ha mod (N - 1)) + 1}。
+     *
+     * @param ha64 64 字节 SM3 扩展哈希输出
+     * @return {@code [1, N - 1]} 范围内的标量
+     */
+    private static BigInteger fnFromHash40(byte[] ha64) {
+        byte[] ha40 = Arrays.copyOf(ha64, 40);
+        BigInteger z = new BigInteger(1, ha40);
+        Arrays.fill(ha40, (byte) 0);
+        return z.mod(SM9PureMath.N_MINUS_ONE).add(SM9PureMath.ONE);
+    }
+
+    private static BigInteger hash1(byte[] id, byte hid) {
+        byte[] ha = new byte[64];
+        byte[] ct = new byte[]{0, 0, 0, 1};
+        Sm3State s1 = new Sm3State();
+        s1.update(HASH1_PREFIX);
+        s1.update(id, 0, id.length);
+        s1.update(hid);
+        s1.update(ct, 0, 4);
+        System.arraycopy(s1.finish(), 0, ha, 0, 32);
+
+        ct[3] = 2;
+        Sm3State s2 = new Sm3State();
+        s2.update(HASH1_PREFIX);
+        s2.update(id, 0, id.length);
+        s2.update(hid);
+        s2.update(ct, 0, 4);
+        System.arraycopy(s2.finish(), 0, ha, 32, 32);
+
+        BigInteger h1 = fnFromHash40(ha);
+        Arrays.fill(ha, (byte) 0);
+        return h1;
+    }
+
+    private static BigInteger hash2FromCtx(Sm3State msgPrefixCtx, byte[] w384) {
+        Sm3State c1 = new Sm3State(msgPrefixCtx);
+        c1.update(w384, 0, w384.length);
+        Sm3State c2 = new Sm3State(c1);
+
+        byte[] ha = new byte[64];
+        c1.update(new byte[]{0, 0, 0, 1}, 0, 4);
+        System.arraycopy(c1.finish(), 0, ha, 0, 32);
+        c2.update(new byte[]{0, 0, 0, 2}, 0, 4);
+        System.arraycopy(c2.finish(), 0, ha, 32, 32);
+
+        BigInteger h2 = fnFromHash40(ha);
+        Arrays.fill(ha, (byte) 0);
+        return h2;
+    }
+
+    // -----------------------------------------------------------------
+    // 签名主密钥与用户签名私钥
+    // -----------------------------------------------------------------
+
+    @Override
+    public long signMasterKeyGenerate() {
+        BigInteger ks = randomScalar();
+        G2Point ppubs = SM9PureMath.P2.mul(ks);
+        long h = nextHandle.incrementAndGet();
+        signMasters.put(Long.valueOf(h), new SignMasterState(SM9PureMath.toBytes32(ks), ppubs));
+        return h;
+    }
+
+    @Override
+    public void signMasterKeyFree(long masterKey) {
+        SignMasterState state = signMasters.remove(Long.valueOf(masterKey));
+        if (state != null) {
+            state.wipe();
+        }
+    }
+
+    @Override
+    public int signMasterKeyInfoEncryptToPem(long masterKey, byte[] passUtf8, byte[] fileUtf8) {
+        SignMasterState state = signMasters.get(Long.valueOf(masterKey));
+        if (state == null || state.ksBytes == null || !SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0;
+        }
+        byte[] inner = SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derUnsignedInteger(state.ksBytes),
+            SM9PurePrimitives.derBitOctets(state.ppubs.toUncompressedOctets()));
+        try {
+            byte[] epki = SM9PurePrimitives.encryptPkcs8ToDer(
+                SM9PurePrimitives.OID_SM9,
+                SM9PurePrimitives.OID_SM9_SIGN,
+                inner,
+                passUtf8,
+                SECURE_RANDOM);
+            return SM9PurePrimitives.writePemFile(
+                fileUtf8, SM9PurePrimitives.PEM_SIGN_MASTER_KEY, epki, true);
+        } finally {
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    @Override
+    public long signMasterKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) {
+        if (!SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0L;
+        }
+        byte[] epki = SM9PurePrimitives.readPemFile(fileUtf8, SM9PurePrimitives.PEM_SIGN_MASTER_KEY, 1024);
+        if (epki == null) {
+            return 0L;
+        }
+        byte[] inner = SM9PurePrimitives.decryptPkcs8FromDer(
+            epki, passUtf8, SM9PurePrimitives.OID_SM9, SM9PurePrimitives.OID_SM9_SIGN);
+        if (inner == null) {
+            return 0L;
+        }
+        try {
+            DerReader top = new DerReader(inner, 0, inner.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0L;
+            }
+            byte[] ksBytes = seq.readScalar32();
+            byte[] pointBytes = seq.readBitOctets();
+            if (!seq.isAtEnd()) {
+                Arrays.fill(ksBytes, (byte) 0);
+                return 0L;
+            }
+            BigInteger ks = new BigInteger(1, ksBytes);
+            if (ks.signum() <= 0 || ks.compareTo(SM9PureMath.N) >= 0) {
+                Arrays.fill(ksBytes, (byte) 0);
+                return 0L;
+            }
+            G2Point ppubs = G2Point.fromUncompressedOctets(pointBytes);
+            if (ppubs == null) {
+                Arrays.fill(ksBytes, (byte) 0);
+                return 0L;
+            }
+            long h = nextHandle.incrementAndGet();
+            signMasters.put(Long.valueOf(h), new SignMasterState(ksBytes, ppubs));
+            return h;
+        } catch (IOException ex) {
+            return 0L;
+        } finally {
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    @Override
+    public int signMasterPublicKeyToPem(long masterKey, byte[] fileUtf8) {
+        SignMasterState state = signMasters.get(Long.valueOf(masterKey));
+        if (state == null) {
+            return 0;
+        }
+        byte[] der = SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derBitOctets(state.ppubs.toUncompressedOctets()));
+        return SM9PurePrimitives.writePemFile(
+            fileUtf8, SM9PurePrimitives.PEM_SIGN_MASTER_PUBLIC_KEY, der, false);
+    }
+
+    @Override
+    public long signMasterPublicKeyFromPem(byte[] fileUtf8) {
+        byte[] der = SM9PurePrimitives.readPemFile(
+            fileUtf8, SM9PurePrimitives.PEM_SIGN_MASTER_PUBLIC_KEY, 512);
+        if (der == null) {
+            return 0L;
+        }
+        try {
+            DerReader top = new DerReader(der, 0, der.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0L;
+            }
+            byte[] pointBytes = seq.readBitOctets();
+            if (!seq.isAtEnd()) {
+                return 0L;
+            }
+            G2Point ppubs = G2Point.fromUncompressedOctets(pointBytes);
+            if (ppubs == null) {
+                return 0L;
+            }
+            long h = nextHandle.incrementAndGet();
+            signMasters.put(Long.valueOf(h), new SignMasterState(null, ppubs));
+            return h;
+        } catch (IOException ex) {
+            return 0L;
+        }
+    }
+
+    @Override
+    public long signMasterKeyExtractKey(long masterKey, byte[] idUtf8) {
+        SignMasterState state = signMasters.get(Long.valueOf(masterKey));
+        if (state == null || state.ksBytes == null || idUtf8 == null || idUtf8.length == 0) {
+            return 0L;
+        }
+        BigInteger ks = new BigInteger(1, state.ksBytes);
+        BigInteger t1 = hash1(idUtf8, HID_SIGN).add(ks).mod(SM9PureMath.N);
+        if (t1.signum() == 0) {
+            return 0L;
+        }
+        BigInteger t2 = ks.multiply(t1.modInverse(SM9PureMath.N)).mod(SM9PureMath.N);
+        G1Point ds = SM9PureMath.P1.mul(t2);
+        long h = nextHandle.incrementAndGet();
+        signKeys.put(Long.valueOf(h), new SignKeyState(ds, state.ppubs));
+        return h;
+    }
+
+    @Override
+    public void signKeyFree(long signKey) {
+        SignKeyState state = signKeys.remove(Long.valueOf(signKey));
+        if (state != null) {
+            state.wipe();
+        }
+    }
+
+    @Override
+    public int signKeyInfoEncryptToPem(long signKey, byte[] passUtf8, byte[] fileUtf8) {
+        SignKeyState state = signKeys.get(Long.valueOf(signKey));
+        if (state == null || state.ds == null || !SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0;
+        }
+        byte[] dsOctets = state.ds.toUncompressedOctets();
+        byte[] inner = SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derBitOctets(dsOctets),
+            SM9PurePrimitives.derBitOctets(state.ppubs.toUncompressedOctets()));
+        try {
+            byte[] epki = SM9PurePrimitives.encryptPkcs8ToDer(
+                SM9PurePrimitives.OID_SM9_SIGN,
+                null,
+                inner,
+                passUtf8,
+                SECURE_RANDOM);
+            return SM9PurePrimitives.writePemFile(
+                fileUtf8, SM9PurePrimitives.PEM_SIGN_PRIVATE_KEY, epki, true);
+        } finally {
+            Arrays.fill(dsOctets, (byte) 0);
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    @Override
+    public long signKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) {
+        if (!SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0L;
+        }
+        byte[] epki = SM9PurePrimitives.readPemFile(fileUtf8, SM9PurePrimitives.PEM_SIGN_PRIVATE_KEY, 1024);
+        if (epki == null) {
+            return 0L;
+        }
+        byte[] inner = SM9PurePrimitives.decryptPkcs8FromDer(
+            epki, passUtf8, SM9PurePrimitives.OID_SM9_SIGN, null);
+        if (inner == null) {
+            return 0L;
+        }
+        try {
+            DerReader top = new DerReader(inner, 0, inner.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0L;
+            }
+            G1Point ds = G1Point.fromUncompressedOctets(seq.readBitOctets());
+            G2Point ppubs = G2Point.fromUncompressedOctets(seq.readBitOctets());
+            if (!seq.isAtEnd() || ds == null || ppubs == null) {
+                return 0L;
+            }
+            long h = nextHandle.incrementAndGet();
+            signKeys.put(Long.valueOf(h), new SignKeyState(ds, ppubs));
+            return h;
+        } catch (IOException ex) {
+            return 0L;
+        } finally {
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 签名 / 验签流式上下文
+    // -----------------------------------------------------------------
+
+    @Override
+    public long signCtxNew() {
+        long h = nextHandle.incrementAndGet();
+        signCtxs.put(Long.valueOf(h), new SignCtxState());
+        return h;
+    }
+
+    @Override
+    public void signCtxFree(long ctx) {
+        SignCtxState state = signCtxs.remove(Long.valueOf(ctx));
+        if (state != null) {
+            state.wipe();
+        }
+    }
+
+    @Override
+    public int signInit(long ctx) {
+        SignCtxState state = signCtxs.get(Long.valueOf(ctx));
+        if (state == null) {
+            return 0;
+        }
+        state.init();
+        return 1;
+    }
+
+    @Override
+    public int signUpdate(long ctx, byte[] data, int offset, int length) {
+        SignCtxState state = signCtxs.get(Long.valueOf(ctx));
+        if (state == null || !state.initialized || data == null
+            || offset < 0 || length < 0 || offset > data.length || length > data.length - offset) {
+            return 0;
+        }
+        if (length > 0) {
+            state.sm3.update(data, offset, length);
+        }
+        return 1;
+    }
+
+    @Override
+    public byte[] signFinish(long ctx, long signKey) {
+        SignCtxState ctxState = signCtxs.get(Long.valueOf(ctx));
+        SignKeyState keyState = signKeys.get(Long.valueOf(signKey));
+        if (ctxState == null || !ctxState.initialized || keyState == null || keyState.ds == null) {
+            return null;
+        }
+        Fp12 g = SM9PureMath.pairing(keyState.ppubs, SM9PureMath.P1);
+        BigInteger h;
+        BigInteger l;
+        while (true) {
+            BigInteger r = randomScalar();
+            byte[] wBytes = g.pow(r).toBytes();
+            h = hash2FromCtx(ctxState.sm3, wBytes);
+            Arrays.fill(wBytes, (byte) 0);
+            l = r.subtract(h).mod(SM9PureMath.N);
+            if (l.signum() != 0) {
+                break;
+            }
+        }
+        G1Point s = keyState.ds.mul(l);
+        return SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derOctetString(SM9PureMath.toBytes32(h)),
+            SM9PurePrimitives.derBitOctets(s.toUncompressedOctets()));
+    }
+
+    @Override
+    public int verifyInit(long ctx) {
+        return signInit(ctx);
+    }
+
+    @Override
+    public int verifyUpdate(long ctx, byte[] data, int offset, int length) {
+        return signUpdate(ctx, data, offset, length);
+    }
+
+    @Override
+    public int verifyFinish(long ctx, byte[] signature, long masterPublicKey, byte[] idUtf8) {
+        SignCtxState ctxState = signCtxs.get(Long.valueOf(ctx));
+        SignMasterState mpkState = signMasters.get(Long.valueOf(masterPublicKey));
+        if (ctxState == null || !ctxState.initialized || mpkState == null
+            || signature == null || signature.length == 0 || idUtf8 == null || idUtf8.length == 0) {
+            return 0;
+        }
+        try {
+            DerReader top = new DerReader(signature, 0, signature.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0;
+            }
+            byte[] hBytes = seq.readOctetString();
+            byte[] sBytes = seq.readBitOctets();
+            if (!seq.isAtEnd() || hBytes.length != 32) {
+                return 0;
+            }
+            BigInteger h = new BigInteger(1, hBytes);
+            if (h.signum() <= 0 || h.compareTo(SM9PureMath.N) >= 0) {
+                return 0;
+            }
+            G1Point s = G1Point.fromUncompressedOctets(sBytes);
+            if (s == null) {
+                return 0;
+            }
+
+            Fp12 g = SM9PureMath.pairing(mpkState.ppubs, SM9PureMath.P1);
+            Fp12 t = g.pow(h);
+            BigInteger h1 = hash1(idUtf8, HID_SIGN);
+            G2Point p = SM9PureMath.P2.mul(h1).addFull(mpkState.ppubs);
+            Fp12 u = SM9PureMath.pairing(p, s);
+            byte[] wBytes = u.mul(t).toBytes();
+            BigInteger h2 = hash2FromCtx(ctxState.sm3, wBytes);
+            Arrays.fill(wBytes, (byte) 0);
+            return h.equals(h2) ? 1 : 0;
+        } catch (IOException ex) {
+            return 0;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 加密主密钥、用户解密私钥与 IBE 加解密
+    // -----------------------------------------------------------------
+
+    @Override
+    public long encMasterKeyGenerate() {
+        BigInteger ke = randomScalar();
+        G1Point ppube = SM9PureMath.P1.mul(ke);
+        long h = nextHandle.incrementAndGet();
+        encMasters.put(Long.valueOf(h), new EncMasterState(SM9PureMath.toBytes32(ke), ppube));
+        return h;
+    }
+
+    @Override
+    public void encMasterKeyFree(long masterKey) {
+        EncMasterState state = encMasters.remove(Long.valueOf(masterKey));
+        if (state != null) {
+            state.wipe();
+        }
+    }
+
+    @Override
+    public int encMasterKeyInfoEncryptToPem(long masterKey, byte[] passUtf8, byte[] fileUtf8) {
+        EncMasterState state = encMasters.get(Long.valueOf(masterKey));
+        if (state == null || state.keBytes == null || !SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0;
+        }
+        byte[] inner = SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derUnsignedInteger(state.keBytes),
+            SM9PurePrimitives.derBitOctets(state.ppube.toUncompressedOctets()));
+        try {
+            byte[] epki = SM9PurePrimitives.encryptPkcs8ToDer(
+                SM9PurePrimitives.OID_SM9,
+                SM9PurePrimitives.OID_SM9_ENCRYPT,
+                inner,
+                passUtf8,
+                SECURE_RANDOM);
+            return SM9PurePrimitives.writePemFile(
+                fileUtf8, SM9PurePrimitives.PEM_ENC_MASTER_KEY, epki, true);
+        } finally {
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    @Override
+    public long encMasterKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) {
+        if (!SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0L;
+        }
+        byte[] epki = SM9PurePrimitives.readPemFile(fileUtf8, SM9PurePrimitives.PEM_ENC_MASTER_KEY, 1024);
+        if (epki == null) {
+            return 0L;
+        }
+        byte[] inner = SM9PurePrimitives.decryptPkcs8FromDer(
+            epki, passUtf8, SM9PurePrimitives.OID_SM9, SM9PurePrimitives.OID_SM9_ENCRYPT);
+        if (inner == null) {
+            return 0L;
+        }
+        try {
+            DerReader top = new DerReader(inner, 0, inner.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0L;
+            }
+            byte[] keBytes = seq.readScalar32();
+            byte[] pointBytes = seq.readBitOctets();
+            if (!seq.isAtEnd()) {
+                Arrays.fill(keBytes, (byte) 0);
+                return 0L;
+            }
+            BigInteger ke = new BigInteger(1, keBytes);
+            if (ke.signum() <= 0 || ke.compareTo(SM9PureMath.N) >= 0) {
+                Arrays.fill(keBytes, (byte) 0);
+                return 0L;
+            }
+            G1Point ppube = G1Point.fromUncompressedOctets(pointBytes);
+            if (ppube == null) {
+                Arrays.fill(keBytes, (byte) 0);
+                return 0L;
+            }
+            long h = nextHandle.incrementAndGet();
+            encMasters.put(Long.valueOf(h), new EncMasterState(keBytes, ppube));
+            return h;
+        } catch (IOException ex) {
+            return 0L;
+        } finally {
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    @Override
+    public int encMasterPublicKeyToPem(long masterKey, byte[] fileUtf8) {
+        EncMasterState state = encMasters.get(Long.valueOf(masterKey));
+        if (state == null) {
+            return 0;
+        }
+        byte[] der = SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derBitOctets(state.ppube.toUncompressedOctets()));
+        return SM9PurePrimitives.writePemFile(
+            fileUtf8, SM9PurePrimitives.PEM_ENC_MASTER_PUBLIC_KEY, der, false);
+    }
+
+    @Override
+    public long encMasterPublicKeyFromPem(byte[] fileUtf8) {
+        byte[] der = SM9PurePrimitives.readPemFile(
+            fileUtf8, SM9PurePrimitives.PEM_ENC_MASTER_PUBLIC_KEY, 512);
+        if (der == null) {
+            return 0L;
+        }
+        try {
+            DerReader top = new DerReader(der, 0, der.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0L;
+            }
+            G1Point ppube = G1Point.fromUncompressedOctets(seq.readBitOctets());
+            if (!seq.isAtEnd() || ppube == null) {
+                return 0L;
+            }
+            long h = nextHandle.incrementAndGet();
+            encMasters.put(Long.valueOf(h), new EncMasterState(null, ppube));
+            return h;
+        } catch (IOException ex) {
+            return 0L;
+        }
+    }
+
+    @Override
+    public long encMasterKeyExtractKey(long masterKey, byte[] idUtf8) {
+        EncMasterState state = encMasters.get(Long.valueOf(masterKey));
+        if (state == null || state.keBytes == null || idUtf8 == null || idUtf8.length == 0) {
+            return 0L;
+        }
+        BigInteger ke = new BigInteger(1, state.keBytes);
+        BigInteger t1 = hash1(idUtf8, HID_ENC).add(ke).mod(SM9PureMath.N);
+        if (t1.signum() == 0) {
+            return 0L;
+        }
+        BigInteger t2 = ke.multiply(t1.modInverse(SM9PureMath.N)).mod(SM9PureMath.N);
+        G2Point de = SM9PureMath.P2.mul(t2);
+        long h = nextHandle.incrementAndGet();
+        encKeys.put(Long.valueOf(h), new EncKeyState(de, state.ppube));
+        return h;
+    }
+
+    @Override
+    public void encKeyFree(long encKey) {
+        EncKeyState state = encKeys.remove(Long.valueOf(encKey));
+        if (state != null) {
+            state.wipe();
+        }
+    }
+
+    @Override
+    public int encKeyInfoEncryptToPem(long encKey, byte[] passUtf8, byte[] fileUtf8) {
+        EncKeyState state = encKeys.get(Long.valueOf(encKey));
+        if (state == null || state.de == null || !SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0;
+        }
+        byte[] deOctets = state.de.toUncompressedOctets();
+        byte[] inner = SM9PurePrimitives.derSeq(
+            SM9PurePrimitives.derBitOctets(deOctets),
+            SM9PurePrimitives.derBitOctets(state.ppube.toUncompressedOctets()));
+        try {
+            byte[] epki = SM9PurePrimitives.encryptPkcs8ToDer(
+                SM9PurePrimitives.OID_SM9_ENCRYPT,
+                null,
+                inner,
+                passUtf8,
+                SECURE_RANDOM);
+            return SM9PurePrimitives.writePemFile(
+                fileUtf8, SM9PurePrimitives.PEM_ENC_PRIVATE_KEY, epki, true);
+        } finally {
+            Arrays.fill(deOctets, (byte) 0);
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    @Override
+    public long encKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) {
+        if (!SM9PurePrimitives.checkPasswordBytes(passUtf8)) {
+            return 0L;
+        }
+        byte[] epki = SM9PurePrimitives.readPemFile(fileUtf8, SM9PurePrimitives.PEM_ENC_PRIVATE_KEY, 1024);
+        if (epki == null) {
+            return 0L;
+        }
+        byte[] inner = SM9PurePrimitives.decryptPkcs8FromDer(
+            epki, passUtf8, SM9PurePrimitives.OID_SM9_ENCRYPT, null);
+        if (inner == null) {
+            return 0L;
+        }
+        try {
+            DerReader top = new DerReader(inner, 0, inner.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd()) {
+                return 0L;
+            }
+            G2Point de = G2Point.fromUncompressedOctets(seq.readBitOctets());
+            G1Point ppube = G1Point.fromUncompressedOctets(seq.readBitOctets());
+            if (!seq.isAtEnd() || de == null || ppube == null) {
+                return 0L;
+            }
+            long h = nextHandle.incrementAndGet();
+            encKeys.put(Long.valueOf(h), new EncKeyState(de, ppube));
+            return h;
+        } catch (IOException ex) {
+            return 0L;
+        } finally {
+            Arrays.fill(inner, (byte) 0);
+        }
+    }
+
+    private static boolean isAllZero(byte[] buf, int len) {
+        int acc = 0;
+        for (int i = 0; i < len; i++) {
+            acc |= (buf[i] & 0xff);
+        }
+        return acc == 0;
+    }
+
+    @Override
+    public byte[] encrypt(long masterPublicKey, byte[] idUtf8, byte[] plaintext) {
+        EncMasterState mpkState = encMasters.get(Long.valueOf(masterPublicKey));
+        if (mpkState == null || idUtf8 == null || idUtf8.length == 0
+            || plaintext == null || plaintext.length == 0
+            || plaintext.length > SM9NativeBridge.SM9_MAX_PLAINTEXT_SIZE) {
+            return null;
+        }
+        int inLen = plaintext.length;
+        // 与 GmSSL sm9_do_encrypt 严格一致：KDF 派生固定 255 + 32 = 287 字节（K1 为前 inLen 字节，K2 为 K[inLen .. inLen+31]）！
+        int kdfLen = SM9NativeBridge.SM9_MAX_PLAINTEXT_SIZE + 32;
+        G1Point q = SM9PureMath.P1.mul(hash1(idUtf8, HID_ENC)).add(mpkState.ppube);
+        Fp12 g = SM9PureMath.pairing(SM9PureMath.P2, mpkState.ppube);
+
+        G1Point c1;
+        byte[] c1Octets;
+        byte[] k;
+        while (true) {
+            BigInteger r = randomScalar();
+            c1 = q.mul(r);
+            c1Octets = c1.toUncompressedOctets();
+            byte[] c1Xy = Arrays.copyOfRange(c1Octets, 1, 65);
+            byte[] wBytes = g.pow(r).toBytes();
+            k = SM9PurePrimitives.sm3Kdf(c1Xy, wBytes, idUtf8, kdfLen);
+            Arrays.fill(wBytes, (byte) 0);
+            if (!isAllZero(k, inLen)) {
+                break;
+            }
+            Arrays.fill(k, (byte) 0);
+        }
+
+        try {
+            byte[] c2 = new byte[inLen];
+            for (int i = 0; i < inLen; i++) {
+                c2[i] = (byte) (plaintext[i] ^ k[i]);
+            }
+            byte[] c3 = SM9PurePrimitives.hmacSm3(k, inLen, 32, c2, 0, inLen);
+            return SM9PurePrimitives.derSeq(
+                SM9PurePrimitives.derSmallInt(0),
+                SM9PurePrimitives.derBitOctets(c1Octets),
+                SM9PurePrimitives.derOctetString(c3),
+                SM9PurePrimitives.derOctetString(c2));
+        } finally {
+            Arrays.fill(k, (byte) 0);
+        }
+    }
+
+    @Override
+    public byte[] decrypt(long encKey, byte[] idUtf8, byte[] ciphertext) {
+        EncKeyState keyState = encKeys.get(Long.valueOf(encKey));
+        if (keyState == null || keyState.de == null || idUtf8 == null || idUtf8.length == 0
+            || ciphertext == null || ciphertext.length == 0
+            || ciphertext.length > SM9NativeBridge.SM9_MAX_CIPHERTEXT_SIZE) {
+            return null;
+        }
+        byte[] k = null;
+        try {
+            DerReader top = new DerReader(ciphertext, 0, ciphertext.length);
+            DerReader seq = top.readSequence();
+            if (!top.isAtEnd() || seq.readSmallInt() != 0) {
+                return null;
+            }
+            byte[] c1Octets = seq.readBitOctets();
+            byte[] c3 = seq.readOctetString();
+            byte[] c2 = seq.readOctetString();
+            if (!seq.isAtEnd() || c1Octets.length != 65 || c3.length != 32
+                || c2.length == 0 || c2.length > SM9NativeBridge.SM9_MAX_PLAINTEXT_SIZE) {
+                return null;
+            }
+            G1Point c1 = G1Point.fromUncompressedOctets(c1Octets);
+            if (c1 == null) {
+                return null;
+            }
+
+            int kdfLen = SM9NativeBridge.SM9_MAX_PLAINTEXT_SIZE + 32;
+            byte[] c1Xy = Arrays.copyOfRange(c1Octets, 1, 65);
+            byte[] wBytes = SM9PureMath.pairing(keyState.de, c1).toBytes();
+            k = SM9PurePrimitives.sm3Kdf(c1Xy, wBytes, idUtf8, kdfLen);
+            Arrays.fill(wBytes, (byte) 0);
+            if (isAllZero(k, c2.length)) {
+                return null;
+            }
+
+            byte[] mac = SM9PurePrimitives.hmacSm3(k, c2.length, 32, c2, 0, c2.length);
+            int diff = 0;
+            for (int i = 0; i < 32; i++) {
+                diff |= (mac[i] ^ c3[i]) & 0xff;
+            }
+            Arrays.fill(mac, (byte) 0);
+            if (diff != 0) {
+                return null;
+            }
+
+            byte[] plain = new byte[c2.length];
+            for (int i = 0; i < c2.length; i++) {
+                plain[i] = (byte) (c2[i] ^ k[i]);
+            }
+            return plain;
+        } catch (IOException ex) {
+            return null;
+        } finally {
+            if (k != null) {
+                Arrays.fill(k, (byte) 0);
+            }
+        }
+    }
+}

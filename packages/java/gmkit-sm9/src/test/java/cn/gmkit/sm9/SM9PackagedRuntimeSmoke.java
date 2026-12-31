@@ -17,6 +17,15 @@ public final class SM9PackagedRuntimeSmoke {
         if (!SM9.isAvailable()) {
             throw new IllegalStateException(SM9.nativeLoadErrorMessage());
         }
+        String expectedVersion = System.getProperty("gmkit.sm9.expectVersion");
+        if (expectedVersion != null && !expectedVersion.trim().isEmpty()) {
+            String actualVersion = SM9.nativeVersion();
+            if (actualVersion == null || !actualVersion.contains(expectedVersion.trim())) {
+                throw new IllegalStateException(
+                    "Unexpected SM9 backend version: expected substring [" + expectedVersion
+                        + "], got [" + actualVersion + "]");
+            }
+        }
 
         String[] identities = {"用户-发布", "release-😊", "  spaced-release  ", "release\u0000id"};
         byte[] message = "gmkit-sm9-packaged-runtime".getBytes(StandardCharsets.UTF_8);
@@ -83,6 +92,6 @@ public final class SM9PackagedRuntimeSmoke {
             throw new IllegalStateException("Closed SM9 handle must reject native operations");
         }
 
-        System.out.println("SM9 packaged runtime passed: " + SM9.nativePlatform());
+        System.out.println("SM9 packaged runtime passed: " + SM9.nativePlatform() + " [" + SM9.nativeVersion() + "]");
     }
 }

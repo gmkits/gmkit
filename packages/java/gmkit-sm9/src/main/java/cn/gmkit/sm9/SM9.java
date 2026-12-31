@@ -25,16 +25,16 @@ public final class SM9 {
      * @return 已加载返回 {@code true}
      */
     public static boolean isAvailable() {
-        return SM9NativeBridge.isAvailable();
+        return SM9Dispatcher.isAvailable();
     }
 
     /**
-     * 返回 native 桥接版本标识。
+     * 返回当前激活的 SM9 后端版本标识（如 JNI、FFM 或零警告 Pure-Java）。
      *
      * @return 版本标识
      */
     public static String nativeVersion() {
-        return SM9NativeBridge.VERSION;
+        return SM9Dispatcher.version();
     }
 
     /**
@@ -46,16 +46,16 @@ public final class SM9 {
      * @return native 平台标识
      */
     public static String nativePlatform() {
-        return SM9NativeBridge.platform();
+        return SM9Dispatcher.platform();
     }
 
     /**
      * 返回 native 库加载失败的诊断消息。
      *
-     * @return 加载失败消息；native 已可用时返回 {@code null}
+     * @return 加载失败消息；后端已可用时返回 {@code null}
      */
     public static String nativeLoadErrorMessage() {
-        return SM9NativeBridge.loadErrorMessage();
+        return SM9Dispatcher.loadErrorMessage();
     }
 
     // ---------------------------------------------------------------------

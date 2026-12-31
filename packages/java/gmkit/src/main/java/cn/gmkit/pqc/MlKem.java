@@ -71,6 +71,11 @@ public final class MlKem {
      */
     public static KemEncapsulation encapsulate(MlKemVariant variant, byte[] publicKey) {
         Checks.requireNonNull(variant, "ML-KEM variant");
+        Bytes.requireLength(publicKey, variant.publicKeyLength(), variant.name() + " publicKey");
+        KemEncapsulation jcaEnc = PqcJcaBridge.tryEncapsulateRandom(variant, publicKey);
+        if (jcaEnc != null) {
+            return jcaEnc;
+        }
         byte[] rand = new byte[ENCAPSULATE_SEED_LENGTH];
         GmSecurityContexts.defaults().secureRandom().nextBytes(rand);
         return encapsulate(variant, publicKey, rand);
@@ -116,6 +121,10 @@ public final class MlKem {
         Checks.requireNonNull(variant, "ML-KEM variant");
         Bytes.requireLength(secretKey, variant.secretKeyLength(), variant.name() + " secretKey");
         Bytes.requireLength(ciphertext, variant.ciphertextLength(), variant.name() + " ciphertext");
+        byte[] jcaSecret = PqcJcaBridge.tryDecapsulate(variant, secretKey, ciphertext);
+        if (jcaSecret != null) {
+            return jcaSecret;
+        }
         try {
             MLKEMPrivateKeyParameters priv = new MLKEMPrivateKeyParameters(variant.bcParams(), secretKey);
             MLKEMExtractor extractor = new MLKEMExtractor(priv);

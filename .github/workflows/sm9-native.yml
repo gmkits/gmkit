@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             packages/java/pom.xml
@@ -116,5 +116,5 @@ jobs:
               glibc_ver=$(getconf GNU_LIBC_VERSION)
               echo "Baseline container libc: $glibc_ver"
               test "$glibc_ver" = "glibc 2.34"
-              java -Dgmkit.sm9.requireNative=true -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
+              java -Dgmkit.sm9.requireNative=true -Dgmkit.sm9.expectVersion=JNI -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
             '

@@ -95,6 +95,12 @@ public final class MlDsa {
         Bytes.requireLength(secretKey, variant.secretKeyLength(), variant.name() + " secretKey");
         Bytes.requireNonNull(message, variant.name() + " message");
         validateContext(context);
+        if (!deterministic && (context == null || context.length == 0)) {
+            byte[] jcaSig = PqcJcaBridge.trySignHedgedNoContext(variant, secretKey, message);
+            if (jcaSig != null) {
+                return jcaSig;
+            }
+        }
 
         try {
             MLDSAPrivateKeyParameters priv = new MLDSAPrivateKeyParameters(variant.bcParams(), secretKey);
@@ -154,6 +160,12 @@ public final class MlDsa {
         validateContext(context);
         if (signature.length != variant.signatureLength()) {
             return false;
+        }
+        if (context == null || context.length == 0) {
+            Boolean jcaVerified = PqcJcaBridge.tryVerifyNoContext(variant, publicKey, message, signature);
+            if (jcaVerified != null) {
+                return jcaVerified.booleanValue();
+            }
         }
         try {
             MLDSAPublicKeyParameters pub = new MLDSAPublicKeyParameters(variant.bcParams(), publicKey);

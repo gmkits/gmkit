@@ -28,6 +28,10 @@ public final class Hkdf {
         Checks.requireNonNull(hash, "HKDF hash");
         Bytes.requireNonNull(ikm, "HKDF ikm");
         byte[] effectiveSalt = (salt != null && salt.length > 0) ? salt : new byte[hash.digestLength()];
+        byte[] jcaPrk = HkdfJcaBridge.tryExtract(hash, ikm, effectiveSalt);
+        if (jcaPrk != null) {
+            return jcaPrk;
+        }
         return hmac(hash, effectiveSalt, ikm);
     }
 
@@ -58,6 +62,10 @@ public final class Hkdf {
         }
 
         byte[] safeInfo = info != null ? info : new byte[0];
+        byte[] jcaOkm = HkdfJcaBridge.tryExpand(hash, prk, safeInfo, length);
+        if (jcaOkm != null) {
+            return jcaOkm;
+        }
         int blocks = (length + hashLen - 1) / hashLen;
         byte[] okm = new byte[blocks * hashLen];
         byte[] prev = new byte[0];
@@ -92,6 +100,20 @@ public final class Hkdf {
      * @throws GmkitException 参数为空或 {@code length} 越界时抛出
      */
     public static byte[] derive(HkdfHash hash, byte[] ikm, byte[] salt, byte[] info, int length) {
+        Checks.requireNonNull(hash, "HKDF hash");
+        Bytes.requireNonNull(ikm, "HKDF ikm");
+        int maxLen = 255 * hash.digestLength();
+        if (length < 1 || length > maxLen) {
+            throw new GmkitException(Messages.bilingual(
+                "HKDF 输出长度必须在 1.." + maxLen + " 字节之间，实际为 " + length,
+                "Invalid HKDF length: expected 1.." + maxLen + ", got " + length));
+        }
+        byte[] effectiveSalt = (salt != null && salt.length > 0) ? salt : new byte[hash.digestLength()];
+        byte[] safeInfo = info != null ? info : new byte[0];
+        byte[] jcaDerived = HkdfJcaBridge.tryDerive(hash, ikm, effectiveSalt, safeInfo, length);
+        if (jcaDerived != null) {
+            return jcaDerived;
+        }
         byte[] prk = extract(hash, ikm, salt);
         return expand(hash, prk, info, length);
     }

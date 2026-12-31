@@ -46,7 +46,7 @@ public final class SM9SignKey implements AutoCloseable {
         SM9Checks.requireNonBlank(file, "file");
         lock.readLock().lock();
         try {
-            int code = SM9NativeBridge.sm9SignKeyInfoEncryptToPem(handleLocked(), password, file);
+            int code = SM9Dispatcher.sm9SignKeyInfoEncryptToPem(handleLocked(), password, file);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.pemIo("sign key export", file));
             }
@@ -65,10 +65,10 @@ public final class SM9SignKey implements AutoCloseable {
      * @throws SM9Exception native 不可用、参数无效、口令错误或 PEM 读取失败时抛出
      */
     public static SM9SignKey importEncryptedPrivateKeyInfoPem(String password, String file, String id) {
-        SM9NativeBridge.requireAvailable();
+        SM9Dispatcher.requireAvailable();
         SM9Checks.requireNonBlank(password, "password");
         SM9Checks.requireNonBlank(file, "file");
-        long handle = SM9NativeBridge.sm9SignKeyInfoDecryptFromPem(password, file);
+        long handle = SM9Dispatcher.sm9SignKeyInfoDecryptFromPem(password, file);
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.pemIo("sign key import", file));
         }
@@ -97,7 +97,7 @@ public final class SM9SignKey implements AutoCloseable {
                 long toFree = handle;
                 handle = 0L;
                 closed = true;
-                SM9NativeBridge.sm9SignKeyFree(toFree);
+                SM9Dispatcher.sm9SignKeyFree(toFree);
             } else {
                 handle = 0L;
                 closed = true;

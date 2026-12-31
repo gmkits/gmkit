@@ -21,8 +21,8 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 
 | 里程碑 | 核心交付内容 | 兼容性边界 |
 |:--|:--|:--|
-| **`0.10.3`（当前基线）** | 开放 TS 多子路径 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 与 Java 子包 `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`；交付 `AES-256-GCM`、`ChaCha20/XChaCha20-Poly1305`、`SHA-3/SHAKE`、`HKDF/PBKDF2/Argon2id`、`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519` 与 `GMH1` 混合加密；接入 Node 24+ 与 WebCrypto 原生优先适配层；Java 切换至 `bcprov-jdk18on:1.87` 多版本构件并消除 Java 8 基线编译警告 | 新增模块直接锁定 `1.0` Bytes-First 契约；`0.10.x` 国密调用与 JDK 8 字节码基线保持向后兼容 |
-| **`0.11.0`（下一迭代）** | 落地纯 Rust 自包含 `SM9` 引擎（单 `cdylib` 同时导出 FFM C-ABI 与 JNI，并编译 `.wasm` 开放 TS `gmkitx/sm9`）；Java 升级为 `Multi-Release JAR`（`JDK 9 / 11 / 22 FFM / 25 JCA PQC`）并通过 `Module.isNativeAccessEnabled()` + 纯 Java `SM9` 回退实现 JDK 8~25 全版本零受限警告；补齐 `P-384/P-521`、`Ed25519/Ed448/X448`、`RSA-OAEP/PSS`、通用 `PKCS#8`/`SPKI` PEM 与流式对称接口 | 增量扩展，不破坏 `0.10.3` 已交付接口，继续保留 JDK 8 根字节码兼容 |
+| **`0.10.3`（当前基线）** | 开放 TS 多子路径 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 与 Java 子包 `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`；交付 `AES-256-GCM`、`ChaCha20/XChaCha20-Poly1305`、`SHA-3/SHAKE`、`HKDF/PBKDF2/Argon2id`、`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519` 与 `GMH1` 混合加密；接入 Node 24+ 与 WebCrypto 原生优先适配层；Java 全面落地 `bcprov-jdk18on:1.87` 与 `Multi-Release JAR`（`JDK 9 / 11 / 22 FFM / 25 JCA PQC`）及 `Module.isNativeAccessEnabled()` + 纯 Java `SM9` 零警告回退 | 新增模块直接锁定 `1.0` Bytes-First 契约；`0.10.x` 国密调用与 JDK 8 根字节码基线保持向后兼容 |
+| **`0.11.0`（下一迭代）** | 落地纯 Rust 自包含 `SM9` 引擎（单 `cdylib` 替代 `libgmssl` + `libgmkitsm9` 双库，同时服务 JDK 22+ FFM 与 JDK 8~21 JNI，并同源编译 `.wasm` 开放 TS `gmkitx/sm9`）；补齐 `P-384/P-521`、`Ed25519/Ed448/X448`、`RSA-OAEP/PSS`、通用 `PKCS#8`/`SPKI` PEM 与流式对称接口 | 增量扩展，不破坏 `0.10.3` 已交付接口，继续保留 JDK 8 根字节码兼容 |
 | **`1.0.0`（正式稳定版）** | 移除无算法前缀旧别名、`export default`、启发式 `autoDecodeString`/`decodeAuto`；默认 `RNGPolicy` 切换为 `'strict'`；`SM4` 移除隐式默认 `ECB`；未认证块模式与 `SHA-1`、`no-Z` 迁入显式 `legacy` 命名空间；SM2 空 `userId: ''` 对齐 `GM/T 0009-2023`（`ENTL = 0`） | 主版本破坏性切分，此后锁定 `1.x` 语义化兼容承诺 |
 
 </ApiTable>
@@ -60,19 +60,19 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 
 认证绑定附加数据为 `effectiveAad = header(5B) || encapsulatedKey || uint32BE(aad.length) || aad`，在 `vectors/interop.json` 中由 Java 与 TypeScript 双向验证。
 
-## Java `Multi-Release JAR`、JDK 22+ FFM 零警告适配与纯 Rust `SM9` 规划
+## Java `Multi-Release JAR` 与 JDK 22+ FFM 零警告架构（`0.10.3` 已内置）及 `0.11.0` 纯 Rust `SM9` 规划
 
-自 `0.10.3` 切换至 `bcprov-jdk18on:1.87` 并消除 `-source 8` 编译警告后，`0.11.0` 将在不放弃 JDK 8 兼容性的前提下，把 `cn.gmkit:gmkit` 与 `cn.gmkit:gmkit-sm9` 全面升级为多版本 `Multi-Release JAR`，并用纯 Rust 重构跨端 `SM9` 核心：
+自 `0.10.3` 起，`cn.gmkit:gmkit` 与 `cn.gmkit:gmkit-sm9` 已在不放弃 JDK 8 兼容性的前提下全面构建为标准 `Multi-Release JAR`（底层配合 `bcprov-jdk18on:1.87` 与 `-Xlint:-options` 编译零警告），并在 `0.11.0` 进一步将原生层收敛为纯 Rust 一源三端核心：
 
 <ApiTable label="GMKit Java Multi-Release JAR 版本分层与零警告路由" min-width="72rem">
 
 | JAR 层级 | 激活运行时 | 关键 JEP | 主包 `cn.gmkit:gmkit` 加速策略 | `cn.gmkit:gmkit-sm9` 桥接与零警告策略 |
 |:--|:--|:--|:--|:--|
-| 根目录 `/` | **JDK 8~21** | Java SE 8 (`major=52`) | JCA `AES/GCM/NoPadding`、`SHA-2` + `bcprov-jdk18on` | **JDK 8~21** 走 **Rust JNI**（该区间 JVM 无原生受限警告） |
-| `META-INF/versions/9/` | **JDK 9+** | JEP 238 / JEP 261 | 显式 `module-info.class`、JCA 原生 `SHA3-*` | 显式 `module-info.class` + `Cleaner` 句柄兜底管理 |
+| 根目录 `/` | **JDK 8~21** | Java SE 8 (`major=52`) | JCA `AES/GCM/NoPadding`、`SHA-2` + `bcprov-jdk18on` | **JDK 8~21** 走 **JNI**（该区间 JVM 无原生受限警告） |
+| `META-INF/versions/9/` | **JDK 9+** | JEP 238 / JEP 261 | 显式 `module-info.class`、JCA 原生 `SHA3-*` | 显式 `module-info.class` |
 | `META-INF/versions/11/` | **JDK 11+** | JEP 324 / JEP 329 | `X25519` 委托 JCA `KeyAgreement`；`ChaCha20-Poly1305` 委托 JCA `Cipher` | 复用 JDK 9 模块层 |
-| `META-INF/versions/22/` | **JDK 22+** | **JEP 454（FFM 正式转正）** | 复用 JDK 11 JCA 层 | **切换至 Panama FFM（`java.lang.foreign`）**：检测 `Module.isNativeAccessEnabled()`，已授权时走 FFM 调 Rust `cdylib`，未传 `--enable-native-access` 时自动走内置纯 Java `SM9` 引擎，**消除 `WARNING: A restricted method...` 控制台告警** |
-| `META-INF/versions/25/` | **JDK 25 LTS+** | JEP 496 / 497 / 510 | `MlKem`、`MlDsa`、`Hkdf(SHA-2)` 直接委托 JDK 25 标准 JCA `KEM` / `Signature` / `KDF` | 复用 JDK 22 FFM 与零警告权限感知层 |
+| `META-INF/versions/22/` | **JDK 22+** | **JEP 454（FFM 正式转正）** | 复用 JDK 11 JCA 层 | **切换至 Panama FFM（`java.lang.foreign`）**：检测 `Module.isNativeAccessEnabled()`，已授权时走 FFM 直连 `gmkit_sm9_*` C-ABI，未传 `--enable-native-access` 裸跑时自动走内置纯 Java `SM9` 引擎（与 GmSSL PEM/签名/密文逐字节互通），**消除 `WARNING: A restricted method...` 控制台告警** |
+| `META-INF/versions/25/` | **JDK 25 LTS+** | JEP 496 / 497 / 510 | `MlKem`、`MlDsa`、`Hkdf(SHA-2)`、`HmacSHA3-*` 直接委托 JDK 25 标准 JCA `KEM` / `Signature` / `KDF` / `Mac` | 复用 JDK 22 FFM 与零警告权限感知层 |
 
 </ApiTable>
 
