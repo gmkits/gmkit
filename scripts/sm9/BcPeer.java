@@ -14,14 +14,17 @@ import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.gm.GMObjectIdentifiers;
+import org.bouncycastle.asn1.gm.SM9Cipher;
 import org.bouncycastle.asn1.gm.SM9Signature;
 import org.bouncycastle.asn1.pkcs.EncryptedPrivateKeyInfo;
 import org.bouncycastle.asn1.pkcs.PBES2Parameters;
 import org.bouncycastle.asn1.pkcs.PBKDF2Params;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.crypto.InvalidCipherTextException;
 import org.bouncycastle.crypto.SecretWithEncapsulation;
 import org.bouncycastle.crypto.digests.SM3Digest;
+import org.bouncycastle.crypto.engines.SM9Engine;
 import org.bouncycastle.crypto.generators.PKCS5S2ParametersGenerator;
 import org.bouncycastle.crypto.kems.SM9KEMExtractor;
 import org.bouncycastle.crypto.kems.SM9KEMGenerator;
@@ -40,6 +43,7 @@ import org.bouncycastle.util.io.pem.PemReader;
 public final class BcPeer {
     private static final BouncyCastleProvider BC = new BouncyCastleProvider();
     private static final byte[] MSG = "gmkit-sm9".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] LONG_MSG = "GMKit SM9 multi-block interop test data".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] ALICE = "Alice".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] BOB = "Bob".getBytes(StandardCharsets.US_ASCII);
     private static final int KEY_BITS = 256;
@@ -122,13 +126,20 @@ public final class BcPeer {
         }
     }
 
-    private static void kem(Path dir) throws Exception {
+    private static SM9EncPrivateKeyParameters recipient(Path dir, int usage) throws Exception {
         byte[] encoded = point(ASN1Sequence.getInstance(pem(dir.resolve("enc-public.pem"))), 0);
         SM9EncMasterPublicKeyParameters master = SM9EncMasterPublicKeyParameters.fromEncoded(encoded);
         byte[] key = userPoint(dir.resolve("enc-user.pem"), GMObjectIdentifiers.sm9encrypt, encoded);
-        SM9EncPrivateKeyParameters bob = SM9EncPrivateKeyParameters.fromEncoded(key, master, BOB,
-            SM9EncMasterPrivateKeyParameters.HID, SM9EncPrivateKeyParameters.USAGE_KEM);
-        Arrays.fill(key, (byte) 0);
+        try {
+            return SM9EncPrivateKeyParameters.fromEncoded(key, master, BOB, SM9EncMasterPrivateKeyParameters.HID, usage);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private static void kem(Path dir) throws Exception {
+        SM9EncPrivateKeyParameters bob = recipient(dir, SM9EncPrivateKeyParameters.USAGE_KEM);
+        SM9EncMasterPublicKeyParameters master = bob.getMasterPublicKey();
         // BC's KEM sends X || Y. GMKit includes the uncompressed point prefix.
         try {
             byte[] raw = Files.readAllBytes(dir.resolve("kem.raw"));
@@ -159,10 +170,79 @@ public final class BcPeer {
         }
     }
 
+    // GMKit stores DER { EnType, BIT STRING 04|X|Y, C3, C2 }. BC's engine accepts X|Y|C3|C2.
+    private static byte[] ibeWire(Path file, int type, int c2Length) throws Exception {
+        SM9Cipher ct = SM9Cipher.getInstance(Files.readAllBytes(file));
+        byte[] c1 = ct.getC1();
+        check(ct.getEnType() == type && c1.length == 65 && c1[0] == 4
+            && ct.getC3().length == 32 && ct.getC2().length == c2Length, "Rust IBE encoding " + file);
+        return org.bouncycastle.util.Arrays.concatenate(Arrays.copyOfRange(c1, 1, 65), ct.getC3(), ct.getC2());
+    }
+
+    private static void exchangeCipher(Path dir, SM9EncPrivateKeyParameters bob,
+                                       String name, int type, byte[] message) throws Exception {
+        boolean stream = type == SM9Cipher.EN_TYPE_STREAM;
+        int size = stream ? message.length : 16 * (1 + message.length / 16);
+        SM9Engine engine = new SM9Engine(stream ? SM9Engine.Mode.STREAM : SM9Engine.Mode.SM4);
+        engine.init(false, bob);
+        byte[] input = ibeWire(dir.resolve(name), type, size);
+        check(Arrays.equals(message, engine.processBlock(input, 0, input.length)), "BC decrypt " + name);
+
+        engine.init(true, bob.getMasterPublicKey().getUserPublicKey(BOB));
+        byte[] wire = engine.processBlock(message, 0, message.length);
+        check(wire.length == 96 + size, "BC IBE encoding " + name);
+        byte[] c1 = org.bouncycastle.util.Arrays.prepend(Arrays.copyOf(wire, 64), (byte) 4);
+        SM9Cipher ciphertext = new SM9Cipher(type, c1, Arrays.copyOfRange(wire, 64, 96),
+            Arrays.copyOfRange(wire, 96, wire.length));
+        Files.write(dir.resolve("bc-" + name), ciphertext.getEncoded("DER"));
+    }
+
+    private static void reject(SM9Engine engine, byte[] input, String reason) throws Exception {
+        try {
+            engine.processBlock(input, 0, input.length);
+            throw new AssertionError("Unexpected BC acceptance of " + reason);
+        } catch (InvalidCipherTextException expected) {
+            // The lightweight API uses the same checked exception for unsupported message sizes.
+        }
+    }
+
+    private static void ibe(Path dir) throws Exception {
+        SM9EncPrivateKeyParameters bob = recipient(dir, SM9EncPrivateKeyParameters.USAGE_DECRYPTION);
+        SM9EncMasterPublicKeyParameters master = bob.getMasterPublicKey();
+        SM9Engine stream = new SM9Engine(SM9Engine.Mode.STREAM);
+        try {
+            exchangeCipher(dir, bob, "xor.der", SM9Cipher.EN_TYPE_STREAM, MSG);
+            exchangeCipher(dir, bob, "xor-long.der", SM9Cipher.EN_TYPE_STREAM, LONG_MSG);
+            exchangeCipher(dir, bob, "ecb-long.der", SM9Cipher.EN_TYPE_SM4, LONG_MSG);
+            stream.init(false, bob);
+            byte[] legacy = ibeWire(dir.resolve("legacy.der"), SM9Cipher.EN_TYPE_STREAM, MSG.length);
+            reject(stream, legacy, "legacy HMAC-SM3");
+        } finally {
+            bob.destroy();
+        }
+
+        // These are BC 1.87 API constraints, not protocol requirements.
+        byte[] compressed = Files.readAllBytes(dir.resolve("compressed.der"));
+        check(point(ASN1Sequence.getInstance(compressed), 1).length == 33, "compressed Rust C1");
+        try {
+            SM9Cipher.getInstance(compressed);
+            throw new AssertionError("BC accepted compressed C1, update the interop profile");
+        } catch (IllegalArgumentException expected) {
+            // The same ciphertext has already passed decryption by Rust.
+        }
+        stream.init(true, master.getUserPublicKey(BOB));
+        reject(stream, new byte[16], "16-byte STREAM plaintext");
+        SM9Engine sm4 = new SM9Engine(SM9Engine.Mode.SM4);
+        sm4.init(true, master.getUserPublicKey(BOB));
+        reject(sm4, new byte[15], "15-byte SM4 plaintext");
+        check(sm4.processBlock(new byte[16], 0, 16).length == 96 + 32, "BC SM4 boundary");
+    }
+
     public static void main(String[] args) throws Exception {
         Path dir = Paths.get(args[0]);
         System.out.println(BC.getInfo());
         signatures(dir);
         kem(dir);
+        ibe(dir.resolve("ibe"));
     }
 }

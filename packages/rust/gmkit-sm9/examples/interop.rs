@@ -105,6 +105,53 @@ fn consume(dir: &Path, v1: bool) -> Result<()> {
     check(k.as_slice() == read("kem.key")?)
 }
 
+// BC 1.87 separates KEM and IBE key usage. Use a fresh master and a multi-block
+// message for the independent IBE peer, leaving the original parity fixtures alone.
+const LONG_MSG: &[u8; 39] = b"GMKit SM9 multi-block interop test data";
+const BC_IBE: [(&str, Scheme, &[u8]); 3] = [
+    ("xor.der", Scheme::Xor, MSG),
+    ("xor-long.der", Scheme::Xor, LONG_MSG),
+    ("ecb-long.der", Scheme::Ecb, LONG_MSG),
+];
+
+fn produce_bc(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let enc = EncMaster::generate()?;
+    let bob = enc.extract(BOB)?;
+    fs::write(dir.join("enc-public.pem"), enc.to_public_pem()?)?;
+    fs::write(dir.join("enc-user.pem"), bob.to_pem(PASS)?)?;
+    for (name, scheme, message) in BC_IBE {
+        let options = EncryptOptions {
+            scheme,
+            ..Default::default()
+        };
+        fs::write(dir.join(name), enc.encrypt(BOB, message, options)?)?;
+    }
+    let options = EncryptOptions {
+        compressed: true,
+        ..Default::default()
+    };
+    let compressed = enc.encrypt(BOB, MSG, options)?;
+    check(bob.decrypt(BOB, &compressed, DecryptOptions::default())? == MSG)?;
+    fs::write(dir.join("compressed.der"), compressed)?;
+    fs::write(dir.join("legacy.der"), enc.encrypt_legacy(BOB, MSG)?)?;
+    Ok(())
+}
+
+fn consume_bc(dir: &Path) -> Result<()> {
+    let bob = EncUser::from_pem(&fs::read(dir.join("enc-user.pem"))?, PASS)?;
+    for (name, scheme, message) in BC_IBE {
+        let options = DecryptOptions {
+            scheme,
+            ..Default::default()
+        };
+        let response = fs::read(dir.join(format!("bc-{name}")))?;
+        check(response != fs::read(dir.join(name))?)?;
+        check(bob.decrypt(BOB, &response, options)? == message)?;
+    }
+    Ok(())
+}
+
 fn from_hex(s: &str) -> Result<Vec<u8>> {
     if !s.is_ascii() || !s.len().is_multiple_of(2) {
         return Err("bad hex".into());
@@ -157,6 +204,8 @@ fn main() -> Result<()> {
     match args.next().as_deref() {
         Some("produce") => produce(dir),
         Some("consume") => consume(dir, false),
+        Some("produce-bc") => produce_bc(dir),
+        Some("consume-bc") => consume_bc(dir),
         Some("consume-v1") => consume(dir, true),
         Some("cases") => cases(dir),
         Some("kex-initiator") => kex(dir, true),

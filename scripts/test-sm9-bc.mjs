@@ -23,6 +23,8 @@ try {
     run('cargo', ['build', '--frozen', '-p', 'gmkit-sm9', '--release', '--example', 'interop'], { cwd: rust })
   }
   run(cli, [dir, 'produce'])
+  const ibe = join(dir, 'ibe')
+  run(cli, [ibe, 'produce-bc'])
   run('java', ['-cp', [dir, jar].join(delimiter), 'BcPeer', dir], { timeout: 120000 })
   // Require fresh BC outputs. Reusing Rust's own artifacts must not pass the reverse test.
   for (const name of ['sig.der', 'kem.raw', 'kem.key']) {
@@ -32,7 +34,9 @@ try {
     renameSync(after, before)
   }
   run(cli, [dir, 'consume'])
-  console.log('SM9 Rust ↔ Bouncy Castle signatures and KEM passed with explicit wire conversions')
+  run(cli, [ibe, 'consume-bc'])
+  console.log('SM9 Rust ↔ Bouncy Castle passed with explicit wire conversions: signatures, KEM, XOR (9/39 B), SM4-ECB (39 B)')
+  console.log('BC 1.87 profile checked: rejects legacy HMAC, compressed C1, 16 B STREAM and 15 B SM4')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
