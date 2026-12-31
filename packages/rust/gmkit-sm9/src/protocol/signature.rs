@@ -1,8 +1,8 @@
 use crate::keys::{HID_SIGN, h1, hash_scalar, random_scalar, scalar};
+use crate::math::{Fr, G1, G2, pairing};
 use crate::secret::guard;
 use crate::{Result, SignMaster, SignUser, der, points};
 use sm3::{Digest, Sm3};
-use sm9_core::{Fr, G1, G2, Group, fast_pairing};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -41,7 +41,7 @@ impl SignContext {
         compressed: bool,
     ) -> Result<Vec<u8>> {
         let d = guard(points::g1(user.private.as_ref())?);
-        let g = fast_pairing(G1::one(), user.public);
+        let g = pairing(G1::one(), user.public);
         loop {
             let r = guard(random()?);
             let power = guard(g.pow(r.value));
@@ -65,8 +65,8 @@ impl SignContext {
         if p.is_zero() {
             return Ok(false);
         }
-        let t = fast_pairing(G1::one(), master.public).pow(h);
-        let w = fast_pairing(s, p) * t;
+        let t = pairing(G1::one(), master.public).pow(h);
+        let w = pairing(s, p) * t;
         let computed = hash_scalar(self.0.chain_update(w.to_slice()))?;
         Ok(bool::from(computed.to_slice().ct_eq(&h.to_slice())))
     }

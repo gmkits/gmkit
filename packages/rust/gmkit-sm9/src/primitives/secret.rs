@@ -1,7 +1,7 @@
-//! Keep sensitive intermediate values in drop-guarded slots. sm9_core takes
+//! Keep sensitive intermediate values in drop-guarded slots. Arithmetic takes
 //! many arguments by value. Clearing our slots cannot cover copies made by
 //! callees, the compiler, or temporaries inside arithmetic expressions.
-use sm9_core::{Fr, G1, G2, Group, Gt};
+use crate::math::{Fr, G1, G2, Gt};
 use zeroize::{DefaultIsZeroes, Zeroizing};
 
 #[derive(Clone, Copy)]
@@ -45,7 +45,7 @@ mod tests {
         let mut scalar = guard(Fr::one());
         let mut first = guard(G1::one());
         let mut second = guard(G2::one());
-        let mut pair = guard(sm9_core::fast_pairing(first.value, second.value));
+        let mut pair = guard(crate::math::pairing(first.value, second.value));
         scalar.zeroize();
         first.zeroize();
         second.zeroize();
@@ -53,6 +53,6 @@ mod tests {
         assert!(scalar.value.is_zero());
         assert!(first.value.is_zero());
         assert!(second.value.is_zero());
-        assert_eq!(pair.value, Gt::one());
+        assert!(pair.value == Gt::one());
     }
 }

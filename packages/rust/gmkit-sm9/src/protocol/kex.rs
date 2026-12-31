@@ -1,9 +1,9 @@
 use crate::keys::{HID_ENC, h1, random_scalar, scalar};
+use crate::math::{Fr, G1, G2, pairing};
 use crate::protocol::kem::{check_length, kdf};
 use crate::secret::guard;
 use crate::{EncUser, Error, Result, points};
 use sm3::{Digest, Sm3};
-use sm9_core::{Fr, G1, G2, Group, fast_pairing};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -112,11 +112,11 @@ impl KexSession {
         let r = guard(scalar(p.r.as_ref())?);
         let d = guard(points::g2(p.private.as_ref())?);
         let a = Zeroizing::new(
-            guard(fast_pairing(p.master, G2::one()).pow(r.value))
+            guard(pairing(p.master, G2::one()).pow(r.value))
                 .value
                 .to_slice(),
         );
-        let pair = guard(fast_pairing(peer, d.value));
+        let pair = guard(pairing(peer, d.value));
         let b = Zeroizing::new(pair.value.to_slice());
         let g3 = Zeroizing::new(guard(pair.value.pow(r.value)).value.to_slice());
         let (ida, idb, ra, rb, g1, g2) = if self.initiator {

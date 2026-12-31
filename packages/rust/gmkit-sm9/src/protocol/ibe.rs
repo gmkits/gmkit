@@ -1,4 +1,5 @@
 use crate::keys::random_scalar;
+use crate::math::Fr;
 use crate::primitives::block::{block_decrypt, block_encrypt};
 use crate::protocol::kem::Derivation;
 use crate::{
@@ -8,7 +9,6 @@ use crate::{
 use hmac::KeyInit;
 use hmac::{Hmac, Mac};
 use sm3::{Digest, Sm3};
-use sm9_core::Fr;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 

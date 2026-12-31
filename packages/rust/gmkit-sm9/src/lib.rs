@@ -40,6 +40,7 @@ pub const MAX_SINGLE_IBE_CIPHERTEXT_BYTES: usize = MAX_SINGLE_IBE_PLAINTEXT_BYTE
 
 mod codec;
 mod keys;
+mod math;
 mod primitives;
 mod protocol;
 use codec::{der, points};

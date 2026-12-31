@@ -92,7 +92,7 @@ fn positive<'a>(reader: &mut Reader<'a>) -> Result<&'a [u8]> {
     }
 }
 
-fn master_scalar(reader: &mut Reader<'_>) -> Result<sm9_core::Fr> {
+fn master_scalar(reader: &mut Reader<'_>) -> Result<crate::math::Fr> {
     let raw = positive(reader)?;
     let start = 32usize.checked_sub(raw.len()).ok_or(Error::InvalidKey)?;
     let mut buf = Zeroizing::new([0u8; 32]);

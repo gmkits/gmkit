@@ -1,7 +1,7 @@
 //! The group is selected by the enclosing SM9 field, never inferred from size.
 //! In particular compressed G2 and uncompressed G1 both occupy 65 bytes.
+use crate::math::{G1, G2};
 use crate::{Error, Result, der};
-use sm9_core::{G1, G2, Group};
 
 pub(crate) fn g1(raw: &[u8]) -> Result<G1> {
     let point = match (raw.first(), raw.len()) {
@@ -9,8 +9,8 @@ pub(crate) fn g1(raw: &[u8]) -> Result<G1> {
         (Some(2 | 3), 33) => G1::from_compressed(raw),
         _ => return Err(Error::InvalidInput),
     }
-    .map_err(|_| Error::InvalidInput)?;
-    // A field parser may reduce a non-canonical integer. Require exact round trip.
+    .ok_or(Error::InvalidInput)?;
+    // Keep a canonical-encoding check at the wire boundary.
     if point.is_zero()
         || zeroize::Zeroizing::new(encode_g1(point, raw.len() == 33)).as_slice() != raw
     {
@@ -20,13 +20,12 @@ pub(crate) fn g1(raw: &[u8]) -> Result<G1> {
 }
 
 pub(crate) fn g2(raw: &[u8]) -> Result<G2> {
-    // sm9_core's AffineG2 constructor checks both curve and subgroup membership.
     let point = match (raw.first(), raw.len()) {
         (Some(4), 129) => G2::from_uncompressed(raw),
         (Some(2 | 3), 65) => G2::from_compressed(raw),
         _ => return Err(Error::InvalidInput),
     }
-    .map_err(|_| Error::InvalidInput)?;
+    .ok_or(Error::InvalidInput)?;
     if point.is_zero()
         || zeroize::Zeroizing::new(encode_g2(point, raw.len() == 65)).as_slice() != raw
     {

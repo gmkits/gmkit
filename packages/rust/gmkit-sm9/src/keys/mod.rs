@@ -1,9 +1,9 @@
 mod pem;
 
+use crate::math::{Fr, G1, G2};
 use crate::secret::guard;
 use crate::{Error, Result};
 use sm3::{Digest, Sm3};
-use sm9_core::{Fr, G1, G2, Group};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -148,8 +148,8 @@ impl EncUser {
             return Ok(false);
         }
         let d = guard(crate::points::g2(self.private.as_ref())?);
-        Ok(guard(sm9_core::fast_pairing(q, d.value)).value
-            == sm9_core::fast_pairing(self.public, G2::one()))
+        Ok(guard(crate::math::pairing(q, d.value)).value
+            == crate::math::pairing(self.public, G2::one()))
     }
 }
 
