@@ -10,6 +10,9 @@ export const DEFAULT_WIDTHS = [1440, 1280, 768, 390];
 export const DEFAULT_PAGES = [
   { id: 'home', category: 'home', path: '/', kind: 'vuepress', mobileNav: true },
   { id: 'guide', category: 'guide', path: '/guide/getting-started.html', kind: 'vuepress', mobileNav: true },
+  { id: 'ts-start', category: 'guide', path: '/guide/typescript.html', kind: 'vuepress', sample: 'getEnvReport()' },
+  { id: 'java-start', category: 'guide', path: '/guide/java.html', kind: 'vuepress', sample: 'class ManualJavaStartTest' },
+  { id: 'api', category: 'api', path: '/api/', kind: 'vuepress' },
   { id: 'ts-manual', category: 'ts-manual', path: '/manual/typescript/api/sm4.html', kind: 'vuepress', mobileNav: true },
   { id: 'java-manual', category: 'java-manual', path: '/manual/java/api/sm2.html', kind: 'vuepress', mobileNav: true },
   { id: 'typedoc-index', category: 'typedoc', path: '/api/typescript/latest/index.html', kind: 'typedoc' },
@@ -180,6 +183,37 @@ async function verifyMobileNavigation(page) {
     );
   }
 
+  return issues;
+}
+
+async function verifyHomeActions(page) {
+  const issues = [];
+  const preloaded = await page.evaluate(() => performance.getEntriesByType('resource')
+    .some(({ name }) => name.includes('/gmkit-search-')));
+  if (preloaded) issues.push('打开搜索前不应下载搜索索引');
+
+  await page.getByRole('button', { name: 'Maven', exact: true }).click();
+  const dependency = await page.locator('.gm-command code').textContent();
+  if (!dependency.includes('<artifactId>gmkit</artifactId>')) issues.push('Maven 安装示例未切换');
+  // 只在当前测试页记录复制内容，不写入运行者的剪贴板。
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text) => { window.copiedInstall = text; } },
+    });
+  });
+  await page.getByRole('button', { name: '复制安装代码' }).click();
+  if (await page.evaluate(() => window.copiedInstall) !== dependency) issues.push('复制内容与当前安装示例不符');
+
+  await page.getByRole('button', { name: '后量子', exact: true }).click();
+  const features = await page.locator('.gm-features').innerText();
+  if (!features.includes('ML-KEM') || features.includes('SM9')) issues.push('后量子筛选结果异常');
+
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('combobox', { name: '搜索文档' });
+  await search.fill('sm4Encrypt');
+  await page.getByRole('option').first().waitFor({ timeout: 5000 });
+  await search.press('Enter');
+  await page.waitForURL(/manual\/typescript\/api\/sm4\.html#.+/, { timeout: 5000 });
   return issues;
 }
 
@@ -445,9 +479,20 @@ export async function runLayoutChecks({
               issues.push(...metrics.scrollableProblems);
             }
 
+            if (entry.kind === 'vuepress') {
+              const samples = await page.locator('main pre').allTextContents();
+              if (samples.some(text => text.includes('@include:'))) issues.push('代码框中有未展开的示例引用');
+              if (entry.sample && !samples.some(text => text.includes(entry.sample))) {
+                issues.push('缺少入门示例 ' + entry.sample);
+              }
+            }
+
             if (width === 390 && entry.mobileNav) {
               const navIssues = await verifyMobileNavigation(page);
               issues.push(...navIssues);
+            }
+            if (entry.id === 'home' && (width === 390 || width === 1440)) {
+              issues.push(...await verifyHomeActions(page));
             }
           } catch (error) {
             issues.push(`页面检查执行异常: ${error instanceof Error ? error.message : String(error)}`);

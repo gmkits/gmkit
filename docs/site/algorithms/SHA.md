@@ -1,51 +1,41 @@
 ---
 title: SHA 系列密码杂凑算法
-description: 说明 gmkitx 的 SHA-1、SHA-256、SHA-384、SHA-512、HMAC 和增量状态边界。
+description: 对照 TypeScript 与 Java 的 SHA-2、SHA-3、SHAKE、HMAC 接口和输入输出，说明 SHA-1 兼容边界。
 icon: fingerprint
 order: 6
 category: [算法]
-tag: [SHA-1, SHA-256, SHA-384, SHA-512, HMAC]
+tag: [SHA-1, SHA-256, SHA-384, SHA-512, SHA-3, SHAKE, HMAC]
 ---
 
 # SHA 系列密码杂凑算法
 
-`gmkitx` 提供 SHA-1、SHA-256、SHA-384、SHA-512，以及 HMAC-SHA-256/384/512。Java 主包没有 `cn.gmkit.sha` 封装，Java 项目应直接使用 JDK `MessageDigest` 和 `Mac`。
-
-<div class="doc-path-grid doc-path-grid-compact">
-  <a class="doc-path-card" href="/manual/typescript/api/sha.html">
-    <span class="doc-path-label">gmkitx</span>
-    <strong>TypeScript SHA API</strong>
-    <small>一次性函数、四个增量类、HMAC、输出编码、状态和失败案例。</small>
-  </a>
-  <a class="doc-path-card" href="/api/java/">
-    <span class="doc-path-label">Java 8+</span>
-    <strong>Java API 范围</strong>
-    <small>GMKit Java 不封装 SHA；应用直接使用 JDK MessageDigest 与 Mac。</small>
-  </a>
-</div>
+Java 和 TypeScript 都提供 SHA-2、SHA-3、SHAKE 以及 HMAC-SHA2 和 HMAC-SHA3。TypeScript 还提供 SHA-1，供既有协议兼容使用。
 
 ## 算法选择
 
-<ApiTable label="SHA 能力与选择边界" min-width="68rem">
+<ApiTable class="language-matrix" label="SHA 算法对照表" min-width="60rem">
 
-| 算法 | gmkitx 一次性入口 | 增量类 | HMAC | 新协议定位 |
-|:--|:--|:--|:--|:--|
-| SHA-1 | `sha1` | `SHA1` | 不提供 | 已有碰撞攻击，只用于明确要求的旧协议 |
-| SHA-256 | `sha256` | `SHA256` | `hmacSha256` | 通用摘要与 HMAC |
-| SHA-384 | `sha384` | `SHA384` | `hmacSha384` | 需要更长摘要的既定协议 |
-| SHA-512 | `sha512` | `SHA512` | `hmacSha512` | 需要更长摘要的既定协议 |
+| 算法 | TypeScript | Java | 输出 |
+|:--|:--|:--|:--|
+| SHA-256 | `sha256`、`SHA256` | `Sha2.sha256` | 32 字节 |
+| SHA-384 | `sha384`、`SHA384` | `Sha2.sha384` | 48 字节 |
+| SHA-512 | `sha512`、`SHA512` | `Sha2.sha512` | 64 字节 |
+| HMAC-SHA2 | `hmacSha256`、`hmacSha384`、`hmacSha512` | `Sha2` 的同名方法 | 32、48 或 64 字节 |
+| SHA-3 | `sha3_256`、`sha3_384`、`sha3_512` | `Sha3` 的同名方法 | 32、48 或 64 字节 |
+| HMAC-SHA3 | `hmacSha3_256`、`hmacSha3_384`、`hmacSha3_512` | `Sha3` 的同名方法 | 32、48 或 64 字节 |
+| SHAKE | `shake128`、`shake256` | `Sha3.shake128`、`Sha3.shake256` | 双方约定字节数 |
+| SHA-1（旧协议） | `sha1`、`SHA1` | 主包未封装 | 20 字节 |
 
 </ApiTable>
 
-当前包不提供 SHA-224、SHA-3、HMAC-SHA-1 或 SHAKE。算法选择由外层协议决定，不应根据“输出越长越好”临时切换。
+TypeScript 从 [`gmkitx`](/manual/typescript/api/sha.html) 导入 SHA-1 和 SHA-2，从 [`gmkitx/kdf`](/manual/typescript/api/kdf.html) 导入 SHA-3 和 SHAKE。Java 使用 [`cn.gmkit.hash` 下的 Sha2 和 Sha3](/manual/java/api/hash.html)。两端都未提供 SHA-224 和 HMAC-SHA-1。
 
 ## 输入、输出和状态
 
-- 一次性函数接收 UTF-8 字符串或原始 `Uint8Array`。
-- Hex 是默认输出，Base64 通过 `SHAOptions.outputFormat` 选择。
-- 四个增量类都支持 `update`、`digest`、`reset`、`setOutputFormat` 和 `getOutputFormat`。
-- `digest()` 输出后自动建立新状态。连续调用两次 `digest()`，第二次得到的是空消息摘要，不是第一次结果的另一种编码。
-- 不同异步任务不能共享同一个增量实例；chunk 的划分不应改变最终摘要。
+- **TypeScript 的 SHA-1 与 SHA-2** 接收 UTF-8 字符串或 `Uint8Array`，默认输出 Hex，可选 Base64。四个增量类支持 `update`、`digest`、`reset`、`setOutputFormat` 和 `getOutputFormat`。
+- **增量状态** 在 `digest()` 后自动重置。连续调用两次时，第二次得到空消息摘要。不同异步任务应各自持有实例，分块方式不应改变最终结果。
+- **TypeScript 的 SHA-3 与 SHAKE** 使用 `Uint8Array` 输入和输出。Java 使用 `byte[]`，固定长度摘要另有 `*Hex` 方法。
+- **跨端比较** 时先将结果转成同一编码。对 SHAKE 还要指定相同的输出字节数，详见 [SHA-3 与密钥派生](/algorithms/KDF.html)。
 
 ## `abc` 固定结果
 
@@ -71,7 +61,8 @@ HMAC-SHA-256 的 RFC 4231 test case 1 使用 20 个 `0x0b` 字节作为 key、AS
 
 ## 验证依据
 
-- FIPS PUB 180-4
+- FIPS PUB 180-4、FIPS 202
 - RFC 4231
 - [TypeScript SHA 可执行案例](/manual/typescript/api/sha.html#可执行案例)
-- Java 示例由 JDK 标准 Provider 执行，不属于 `cn.gmkit:gmkit` API
+- [TypeScript SHA-3 与 SHAKE 示例](/manual/typescript/api/kdf.html#实测调用样例)
+- [Java SHA-2、SHA-3 与 SHAKE API](/manual/java/api/hash.html)

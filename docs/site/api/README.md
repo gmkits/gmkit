@@ -15,18 +15,18 @@ tag:
 
 # API 说明书
 
-按开发语言进入中文 API 说明，查询入口选择、参数约束、返回值、失败行为和可运行案例。只有核对历史制品的逐成员签名时，才需要生成签名索引。中文说明位于 `manual/<language>/api/`，本页和 `/api/<language>/` 是 API 门户入口。
+选择语言查看参数、默认值、返回值和错误处理。若需核对某个已发布版本的函数或类，可直接跳到[版本签名索引](#已发布版本签名索引)。
 
 <div class="doc-path-grid">
-  <a class="doc-path-card" href="/api/typescript/">
+  <a class="doc-path-card" href="/manual/typescript/api/">
     <span class="doc-path-label">npm / gmkitx</span>
     <strong>TypeScript API 说明书</strong>
-    <small><ApiPackageSummary package-id="typescript" />覆盖浏览器与 Node.js 的参数、状态、默认值和失败断言。</small>
+    <small>浏览器与 Node.js 的导入方式、选项、返回值和状态变化。</small>
   </a>
-  <a class="doc-path-card" href="/api/java/">
+  <a class="doc-path-card" href="/manual/java/api/">
     <span class="doc-path-label">Maven / cn.gmkit</span>
     <strong>Java API 说明书</strong>
-    <small><ApiPackageSummary package-id="java" />覆盖重载、Builder、Provider、异常和资源关闭。</small>
+    <small>主包和 SM9 独立包的类、重载、异常和资源管理。</small>
   </a>
   <a class="doc-path-card" href="/api/common.html">
     <span class="doc-path-label">双语言协议</span>
@@ -42,19 +42,24 @@ tag:
 
 ## 查一个 API 的顺序
 
-<ol class="doc-steps">
-  <li><strong>先选语言页</strong><span>确认应该使用函数、静态工具还是保存配置的实例。</span></li>
-  <li><strong>再看算法页</strong><span>核对完整签名、参数单位、编码、默认值、返回值和失败行为。</span></li>
-  <li><strong>最后跑案例</strong><span>同时运行成功断言与篡改、错误身份或错误 tag 等失败断言。</span></li>
-</ol>
+先选择模块，再核对参数单位、编码和返回类型。运行示例时，同时检查正确输入和错误身份、篡改数据或认证标签不匹配的情况。
 
-算法总览只负责标准、协议字段和双语言差异。语言 API 详解负责具体签名和案例，生成签名索引只负责核对公共成员，避免同一组参数在多处重复维护。
+| 模块 | TypeScript | Java |
+|:--|:--|:--|
+| 通用能力 | [类型、编码与随机源](/manual/typescript/api/common.html) | [核心工具与 Provider](/manual/java/api/core.html) |
+| 国密 | [SM2](/manual/typescript/api/sm2.html) · [SM3](/manual/typescript/api/sm3.html) · [SM4](/manual/typescript/api/sm4.html) · [ZUC](/manual/typescript/api/zuc.html) | [SM2](/manual/java/api/sm2.html) · [SM3](/manual/java/api/sm3.html) · [SM4](/manual/java/api/sm4.html) · [ZUC](/manual/java/api/zuc.html) · [SM9](/manual/java/api/sm9.html) |
+| 认证加密 | [AES-GCM 与 ChaCha20 系列](/manual/typescript/api/aead.html) | [AES-GCM 与 ChaCha20 系列](/manual/java/api/aead.html) |
+| 摘要与密钥派生 | [SHA-2](/manual/typescript/api/sha.html) · [SHA-3、SHAKE 与 KDF](/manual/typescript/api/kdf.html) | [SHA-2、SHA-3 与 SHAKE](/manual/java/api/hash.html) · [KDF](/manual/java/api/kdf.html) |
+| 密钥封装、签名与协商 | [ML-KEM、ML-DSA 与 X25519](/manual/typescript/api/pqc.html) | [ML-KEM、ML-DSA 与 X25519](/manual/java/api/pqc.html) |
+| 混合加密 | [GMH1](/manual/typescript/api/hybrid.html) | [GMH1](/manual/java/api/hybrid.html) · [SM2 + SM4 载荷对象](/manual/java/api/integration.html) |
 
-自动生成的签名索引会机械列出成员，但不会替应用决定 mode、padding、身份、编码、nonce 或资源生命周期，因此不作为日常阅读入口。
+<ApiPackageSummary />
+
+[算法与协议](/algorithms/) 解释标准和跨端字段。[公共 API 覆盖数据](/api/public-api.html)列出当前构建的公开成员。
 
 ## 已发布版本签名索引
 
-版本选择器只列出已经发布的快照。排查线上调用时，选择与 npm 或 Maven 制品完全相同的版本；当前源码签名由仓库构建任务校验，不在这里混入未发布内容。
+按 npm 锁定文件或 Maven 的实际解析结果选择版本即可打开快照。有关生成范围，请查阅 [TypeDoc 索引说明](/api/typescript/)和 [Javadoc 索引说明](/api/java/)。
 
 <ApiVersionCatalog />
 
@@ -62,6 +67,6 @@ tag:
 
 - TypeScript 示例均从 `gmkitx` 根入口或公开子路径（如 `gmkitx/gm`、`gmkitx/hybrid`）导入，不使用 `src/*`、`dist/*` 等深度路径。
 - Java 示例只使用发布 JAR 中的 public 类型，不使用 package-private 实现。
-- 示例中的 Hex 默认不带 `0x`；字符串消息默认使用 UTF-8。
-- 普通案例使用同一笔订单、身份和 AAD；国标或第三方固定向量保留标准原文。
-- 每个算法族至少给出成功断言和失败断言；测试通过不代表完成安全审计或产品认证。
+- 示例中的 Hex 默认不带 `0x`，字符串消息默认使用 UTF-8。
+- 订单示例使用约定的身份和 AAD，国标或第三方固定向量保留标准原文。
+- 请同时检查成功与失败断言。通过示例测试不代表已完成安全审计或产品认证。

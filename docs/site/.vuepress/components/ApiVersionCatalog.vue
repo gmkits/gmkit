@@ -9,10 +9,12 @@ interface ApiVersion {
 interface ApiPackage {
   id: string;
   name: string;
+  latest: string;
   versions: ApiVersion[];
 }
 
 const packages = ref<ApiPackage[]>([]);
+const preview = ref(false);
 const loading = ref(true);
 const error = ref('');
 
@@ -21,7 +23,14 @@ onMounted(async () => {
     const response = await fetch('/api/versions.json', { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const manifest = (await response.json()) as { packages?: ApiPackage[] };
+    // 发布流水线单独部署历史快照，本地仅构建工作区的 TypeDoc 和 Javadoc。
+    preview.value = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
     packages.value = manifest.packages ?? [];
+    if (preview.value) {
+      for (const entry of packages.value) {
+        for (const item of entry.versions) item.url = new URL(item.url, 'https://gmkit.cn').href;
+      }
+    }
   } catch (cause) {
     error.value = `暂时无法读取版本清单：${cause instanceof Error ? cause.message : String(cause)}`;
   } finally {
@@ -57,6 +66,7 @@ function open(url: string) {
           </select>
         </div>
 
+        <a v-if="preview" :href="entry.latest">查看本地构建的签名 →</a>
         <div v-if="entry.versions.length" class="api-version-pills">
           <a
             v-for="(version, index) in entry.versions"

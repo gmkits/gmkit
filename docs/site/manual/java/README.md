@@ -16,11 +16,11 @@ tag:
 
 # Java 使用手册
 
-本手册只描述 `0.10.3` 已发布行为。主包采用 `JDK 8~25` Multi-Release JAR，提供国密（SM2/SM3/SM4/ZUC）、256 位 AEAD、SHA-3/KDF 与后量子混合加密；SM9 是内置五平台本地动态库（JDK 8~21 JNI / JDK 22+ Panama FFM）与零警告纯 Java 双引擎的独立制品。
+本手册对应 GMKit Java `0.10.3`。已有项目可直接查看[各模块的类和方法](#主线入口)，或[按任务阅读](#按任务阅读)示例。
 
 ## 选择制品
 
-普通国密算法只引入主包：
+主包适用于 Java 8+，包含 SM2、SM3、SM4、ZUC、认证加密、摘要、密钥派生、后量子密码和 GMH1 混合加密。
 
 ```xml
 <dependency>
@@ -30,7 +30,7 @@ tag:
 </dependency>
 ```
 
-使用 SM9 时再增加：
+使用 SM9 标识签名或加密时，额外添加独立制品。
 
 ```xml
 <dependency>
@@ -40,7 +40,7 @@ tag:
 </dependency>
 ```
 
-两个制品最低支持 Java 8。`gmkit-sm9` 是否能运行还取决于操作系统、CPU 架构和 JAR 中是否包含对应本地库，不能只靠 Maven 依赖解析成功判断。
+`gmkit-sm9` 同样支持 Java 8+。它提供五个平台的本地库和纯 Java 实现。本地后端在 JDK 8–21 使用 JNI，在 JDK 22+ 开启原生访问后使用 FFM。部署前请按 [SM9 运行环境说明](/manual/java/api/sm9.html)检查实际后端。
 
 ## 首次运行
 
@@ -51,7 +51,7 @@ tag:
 <!-- @include: ../../../../packages/java/gmkit/src/test/java/cn/gmkit/ManualJavaStartTest.java#manual-java-start -->
 ```
 
-运行本手册的主包样例：
+在 GMKit 仓库根目录执行以下命令可运行本手册的主包样例。
 
 ```bash
 cd packages/java
@@ -76,17 +76,20 @@ mvn -B -ntp -pl gmkit \
 
 ## 主线入口
 
-<ApiTable label="Java 手册入口" min-width="68rem">
-
-| 任务 | 本手册使用的入口 | 说明 |
+| 模块 | 常用入口 | 用途 |
 |:--|:--|:--|
-| SM2 | `new SM2(context)` | 标准 `SM3(Z || M)` 签名、加解密和密钥交换 |
-| SM3 | `SM3Util` | 一次性摘要和 HMAC，无需保存实例 |
-| SM4 | `new SM4(context)` + `SM4Options` | 模式、nonce、AAD 和 tag 明确放入选项 |
-| ZUC | `ZUC` 静态方法 | 区分 byte、word 和 bit 长度 |
-| SM9 | `SM9` 门面 + 句柄类型 | 独立制品；所有句柄使用 try-with-resources |
-
-</ApiTable>
+| [核心工具](/manual/java/api/core.html) | `GmSecurityContext`、`BcProviders` | 管理随机源与 Provider |
+| [SM2](/manual/java/api/sm2.html) | `new SM2(context)`、`SM2Util` | 标准签名、验签、加解密和密钥交换 |
+| [SM3](/manual/java/api/sm3.html) | `SM3Util.digestHex`、`SM3Util.hmacHex` | 摘要与消息认证 |
+| [SM4](/manual/java/api/sm4.html) | `new SM4(context)`、`SM4Options` | 设置模式、nonce、AAD 与 tag |
+| [ZUC](/manual/java/api/zuc.html) | `ZUC` | 密钥流、EEA3 和 EIA3 |
+| [SM9 独立包](/manual/java/api/sm9.html) | `SM9` | 标识签名、IBE、PEM 和句柄管理 |
+| [认证加密](/manual/java/api/aead.html) | `AesGcm`、`ChaCha20Poly1305`、`XChaCha20Poly1305` | 合并或分离认证标签 |
+| [摘要与 HMAC](/manual/java/api/hash.html) | `Sha2`、`Sha3` | SHA-2、SHA-3 与 SHAKE |
+| [密钥派生](/manual/java/api/kdf.html) | `Hkdf.derive`、`Pbkdf2.derive`、`Argon2id.derive` | 派生子密钥或从口令派生密钥 |
+| [后量子密码与 X25519](/manual/java/api/pqc.html) | `MlKem`、`MlDsa`、`X25519` | 密钥封装、数字签名或密钥协商 |
+| [混合密钥封装与 GMH1](/manual/java/api/hybrid.html) | `HybridKem`、`HybridSeal` | 与 TypeScript 交换二进制信封 |
+| [SM2 + SM4](/manual/java/api/integration.html) | `SM2Sm4Hybrid` | 在 Java 进程内传递载荷对象 |
 
 ## 按任务阅读
 
@@ -100,4 +103,4 @@ mvn -B -ntp -pl gmkit \
   <a class="doc-path-card" href="/manual/java/hybrid.html"><span class="doc-path-label">大消息</span><strong>SM2 + SM4</strong><small>会话 key、GCM 载荷、篡改失败和 schema。</small></a>
 </div>
 
-已发布兼容入口统一见[旧系统迁移](/manual/migration.html)，不要带入新协议。全部签名见 [Java API 说明书](/api/java/)。
+可在 [Java API 说明书](/manual/java/api/)核对重载和异常，在 [Javadoc 签名索引](/api/java/)对照已发布版本。兼容旧接口时，请查阅[旧系统迁移](/manual/migration.html)。

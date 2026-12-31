@@ -1,6 +1,6 @@
 ---
 title: TypeScript API 说明书
-description: 按公共工具、SM2、SM3、SM4、ZUC 和 SHA 查阅 gmkitx 的根导出及公开成员。
+description: 查阅 gmkitx 的公共工具、国密、SHA、AEAD、密钥派生、后量子密码及 GMH1 接口。
 pageInfo: false
 contributors: false
 editLink: false
@@ -16,13 +16,70 @@ tag:
 
 # TypeScript API 说明书
 
-`gmkitx` 是面向 TypeScript 和 JavaScript 的多算法密码工具包，当前版本为 `0.10.3`。本说明书覆盖根入口、多子路径导出（`gmkitx/{gm,aead,kdf,pqc,hybrid}`）及公开类成员，并说明选项字段、默认值、编码、状态变化和失败行为。当前导出数量由构建产物生成：<ApiPackageSummary package-id="typescript" />。
+`gmkitx 0.10.3` 提供 TypeScript 和 JavaScript 接口。按模块查看参数、默认值、编码、状态变化和失败行为。首次使用可先[安装并验证依赖](#安装)。
 
-先安装并运行固定向量，确认包入口和运行环境正常。查具体方法时，可直接从下方 API 目录进入对应算法页。应用代码只从 `gmkitx` 包根导入；不要依赖仓库 `src/*` 或 Node/bundler 的 `dist/*` 深度路径。
+<ApiPackageSummary package-id="typescript" />
 
 ::: warning 使用前先确认安全边界
 当前发布包尚未完成独立第三方安全审计。固定向量和自动测试用于发现实现偏差，不能替代密码产品认证、协议评审、密钥管理或目标运行环境的安全评估。
 :::
+
+## API 目录
+
+<div class="doc-path-grid">
+  <a class="doc-path-card" href="./common.html">
+    <span class="doc-path-label">公共基础入口</span>
+    <strong>公共类型与工具</strong>
+    <small>格式常量、Hex/Base64、UTF-8、RNG、环境、字节和 ASN.1。</small>
+  </a>
+  <a class="doc-path-card" href="./sm2.html">
+    <span class="doc-path-label">公钥密码</span>
+    <strong>SM2</strong>
+    <small>密钥、加解密、身份绑定签名、raw/DER、密钥交换和 SM2 类。</small>
+  </a>
+  <a class="doc-path-card" href="./sm3.html">
+    <span class="doc-path-label">国密摘要</span>
+    <strong>SM3</strong>
+    <small>一次性摘要、HMAC、自动复用类和低层增量状态。</small>
+  </a>
+  <a class="doc-path-card" href="./sm4.html">
+    <span class="doc-path-label">对称密码</span>
+    <strong>SM4</strong>
+    <small>七种模式、padding、GCM/CCM、tag、二进制解密和类工厂。</small>
+  </a>
+  <a class="doc-path-card" href="./zuc.html">
+    <span class="doc-path-label">流密码与 3GPP</span>
+    <strong>ZUC</strong>
+    <small>ZUC-128、byte/word/bit 长度、EEA3、EIA3 和底层状态。</small>
+  </a>
+  <a class="doc-path-card" href="./sha.html">
+    <span class="doc-path-label">国际摘要</span>
+    <strong>SHA-2</strong>
+    <small>SHA-256/384/512、HMAC、增量类和 SHA-1 旧协议边界。</small>
+  </a>
+  <a class="doc-path-card" href="./aead.html">
+    <span class="doc-path-label">gmkitx/aead</span>
+    <strong>认证加密 (AEAD)</strong>
+    <small>AES-128/256-GCM、ChaCha20-Poly1305、XChaCha20-Poly1305 与异步接口。</small>
+  </a>
+  <a class="doc-path-card" href="./kdf.html">
+    <span class="doc-path-label">gmkitx/kdf</span>
+    <strong>SHA-3 与密钥派生</strong>
+    <small>SHA-3、SHAKE、HMAC-SHA3、HKDF（含 SM3）、PBKDF2 与 Argon2id。</small>
+  </a>
+  <a class="doc-path-card" href="./pqc.html">
+    <span class="doc-path-label">gmkitx/pqc</span>
+    <strong>后量子密码与 X25519</strong>
+    <small>NIST FIPS 203 ML-KEM-768/1024、FIPS 204 ML-DSA-65/87 与 X25519。</small>
+  </a>
+  <a class="doc-path-card" href="./hybrid.html">
+    <span class="doc-path-label">gmkitx/hybrid</span>
+    <strong>混合加密与 GMH1</strong>
+    <small>SM2-MLKEM768、X25519-MLKEM768 混合 KEM 与跨语言 GMH1 混合信封。</small>
+  </a>
+</div>
+
+核对某个已发布版本的函数签名和类型时，查看 [TypeDoc 签名索引](/api/typescript/)。
 
 ## 安装
 
@@ -30,7 +87,7 @@ tag:
 npm install gmkitx@0.10.3
 ```
 
-发布包要求 Node.js 18 或更高版本（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法），同时提供 ESM、CommonJS、浏览器 IIFE 和 TypeScript 声明。项目自身的文档构建 Node 版本不改变发布包的消费边界。
+发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE，自带 TypeScript 声明。按需加载时，可从 `gmkitx` 包根或下列五个公开子路径导入。
 
 <ApiTable label="gmkitx 发布入口与子路径" min-width="68rem">
 
@@ -38,10 +95,10 @@ npm install gmkitx@0.10.3
 |:--|:--|:--|:--|
 | 聚合根入口（ESM） | `import { sm3Digest, aes256GcmSeal } from 'gmkitx'` | `dist/index.js` | 包含全部国密与现代/后量子命名空间及具名导出 |
 | 国密子路径 | `import { sm2Sign, sm3Digest, sm4Encrypt } from 'gmkitx/gm'` | `dist/gm.js` | 仅含 SM2/SM3/SM4/ZUC，不含后量子模块体积 |
-| 256 位 AEAD 子路径 | `import { aes256GcmSeal, xchacha20Poly1305Seal } from 'gmkitx/aead'` | `dist/aead.js` | Bytes-First，Node / WebCrypto 原生优先 |
-| SHA-3 与 KDF 子路径 | `import { sha3_256, hkdf, argon2id } from 'gmkitx/kdf'` | `dist/kdf.js` | Bytes-First，含 `HKDF-SM3` 与 `Argon2id` |
+| 认证加密子路径 | `import { aes256GcmSeal, xchacha20Poly1305Seal } from 'gmkitx/aead'` | `dist/aead.js` | 使用原始字节，提供同步和异步接口 |
+| SHA-3 与 KDF 子路径 | `import { sha3_256, hkdf, argon2id } from 'gmkitx/kdf'` | `dist/kdf.js` | 使用原始字节，含 `HKDF-SM3` 与 `Argon2id` |
 | 后量子与 X25519 子路径 | `import { mlKem768Keygen, mlDsa65Sign, x25519Keygen } from 'gmkitx/pqc'` | `dist/pqc.js` | NIST FIPS 203/204 与 RFC 7748 |
-| 抗 ECC 风险混合子路径 | `import { sm2MlKem768Keygen, hybridSeal } from 'gmkitx/hybrid'` | `dist/hybrid.js` | 双保险混合 KEM 与 `GMH1` 混合加密信封 |
+| 混合加密子路径 | `import { sm2MlKem768Keygen, hybridSeal } from 'gmkitx/hybrid'` | `dist/hybrid.js` | 混合 KEM 与 `GMH1` 加密信封 |
 | CommonJS | `const aead = require('gmkitx/aead')` | `dist/*.cjs` | 所有公开子路径均同步提供 `.cjs` 与 `.d.cts` |
 | 浏览器脚本 | `GMKit.sm3Digest('abc')` | `dist/index.global.js` | 全局对象名固定为 `GMKit` |
 
@@ -182,63 +239,6 @@ if (!env.hasTextEncoder || !env.hasTextDecoder) {
 
 `getEnvReport()` 在 Node ESM 中可能显示 `hasNodeCrypto: false`，因为该字段只探测 CommonJS `require('node:crypto')`；Node 18+ 通常同时有 `hasWebCrypto: true`。随机源与 `TextCodec` 的精确优先级见 [公共类型与工具](./common.html)。
 
-## API 目录
-
-<div class="doc-path-grid">
-  <a class="doc-path-card" href="./common.html">
-    <span class="doc-path-label">公共基础入口</span>
-    <strong>公共类型与工具</strong>
-    <small>格式常量、Hex/Base64、UTF-8、RNG、环境、字节和 ASN.1。</small>
-  </a>
-  <a class="doc-path-card" href="./sm2.html">
-    <span class="doc-path-label">公钥密码</span>
-    <strong>SM2</strong>
-    <small>密钥、加解密、身份绑定签名、raw/DER、密钥交换和 SM2 类。</small>
-  </a>
-  <a class="doc-path-card" href="./sm3.html">
-    <span class="doc-path-label">国密摘要</span>
-    <strong>SM3</strong>
-    <small>一次性摘要、HMAC、自动复用类和低层增量状态。</small>
-  </a>
-  <a class="doc-path-card" href="./sm4.html">
-    <span class="doc-path-label">对称密码</span>
-    <strong>SM4</strong>
-    <small>七种模式、padding、GCM/CCM、tag、二进制解密和类工厂。</small>
-  </a>
-  <a class="doc-path-card" href="./zuc.html">
-    <span class="doc-path-label">流密码与 3GPP</span>
-    <strong>ZUC</strong>
-    <small>ZUC-128、byte/word/bit 长度、EEA3、EIA3 和底层状态。</small>
-  </a>
-  <a class="doc-path-card" href="./sha.html">
-    <span class="doc-path-label">国际摘要</span>
-    <strong>SHA-2</strong>
-    <small>SHA-256/384/512、HMAC、增量类和 SHA-1 旧协议边界。</small>
-  </a>
-  <a class="doc-path-card" href="./aead.html">
-    <span class="doc-path-label">gmkitx/aead</span>
-    <strong>256 位认证加密 (AEAD)</strong>
-    <small>AES-256-GCM、ChaCha20-Poly1305、XChaCha20-Poly1305 与 WebCrypto 异步接口。</small>
-  </a>
-  <a class="doc-path-card" href="./kdf.html">
-    <span class="doc-path-label">gmkitx/kdf</span>
-    <strong>SHA-3 与密钥派生</strong>
-    <small>SHA-3、SHAKE、HMAC-SHA3、HKDF（含 SM3）、PBKDF2 与 Argon2id。</small>
-  </a>
-  <a class="doc-path-card" href="./pqc.html">
-    <span class="doc-path-label">gmkitx/pqc</span>
-    <strong>后量子密码与 X25519</strong>
-    <small>NIST FIPS 203 ML-KEM-768/1024、FIPS 204 ML-DSA-65/87 与 X25519。</small>
-  </a>
-  <a class="doc-path-card" href="./hybrid.html">
-    <span class="doc-path-label">gmkitx/hybrid</span>
-    <strong>抗 ECC 风险混合加密</strong>
-    <small>SM2-MLKEM768、X25519-MLKEM768 混合 KEM 与跨语言 GMH1 混合信封。</small>
-  </a>
-</div>
-
-上面六页覆盖包根入口和公开成员。需要按名称核对时，可查看各页末尾的“本页覆盖的公共 API”，或进入本次构建生成的 TypeDoc 签名索引。
-
 ## 输入与返回值总则
 
 <ApiTable label="TypeScript API 总体约定" min-width="70rem">
@@ -278,23 +278,18 @@ const signature = sm2Sign(keys.privateKey, message, {
   signatureFormat: 'der',
 });
 
-// 3. SM2 验签：合法但不匹配的消息返回 false，非法输入才抛错。
-let verified: boolean;
-try {
-  verified = sm2Verify(keys.publicKey, receivedMessage, signature, {
-    userId: 'merchant@gmkit.cn',
-    signatureFormat: 'der',
-  });
-} catch (error) {
-  // 非法 Hex、DER、密钥或参数进入这里；不要记录敏感输入原文。
-  throw new Error('invalid SM2 verification input', { cause: error });
-}
+// 3. SM2 验签：签名不匹配、解析错误或参数非法都会返回 false。
+const verified = sm2Verify(keys.publicKey, receivedMessage, signature, {
+  userId: 'merchant@gmkit.cn',
+  signatureFormat: 'der',
+  inputFormat: 'hex',
+});
 
 // 4. 篡改断言：金额变化后不得验证成功。
 if (verified) throw new Error('tampered order must not verify');
 ```
 
-实际错误边界以算法页为准。例如 SM4-GCM 的 tag 错误一定抛异常，SM2 验签对合法但不匹配的签名返回 `false`，`ZUCState` 未初始化却不会主动报错。
+`sm2Verify` 对验签失败统一返回 `false`。如需区分格式错误，请在验签前检查输入。其他算法的失败行为各不相同，例如 SM4-GCM 的 tag 错误会抛异常。
 
 ## 兼容导入
 

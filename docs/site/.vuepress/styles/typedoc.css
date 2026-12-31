@@ -1,4 +1,4 @@
-/* TypeDoc 独立于 VuePress；共享本地可变字体与青松绿品牌配色，确保签名换行且表格仅在局部滚动。 */
+/* TypeDoc 独立于 VuePress；共享本地可变字体与文档配色，确保签名换行且表格仅在局部滚动。 */
 @font-face {
   font-family: "InterVar";
   src: url("/fonts/inter-latin-var.woff2") format("woff2");
@@ -16,8 +16,8 @@
 }
 
 :root {
-  --light-color-link: #0f6b61;
-  --dark-color-link: #2dd4bf;
+  --light-color-link: #205ce2;
+  --dark-color-link: #86acff;
 }
 
 body {

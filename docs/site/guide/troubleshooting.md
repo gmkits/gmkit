@@ -69,15 +69,15 @@ TypeScript GCM 当前要求 12 字节 nonce；Java 接受更宽范围。跨语�
 
 ## SM9 不可用
 
-依次记录：
+先检查 `SM9.isAvailable()`，再记录以下信息。
 
-1. `SM9.nativePlatform()`；
-2. `SM9.nativeVersion()`；
-3. `SM9.nativeLoadErrorMessage()`；
-4. 当前操作系统、CPU 架构和 JAR 的精确版本；
-5. 是否设置了 `gmkit.sm9.native.path`。
+1. `SM9.nativePlatform()`、`SM9.nativeVersion()` 和 `SM9.nativeLoadErrorMessage()` 的返回值。
+2. JDK 版本、操作系统、CPU 架构和 `gmkit-sm9` 的实际版本。
+3. 是否设置了 `gmkit.sm9.backend`、`gmkit.sm9.requireNative` 或 `gmkit.sm9.native.path`。
 
-不受支持的平台不会自动退回纯 Java 或其他算法。完整加载顺序和支持矩阵见 [Java SM9 API](/manual/java/api/sm9.html)。
+默认 `auto` 模式下，平台缺少匹配的本地库时可回退到纯 Java 实现。JDK 22+ 未开启原生访问时，默认直接使用纯 Java 实现。
+
+如果显式指定了本地库路径或设置了 `gmkit.sm9.requireNative=true`，加载失败时不会自动回退。本地库完整性校验失败或安全策略拒绝加载时，也应先排查错误。详见 [Java SM9 API](/manual/java/api/sm9.html)。
 
 ## 仍无法定位
 

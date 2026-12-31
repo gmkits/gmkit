@@ -17,7 +17,7 @@ tag:
 
 # TypeScript 快速入门
 
-这一步只确认 `gmkitx 0.10.3` 能在当前环境正确加载，并具备后续密码操作需要的 UTF-8 与安全随机源。签名、加密和协议字段放在使用手册中逐项完成。
+在 Node.js 中验证 `gmkitx 0.10.3` 的安装、UTF-8 编码、安全随机源和 SM3 摘要。已有可用环境时，直接[选择业务任务](/manual/typescript/#按任务阅读)。
 
 ## 1. 安装固定版本
 
@@ -25,7 +25,7 @@ tag:
 npm install gmkitx@0.10.3
 ```
 
-发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE；TypeScript 声明随包提供。新代码从包根入口使用具名导出，不导入 `dist/*` 或 `src/*`。
+发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE，自带 TypeScript 声明。可从包根或[公开子路径](/manual/typescript/#常用入口)按需导入，避免依赖内部的 `dist/*` 和 `src/*` 路径。
 
 <!-- code-reference -->
 ```ts
@@ -36,15 +36,20 @@ import { sm3Digest } from 'gmkitx';
 const { sm3Digest: sm3DigestCjs } = require('gmkitx');
 ```
 
-浏览器脚本地址、全局对象名称、CSP 和受限宿主配置见 [TypeScript 环境与安装](/manual/typescript/)。
+浏览器项目请查看[脚本地址与全局对象](/manual/typescript/#安装)。需要自定义随机源或文本编码时，请查阅[受限环境配置](/manual/typescript/advanced.html)。
 
 ## 2. 运行最小验证
 
-把下面的源码保存为 `gmkit-check.mjs`，或直接运行仓库中的同一文件。
+把以下代码保存为 `gmkit-check.mjs`，然后在安装依赖的目录运行。
 
 <!-- code-sample id="guide-typescript-start" steps="检查运行环境|配置随机源|计算固定向量|非法参数断言" -->
 ```js
+import assert from 'node:assert/strict';
+import { configureRNG, getEnvReport, getRandomBytes, sm3Digest } from 'gmkitx';
+
 <!-- @include: ../examples/node/manual-typescript-start.mjs#manual-ts-start -->
+
+console.log('TypeScript manual start example passed');
 ```
 
 ```bash
@@ -88,7 +93,15 @@ node gmkit-check.mjs
   </a>
 </div>
 
-需要精确参数和默认值时查 [TypeScript API 说明书](/api/typescript/)；维护旧数据时才进入[旧系统迁移](/manual/migration.html)。
+需要其他算法时，按任务选择公开子路径。
+
+- [ZUC、EEA3 与 EIA3](/manual/typescript/zuc.html) 使用 `gmkitx/gm`。
+- [AES-GCM 与 ChaCha20 系列](/manual/typescript/api/aead.html) 使用 `gmkitx/aead`。
+- [SHA-3、SHAKE 与密钥派生](/manual/typescript/api/kdf.html) 使用 `gmkitx/kdf`。
+- [ML-KEM、ML-DSA 与 X25519](/manual/typescript/api/pqc.html) 使用 `gmkitx/pqc`。
+- [混合密钥封装与 GMH1 信封](/manual/typescript/api/hybrid.html) 使用 `gmkitx/hybrid`。
+
+查参数或默认值可直接打开 [TypeScript API 目录](/manual/typescript/api/#api-目录)。兼容旧数据时请查看[旧系统迁移](/manual/migration.html)。
 
 ::: warning 上线边界
 当前发布包尚未完成独立第三方安全审计。固定向量和示例测试不能替代密钥管理、协议评审、密码产品认证或目标环境安全评估。

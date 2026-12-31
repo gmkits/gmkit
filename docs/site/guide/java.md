@@ -17,7 +17,7 @@ tag:
 
 # Java 快速入门
 
-主包提供 core、SM2、SM3、SM4、ZUC 和 SM2 + SM4 混合加密，最低支持 Java 8。先用最小测试确认制品、Provider、安全随机源和 SM3 结果，再进入任务手册。
+使用 Java 8+ 和 JUnit 5 验证主包的安装、Provider、安全随机源和 SM3 摘要。国密、AEAD、密钥派生和后量子算法都在主包中，只有 [SM9 需要独立依赖](#sm9-依赖按需添加)。
 
 ## 1. 安装主包
 
@@ -29,18 +29,18 @@ tag:
 </dependency>
 ```
 
-如果项目使用 Gradle，请仍以 Maven Central 的 `cn.gmkit:gmkit:0.10.3` 为坐标；不要依赖仓库内部模块路径。
+Gradle 项目可在 `dependencies` 中加入 `implementation("cn.gmkit:gmkit:0.10.3")`。
 
 ## 2. 运行最小验证
 
-下面的 JUnit 5 源码会检查 Provider、`SecureRandom`、SM2 密钥生成和 SM3 `abc` 固定向量。
+将以下代码保存到已配置 JUnit 5 的项目中，文件路径为 `src/test/java/cn/gmkit/ManualJavaStartTest.java`。示例单独创建 BC Provider，保留 JVM 原有的 Provider 顺序。
 
 <!-- code-sample id="guide-java-start" steps="创建 Provider|生成 SM2 密钥|计算 SM3 固定向量|随机源断言" -->
 ```java
 <!-- @include: ../../../packages/java/gmkit/src/test/java/cn/gmkit/ManualJavaStartTest.java#manual-java-start -->
 ```
 
-仓库内可直接运行：
+如果已经克隆 GMKit 仓库，可在仓库根目录直接运行这个测试。
 
 ```bash
 mvn -f packages/java/pom.xml -B -ntp \
@@ -51,11 +51,10 @@ mvn -f packages/java/pom.xml -B -ntp \
 
 | 检查项 | 通过条件 | 还没有证明什么 |
 |:--|:--|:--|
-| Provider | 能取得并注册 BC Provider | 全局 Provider 顺序适合所有应用 |
+| Provider | 取得名为 `BC` 的实例，关闭自动注册 | 全局 Provider 顺序适合所有应用 |
 | 安全上下文 | `SecureRandom` 和 Provider 可解析 | 生产密钥存储与轮换已经完成 |
 | SM2 密钥 | 私钥 64 个 Hex 字符，公钥为非压缩点 | 证书、身份绑定和授权已经完成 |
 | SM3 固定向量 | `abc` 得到 `66c7…a8e0` | 签名、认证加密和跨语言协议已经接通 |
-| 非法输入 | `SM3Util.digest(null)` 抛 `GmkitException` | 所有上游参数都已清洗 |
 
 </ApiTable>
 
@@ -84,7 +83,14 @@ mvn -f packages/java/pom.xml -B -ntp \
   </a>
 </div>
 
-需要精确重载和异常时查 [Java API 说明书](/api/java/)；维护旧数据时才进入[旧系统迁移](/manual/migration.html)。
+以下任务直接使用主包。
+
+- 计算 [SM3 与 HMAC](/manual/java/sm3.html)、[SHA-2、SHA-3 与 SHAKE](/manual/java/api/hash.html)，或接入 [ZUC、EEA3 与 EIA3](/manual/java/zuc.html)。
+- 用 [AES-GCM 或 ChaCha20 系列](/manual/java/api/aead.html)加密数据，用 [HKDF、PBKDF2 或 Argon2id](/manual/java/api/kdf.html) 派生密钥。
+- 接入 [ML-KEM、ML-DSA 与 X25519](/manual/java/api/pqc.html)，或与 TypeScript 交换 [GMH1 信封](/manual/java/api/hybrid.html)。
+- 在 Java 进程内组合 [SM2 + SM4](/manual/java/hybrid.html)，通过载荷对象传递加密结果。
+
+查重载和异常可直接打开 [Java API 目录](/manual/java/api/#api-目录)。兼容旧数据时请查看[旧系统迁移](/manual/migration.html)。
 
 ## SM9 依赖按需添加
 
@@ -96,7 +102,7 @@ mvn -f packages/java/pom.xml -B -ntp \
 </dependency>
 ```
 
-不使用 SM9 的服务不添加这个制品。使用时必须先验证目标平台，所有持有本地动态库（native）句柄的类型都用 try-with-resources 关闭。
+启动时通过 `SM9.isAvailable()` 和 `SM9.nativeVersion()` 检查运行状态及后端。使用 try-with-resources 关闭密钥和签名上下文。平台选择、标识签名与 IBE 输入长度见 [SM9 API](/manual/java/api/sm9.html)。
 
 ::: warning 上线边界
 当前发布包尚未完成独立第三方安全审计。固定向量和示例测试不能替代 Provider 策略、密钥管理、协议评审、密码产品认证或目标环境安全评估。

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 280" fill="none">
+  <defs>
+    <linearGradient id="face" x1="202" y1="44" x2="309" y2="150" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#73aeff"/><stop offset=".45" stop-color="#4287ff"/><stop offset="1" stop-color="#1656f0"/>
+    </linearGradient>
+    <linearGradient id="side">
+      <stop stop-color="#538eff"/><stop offset=".03" stop-color="#2967f0"/><stop offset=".47" stop-color="#1658ec"/>
+      <stop offset=".5" stop-color="#1049d9"/><stop offset=".53" stop-color="#0736bc"/><stop offset=".94" stop-color="#1944df"/><stop offset="1" stop-color="#5783fd"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".6" y2="1">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#e5f0ff"/><stop offset="1" stop-color="#bfd8ff"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#accaff"/><stop offset=".12" stop-color="#e1efff"/><stop offset=".48" stop-color="#9abffd"/>
+      <stop offset=".5" stop-color="#d9ecff"/><stop offset=".54" stop-color="#8eb2fc"/><stop offset=".98" stop-color="#6998f5"/><stop offset="1" stop-color="#d5ebff"/>
+    </linearGradient>
+    <linearGradient id="wire">
+      <stop stop-color="#b2cfff" stop-opacity=".25"/><stop offset=".67" stop-color="#82acfb"/><stop offset="1" stop-color="#719df7"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#397bff" stop-opacity=".24"/><stop offset="1" stop-color="#4d87fe" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="32" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#a2c4ff"/><circle cx="17" cy="10" r="1" fill="#a2c4ff"/>
+    </pattern>
+    <radialGradient id="fade"><stop offset=".28" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="edge"><ellipse cx="260" cy="142" rx="260" ry="147" fill="url(#fade)"/></mask>
+    <path id="plate" d="m149 153 101-56q10-5.6 20 0l101 56q10 5.6 0 11.2l-101 56q-10 5.6-20 0l-101-56q-10-5.6 0-11.2Z"/>
+    <path id="wall" d="M144 158.6v10q0 3 5 5.6l101 56q10 5.6 20 0l101-56q5-2.6 5-5.6v-10l-116 58Z"/>
+    <g id="layer" stroke="#7caafa" stroke-linejoin="round">
+      <use href="#wall" fill="url(#rim)"/><use href="#plate" fill="url(#glass)"/>
+      <use href="#plate" transform="translate(13 7.9) scale(.95)" stroke="#fff"/>
+    </g>
+    <g id="traces" stroke-width="1.3">
+      <path d="M211 138 99 76H57m180 38-46-25V69l-69-38m84 85-31-17v-9L95 46m102 102-73-40H73L22 80m166 86-62-34H53m147 65-80-44H80m136 60-63-35h-40l-51-28H14m222 70-43-24h-52l-47 26H45m210 10-31-17h-42l-50 28m125 3-23-13h-27l-47 26" stroke="url(#wire)"/>
+      <g fill="#f8fbff" stroke="#85acfc">
+        <ellipse cx="99" cy="76" rx="4" ry="2.5"/><ellipse cx="124" cy="108" rx="3.5" ry="2.2"/>
+        <ellipse cx="80" cy="153" rx="4.2" ry="2.5"/><ellipse cx="53" cy="132" rx="3.5" ry="2.2"/>
+        <ellipse cx="132" cy="243" rx="3.6" ry="2.3"/><ellipse cx="94" cy="222" rx="4" ry="2.5"/>
+      </g>
+      <g fill="#558df8"><ellipse cx="113" cy="178" rx="4" ry="2.4"/><ellipse cx="191" cy="69" rx="3.6" ry="2.2"/>
+        <ellipse cx="182" cy="215" rx="4.4" ry="2.6"/><ellipse cx="73" cy="108" rx="3" ry="2"/></g>
+    </g>
+    <g id="block" stroke-linejoin="round" stroke="#689afd">
+      <path d="m0 0 12-7 12 7-12 7Z" fill="#eff6ff"/>
+      <path d="M0 0v13l12 7V7Z" fill="#cadfff"/><path d="M24 0v13l-12 7V7Z" fill="#8bb7ff"/>
+    </g>
+    <path id="pins" d="m166 180 5 3m5 2.5 5 3m5 2.5 5 3m5 2.5 5 3m5 2.5 5 3m5 2.5 5 3m5 2.5 5 3m5 2.5 5 3" stroke="#eef8ff" stroke-width="3"/>
+  </defs>
+  <path fill="url(#dots)" mask="url(#edge)" d="M0 0h520v280H0z"/>
+  <ellipse cx="260" cy="185" rx="188" ry="93" fill="url(#glow)"/>
+  <use href="#traces"/><use href="#traces" transform="translate(520 8) scale(-1 1)"/>
+  <use href="#block" x="111" y="85"/><use href="#block" transform="translate(377 201) scale(.83)"/>
+  <use href="#block" transform="translate(409 62) scale(.65)"/>
+  <g stroke="#96bbff" stroke-dasharray="3 4"><path d="M144 72v122M376 72v122M260 19v242M123 109v20M387 221v18"/></g>
+  <use href="#layer" y="15"/><use href="#pins" y="15"/>
+  <use href="#plate" transform="translate(26 13) scale(.90)" fill="#6699fa" opacity=".32"/>
+  <use href="#layer" y="-17"/><use href="#pins" y="-17"/>
+  <use href="#plate" transform="translate(25 -6) scale(.905)" fill="#6d9fff" opacity=".38"/>
+  <use href="#plate" transform="translate(36 -7) scale(.86)" fill="#2266ff" opacity=".16"/>
+  <g stroke="#74a4ff" stroke-dasharray="3 3"><path d="M157 84v64m206-64v64m-103-25v77M210 130v42m100-42v42"/></g>
+  <g transform="translate(16 -56) scale(.94)">
+    <use href="#wall" fill="url(#side)" stroke="#3169f3"/>
+    <use href="#plate" fill="url(#face)" stroke="#80b1ff" stroke-width="1.4"/>
+    <use href="#plate" transform="translate(13 8) scale(.95)" stroke="#fff" stroke-opacity=".5"/>
+    <g fill="#bcddff"><ellipse cx="167" cy="158.5" rx="3" ry="1.7"/><ellipse cx="353" cy="158.5" rx="3" ry="1.7"/>
+      <ellipse cx="260" cy="107.5" rx="3" ry="1.7"/><ellipse cx="260" cy="210" rx="3" ry="1.7"/></g>
+    <path d="m310 206 18-10m5-3 5-3" stroke="#a2cdff" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g transform="matrix(1 .55 -1 .55 259 91)" stroke-linejoin="round">
+    <path d="M0-42 35-29v28C35 19 20 35 0 44-20 35-35 19-35-1v-28Z" stroke="#0950cf" stroke-width="6" opacity=".45"/>
+    <path d="M-14-3v-9a14 14 0 1 1 28 0v9" stroke="white" stroke-width="6"/>
+    <rect x="-21" y="-5" width="42" height="31" rx="5" fill="white"/>
+    <path d="M0-46 35-33v28C35 15 20 31 0 40-20 31-35 15-35-5v-28Z" stroke="white" stroke-width="5"/>
+    <circle cy="7" r="5" fill="#3177f9"/><path d="M0 10v6" stroke="#3177f9" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

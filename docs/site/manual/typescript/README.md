@@ -1,6 +1,6 @@
 ---
 title: TypeScript 使用手册
-description: 从安装校验开始，按业务任务使用 gmkitx 0.10.3 的国密、256 位 AEAD、KDF 与后量子混合加密。
+description: 按任务使用 gmkitx 0.10.3 的国密、认证加密、摘要、密钥派生、后量子密码与 GMH1 信封。
 pageInfo: false
 contributors: false
 editLink: false
@@ -16,11 +16,11 @@ tag:
 
 # TypeScript 使用手册
 
-本手册只描述 `gmkitx 0.10.3` 已发布行为。一次性密码操作使用带算法前缀的具名导出；类用于保存密钥、配置或增量摘要状态。
+本手册对应 `gmkitx 0.10.3`。[按任务阅读](#按任务阅读)可找到完整的业务示例，[常用入口](#常用入口)列出各子路径和常用函数。
 
 ## 安装
 
-Node.js 最低版本为 18（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法）。依赖锁定文件应与项目一同提交：
+发布包支持 Node.js 18+。在项目目录中安装依赖，并将锁定文件一同提交。
 
 ```bash
 npm install gmkitx@0.10.3
@@ -36,7 +36,7 @@ npm install gmkitx@0.10.3
 
 </ApiTable>
 
-浏览器脚本可固定到已发布版本：
+在浏览器中使用全局对象时，可用以下脚本固定版本。
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.3/dist/index.global.js"></script>
@@ -46,14 +46,19 @@ npm install gmkitx@0.10.3
 
 ## 首次运行
 
-先检查运行能力、启用严格随机策略，再核对一个固定向量。样例中的 12 字节随机值只验证 CSPRNG 可用；业务代码还要为每个加密协议定义 nonce 的保存和去重方式。
+将下面的 Node.js 示例保存为 `gmkit-check.mjs`，运行 `node gmkit-check.mjs`。12 字节随机值用于验证安全随机源是否可用。业务代码还需约定 nonce 的保存和去重方式。
 
 <!-- code-sample id="manual-ts-start" steps="检查运行环境|配置随机源|计算固定向量|非法参数断言" -->
 ```js
+import assert from 'node:assert/strict';
+import { configureRNG, getEnvReport, getRandomBytes, sm3Digest } from 'gmkitx';
+
 <!-- @include: ../../examples/node/manual-typescript-start.mjs#manual-ts-start -->
+
+console.log('TypeScript manual start example passed');
 ```
 
-运行结果：
+通过所有检查后，终端会显示以下信息。
 
 ```text
 TypeScript manual start example passed
@@ -61,7 +66,7 @@ TypeScript manual start example passed
 
 ## 开始前固定四条数据规则
 
-1. 业务字符串按 UTF-8 处理；任意二进制使用 `Uint8Array`。
+1. 业务字符串按 UTF-8 处理，任意二进制使用 `Uint8Array`。
 2. key、IV、nonce、公钥、私钥的字符串形式按各 API 规定使用 Hex。
 3. 密文、签名和 tag 进入协议时，明确保存 `hex` 或 `base64`，接收端传入对应 `InputFormat`。
 4. 正式环境在首次随机操作前调用 `configureRNG('strict')`。没有 CSPRNG 时让进程启动失败，不继续生成密钥、签名或 nonce。
@@ -79,18 +84,24 @@ TypeScript manual start example passed
 
 ## 常用入口
 
-<ApiTable label="TypeScript 常用任务入口" min-width="68rem">
+一次性操作优先使用具名导出。下表的函数名可以直接在对应 API 页中查找。
 
-| 任务 | 本手册使用的入口 | 改用类的条件 |
-|:--|:--|:--|
-| SM2 一次性操作 | `sm2GenerateKeyPair`、`sm2Sign`、`sm2Verify`、`sm2Encrypt`、`sm2Decrypt` | 需要在一个对象中长期持有同一密钥时使用 `SM2` |
-| 摘要与 HMAC | `sm3Digest`、`sm3Hmac`、`sha256/384/512`、`hmacSha256/384/512` | 分块输入时使用 `SM3`、`SHA256/384/512` |
-| SM4 | `sm4Encrypt`、`sm4Decrypt`、`sm4DecryptBytes` | 固定 key 和 mode 重复调用时使用 `SM4`；每条消息仍须使用新的 nonce |
-| ZUC | `zucEncrypt`、`zucDecryptBytes`、`zucKeystream`、`zucKeystreamWords`、`eea3Encrypt`、`eia3` | 固定 key/IV 处理一段会话流时使用 `ZUC` |
+| 模块与导入路径 | 常用入口 |
+|:--|:--|
+| [公共工具](/manual/typescript/api/common.html) · `gmkitx/gm` | `configureRNG`、`getEnvReport`、`hexToBytes`、`bytesToBase64` |
+| [SM2](/manual/typescript/api/sm2.html) · `gmkitx/gm` | `sm2GenerateKeyPair`、`sm2Sign`、`sm2Verify`、`sm2Encrypt`、`sm2Decrypt`、`sm2KeyExchange` |
+| [SM3](/manual/typescript/api/sm3.html) · `gmkitx/gm` | `sm3Digest`、`sm3Hmac` |
+| [SM4](/manual/typescript/api/sm4.html) · `gmkitx/gm` | `sm4Encrypt`、`sm4Decrypt`、`sm4DecryptBytes` |
+| [ZUC](/manual/typescript/api/zuc.html) · `gmkitx/gm` | `zucEncrypt`、`zucDecryptBytes`、`zucKeystream`、`zucKeystreamWords`、`eea3Encrypt`、`eia3` |
+| [SHA-2 与 HMAC](/manual/typescript/api/sha.html) · `gmkitx` | `sha256`、`sha384`、`sha512`、`hmacSha256` |
+| [认证加密](/manual/typescript/api/aead.html) · `gmkitx/aead` | `aes256GcmSeal`、`aes256GcmOpen`、`chacha20Poly1305Seal`、`xchacha20Poly1305Seal` |
+| [SHA-3、SHAKE 与密钥派生](/manual/typescript/api/kdf.html) · `gmkitx/kdf` | `sha3_256`、`shake256`、`hkdf`、`pbkdf2`、`argon2id` |
+| [后量子密码与 X25519](/manual/typescript/api/pqc.html) · `gmkitx/pqc` | `mlKem768Keygen`、`mlKem768Encapsulate`、`mlDsa65Sign`、`mlDsa65Verify`、`x25519SharedSecret` |
+| [混合密钥封装与 GMH1](/manual/typescript/api/hybrid.html) · `gmkitx/hybrid` | `sm2MlKem768Keygen`、`hybridSeal`、`hybridOpen` |
 
-</ApiTable>
+处理分块数据时可使用 `SM3`、`SHA256`、`SHA384` 或 `SHA512` 的增量接口。需要保留密钥、配置或会话状态时，可使用 `SM2`、`SM4` 或 `ZUC` 实例。使用 GCM 时，同一密钥下每条消息都需使用不同的 nonce。
 
-本手册只使用新接入路径。维护已发布兼容行为时，统一查阅[旧系统迁移](/manual/migration.html)，不要把迁移分支带回新协议。
+兼容已发布的旧接口时，请查阅[旧系统迁移](/manual/migration.html)。
 
 ## 对接完成条件
 
@@ -100,4 +111,4 @@ TypeScript manual start example passed
 - 认证加密同时保存 nonce、AAD 约定、ciphertext、tag、编码和 schema 版本。
 - 测试覆盖正确输入、篡改输入和格式非法输入。
 
-具体函数参数与全部重载见 [TypeScript API 说明书](/api/typescript/)。
+可在 [TypeScript API 说明书](/manual/typescript/api/)核对参数和默认值，在 [TypeDoc 签名索引](/api/typescript/)对照已发布版本。

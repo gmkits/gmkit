@@ -15,17 +15,7 @@ tag:
 
 # GMKit 使用手册
 
-本手册只描述已发布的 GMKit `0.10.3`。先完成五分钟快速入门，再按业务任务选择语言章节；需要逐成员签名时进入 API 说明书。
-
-## 阅读顺序
-
-<ol class="manual-levels">
-  <li><strong>安装验证</strong><span>锁定制品版本，运行 SM3 固定向量，确认包入口和运行环境。</span></li>
-  <li><strong>常用任务</strong><span>完成签名验签、认证加密、摘要与 HMAC，并验证篡改失败。</span></li>
-  <li><strong>协议接入</strong><span>固定编码、userId、mode、nonce、AAD、tag 和载荷版本。</span></li>
-  <li><strong>高级能力</strong><span>按需使用密钥交换、增量状态、Provider、SM9 和混合加密。</span></li>
-  <li><strong>旧系统迁移</strong><span>只在维护既有数据时查阅替代 API、行为差异和迁移验收。</span></li>
-</ol>
+本手册对应 GMKit `0.10.3`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
 
 ## 按项目语言阅读
 
@@ -33,12 +23,12 @@ tag:
   <a class="doc-path-card" href="/manual/typescript/">
     <span class="doc-path-label">gmkitx / 0.10.3</span>
     <strong>TypeScript 使用手册</strong>
-    <small>Node.js、浏览器、显式编码、国密、256 位 AEAD、KDF、后量子与混合信封。</small>
+    <small>选择 Node.js 或浏览器的导入方式，检查随机源，按需加载算法。</small>
   </a>
   <a class="doc-path-card" href="/manual/java/">
     <span class="doc-path-label">cn.gmkit / 0.10.3</span>
     <strong>Java 使用手册</strong>
-    <small>Java 8~25、Provider、安全上下文、国密、SM9 双引擎、现代 AEAD 与混合加密。</small>
+    <small>配置 Java 8+、Provider 和安全上下文，选择主包或独立 SM9 包。</small>
   </a>
   <a class="doc-path-card" href="/manual/interoperability.html">
     <span class="doc-path-label">Java ↔ TypeScript</span>
@@ -52,18 +42,35 @@ tag:
   </a>
 </div>
 
+## 按任务查找
+
+同一行的两个入口可以对照阅读。跨端传输时，请先约定[编码、字段单位和失败处理](/api/common.html)。
+
+| 业务任务 | TypeScript | Java |
+|:--|:--|:--|
+| 处理文本、字节和密钥编码 | [编码与错误](/manual/typescript/data.html) | [核心类型与异常](/manual/java/core.html) |
+| 用 SM2 签名、验签或交换密钥 | [SM2 实例](/manual/typescript/sm2.html) | [SM2 实例](/manual/java/sm2.html) |
+| 计算 SM3 摘要与 HMAC | [一次性与增量计算](/manual/typescript/digest-hmac.html) | [SM3 与 HMAC](/manual/java/sm3.html) |
+| 用 SM4-GCM 保护订单 | [加密与篡改测试](/manual/typescript/sm4.html) | [加密与篡改测试](/manual/java/sm4.html) |
+| 处理 ZUC 密钥流、EEA3 和 EIA3 | [ZUC](/manual/typescript/zuc.html) | [ZUC](/manual/java/zuc.html) |
+| 使用 AES-GCM、ChaCha20 或 XChaCha20 的认证加密 | [AEAD](/manual/typescript/api/aead.html) | [AEAD](/manual/java/api/aead.html) |
+| 计算 SHA 摘要或可变长度输出 | [SHA-2](/manual/typescript/api/sha.html) · [SHA-3 与 SHAKE](/manual/typescript/api/kdf.html) | [Sha2 与 Sha3](/manual/java/api/hash.html) |
+| 用 HKDF、PBKDF2 或 Argon2id 派生密钥 | [KDF](/manual/typescript/api/kdf.html) | [KDF](/manual/java/api/kdf.html) |
+| 接入 ML-KEM、ML-DSA 或 X25519 | [密钥封装、签名与协商](/manual/typescript/api/pqc.html) | [密钥封装、签名与协商](/manual/java/api/pqc.html) |
+| 跨端加密与打开 GMH1 信封 | [hybridSeal / hybridOpen](/manual/typescript/api/hybrid.html) | [HybridSeal](/manual/java/api/hybrid.html) |
+
+### 平台专有能力
+
+- **TypeScript** 可为受限运行环境[配置随机源与文本编解码器](/manual/typescript/advanced.html)。
+- **Java** 可使用独立的 [SM9 制品](/manual/java/sm9.html)完成标识签名、验签、加解密和 PEM 导入导出。进程内组合 [SM2 + SM4](/manual/java/hybrid.html) 时使用 Java 载荷对象，跨端 GMH1 信封另有独立的二进制格式。
+
+## 阅读顺序
+
+1. **验证安装。** 用 SM3 的 `abc` 固定向量核对依赖和编码。
+2. **运行任务示例。** 对随机密文和签名验证能否解密、验签和拒绝篡改。只有固定向量需要逐字节比较结果。
+3. **对齐协议。** 双方约定 `userId`、模式、nonce、AAD、tag、编码和载荷版本。
+4. **迁移旧数据。** 维护旧系统时，核对替代 API、行为差异和验收步骤。
+
 ## 查到哪一层就够了
 
-<ApiTable label="文档层级分工" min-width="62rem">
-
-| 文档 | 用于解决的问题 | 不承担的内容 |
-|:--|:--|:--|
-| 快速入门 | 依赖是否安装正确 | 协议字段设计 |
-| 使用手册 | 一个业务任务怎样接通 | 枚举全部重载 |
-| API 说明书 | 某个参数或成员怎样使用 | 替应用决定协议 |
-| 算法与标准 | 标准字段和双语言差异 | 重复语言调用代码 |
-| 迁移附录 | 旧入口怎样替换 | 新接入流程 |
-
-</ApiTable>
-
-手册中的随机密文和签名只检查能否解密、验签和拒绝篡改；只有公开固定向量才比较完整 Hex 结果。
+[算法与协议](/algorithms/) 用于选择方案和核对字段。[API 说明书](/api/) 列出参数、默认值、返回值和异常。排查不同版本的行为差异时，可按项目依赖查阅[已发布版本签名索引](/api/#已发布版本签名索引)。
