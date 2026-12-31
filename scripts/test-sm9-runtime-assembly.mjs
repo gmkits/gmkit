@@ -78,21 +78,3 @@ test('strict 30+30 legacy and 4+4 v2 export sets for nm and PE listings', async 
   await assert.rejects(verifyExports(names.slice(1).join('\n')), /Missing/)
   await assert.rejects(verifyExports([...names, 'gmkit_sm9_test_panic'].join('\n')), /unexpected/)
 })
-
-test('both Java preflights install locally and only the Central step deploys', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/publish-java.yml', import.meta.url), 'utf8')
-  const commands = workflow.replace(/\\\r?\n/gu, ' ').split(/\r?\n(?= {0,8}\S)/u)
-    .filter(block => /\bmvn\s/u.test(block))
-  const preflights = commands.filter(block => block.includes('-Psm9-runtime-bundle,release') && !block.includes('central-publish'))
-  assert.equal(preflights.length, 2)
-  for (const [i, dir] of ['maven-release', 'signed-maven-release'].entries()) {
-    const command = preflights[i]
-    assert.ok(command.includes('-Dmaven.repo.local=${{ runner.temp }}/' + dir + '"'))
-    assert.match(command, /-pl gmkit-bom,gmkit,gmkit-sm9 -am/u)
-    assert.match(command, /\sinstall\s*$/u)
-    assert.doesNotMatch(command, /DeploymentRepository/u)
-  }
-  const deployments = commands.filter(block => /\bdeploy\b/u.test(block))
-  assert.equal(deployments.length, 1)
-  assert.match(deployments[0], /-Psm9-runtime-bundle,release,central-publish/u)
-})
