@@ -2,9 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Content, RouteLink } from 'vuepress/client';
 import { PageContent, useDarkMode, useData } from 'vuepress-theme-hope/client';
-import { version } from '../../package.json';
+import { packages } from '../../catalog/packages.json';
 import DocIcon from './DocIcon.vue';
 import DocSearch from './DocSearch.vue';
+
+const tsVersion = packages.find(pkg => pkg.id === 'typescript')!.version;
+const javaVersion = packages.find(pkg => pkg.id === 'java')!.version;
 
 type Link = { text: string; link: string; glyph?: string };
 type Group = { text: string; children: Link[] };
@@ -76,7 +79,8 @@ onUnmounted(() => window.removeEventListener('resize', resize));
       <RouteLink class="gm-brand" to="/" @click="menuOpen = false">
         <img alt="" src="/logo.svg" width="32" height="36" />
         GMKit
-        <span>v{{ version }}</span>
+        <span v-if="tsVersion === javaVersion">v{{ tsVersion }}</span>
+        <span v-else>TS v{{ tsVersion }}<br />Java v{{ javaVersion }}</span>
       </RouteLink>
       <nav class="gm-links" aria-label="主导航">
         <template v-for="item in nav" :key="item.link">

@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
 import { RouteLink } from 'vuepress/client';
-import { version } from '../../package.json';
+import { packages } from '../../catalog/packages.json';
 import DocIcon from './DocIcon.vue';
 
+const tsVersion = packages.find(pkg => pkg.id === 'typescript')!.version;
+const javaVersion = packages.find(pkg => pkg.id === 'java')!.version;
+
 const installers = [
-  { name: 'npm', code: 'npm install gmkitx@' + version },
-  { name: 'pnpm', code: 'pnpm add gmkitx@' + version },
-  { name: 'yarn', code: 'yarn add gmkitx@' + version },
+  { name: 'npm', code: 'npm install gmkitx@' + tsVersion },
+  { name: 'pnpm', code: 'pnpm add gmkitx@' + tsVersion },
+  { name: 'yarn', code: 'yarn add gmkitx@' + tsVersion },
   { name: 'Maven', java: true, code: `<dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>${version}</version>
+  <version>${javaVersion}</version>
 </dependency>` },
-  { name: 'Gradle', java: true, code: `implementation("cn.gmkit:gmkit:${version}")` },
+  { name: 'Gradle', java: true, code: `implementation("cn.gmkit:gmkit:${javaVersion}")` },
 ];
 
 const current = ref(installers[0]);
@@ -42,7 +45,7 @@ const features = [
   { name: 'SM3 消息摘要', desc: '计算消息摘要，支持流式哈希和 HMAC。', icon: 'hash', group: '国密', guide: 'SM3', ts: 'sm3', java: 'sm3' },
   { name: 'SM4 分组密码', desc: '支持 GCM、CCM、CBC 等七种模式。', icon: 'lock', group: '国密', guide: 'SM4', ts: 'sm4', java: 'sm4' },
   { name: 'ZUC 序列密码', desc: '生成密钥流，支持 128-EEA3 加密和 128-EIA3 完整性校验。', icon: 'wave', group: '国密', guide: 'ZUC', ts: 'zuc', java: 'zuc' },
-  { name: 'SM9 标识密码', desc: '使用身份进行签名或加密，需单独引入 Java 包 gmkit-sm9。', icon: 'fingerprint', group: '国密', guide: 'SM9', java: 'sm9' },
+  { name: 'SM9 标识密码', desc: '标识签名、IBE 加密、密钥封装和密钥交换，使用 Java 独立包 gmkit-sm9。', icon: 'fingerprint', group: '国密', guide: 'SM9', java: 'sm9' },
   { name: 'AEAD 认证加密', desc: '同时保护机密性与完整性，支持 AES-GCM 和 (X)ChaCha20-Poly1305。', icon: 'shield', group: '现代密码', guide: 'AEAD', ts: 'aead', java: 'aead' },
   { name: 'SHA 哈希算法', desc: 'SHA-2、SHA-3 与 SHAKE。TypeScript 的 SHA-3 和 SHAKE 位于 KDF 模块。', icon: 'binary', group: '现代密码', guide: 'SHA', ts: 'sha', java: 'hash' },
   { name: 'KDF 密钥派生', desc: '使用 HKDF 派生子密钥，或通过 PBKDF2、Argon2id 从口令派生密钥。', icon: 'tree', group: '现代密码', guide: 'KDF', ts: 'kdf', java: 'kdf' },
@@ -75,7 +78,7 @@ const filtered = computed(() => features.filter(f => selected.value === '全部'
           {{ current.java ? 'Java' : 'TypeScript' }} 接入指南 <DocIcon name="right" />
         </RouteLink>
       </div>
-      <div class="gm-install-box" :id="'当前发布制品-v' + version.replaceAll('.', '-')">
+      <div class="gm-install-box" :id="'当前发布制品-v' + tsVersion.replaceAll('.', '-')">
         <div class="gm-packages" role="group" aria-label="选择包管理器">
           <button v-for="item in installers" :key="item.name" type="button"
             :aria-pressed="current.name === item.name" @click="current = item; feedback = ''">

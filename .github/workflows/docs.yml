@@ -7,6 +7,9 @@ on:
       - 'docs/**'
       - 'packages/ts/**'
       - 'packages/java/**'
+      - 'packages/rust/**'
+      - 'vectors/sm9*'
+      - 'scripts/*sm9*'
       - 'vectors/**'
       - 'package.json'
       - 'package-lock.json'
@@ -20,6 +23,9 @@ on:
       - 'docs/**'
       - 'packages/ts/**'
       - 'packages/java/**'
+      - 'packages/rust/**'
+      - 'vectors/sm9*'
+      - 'scripts/*sm9*'
       - 'vectors/**'
       - 'package.json'
       - 'package-lock.json'
@@ -49,6 +55,8 @@ env:
 jobs:
   build:
     name: Verify and build
+    outputs:
+      packages_published: ${{ steps.packages.outputs.published }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -124,9 +132,46 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # A release candidate still gets the full verification and artifact pipeline.
+      # Re-run Docs with deploy enabled after both registries serve the listed versions.
+      - name: Check published npm and Maven artifacts
+        id: packages
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          const { packages } = JSON.parse(readFileSync('docs/site/catalog/packages.json', 'utf8'));
+          const ts = packages.find(pkg => pkg.id === 'typescript').version;
+          const java = packages.find(pkg => pkg.id === 'java').version;
+          const urls = [`https://registry.npmjs.org/gmkitx/-/gmkitx-${ts}.tgz`];
+          for (const name of ['gmkit-parent', 'gmkit', 'gmkit-sm9']) {
+            const base = `https://repo.maven.apache.org/maven2/cn/gmkit/${name}/${java}/${name}-${java}`;
+            urls.push(`${base}.pom`);
+            if (name !== 'gmkit-parent') urls.push(`${base}.jar`);
+          }
+          const missing = [];
+          for (const url of urls) {
+            try {
+              const response = await fetch(url, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(15000) });
+              if (response.status === 200) continue;
+              missing.push(`${response.status} ${url}`);
+            } catch (error) {
+              missing.push(`${error.message} ${url}`);
+            }
+          }
+          if (missing.length) {
+            console.warn('::warning::Deployment skipped. Some package downloads could not be verified.');
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+              'Verified site retained. Deployment skipped pending package availability.\n\n'
+              + missing.map(item => `- ${item}\n`).join(''));
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `published=${missing.length === 0}\n`);
+          NODE
+
   deploy:
     name: Deploy CN origin
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+    if: needs.build.outputs.packages_published == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
     needs: build
     runs-on: ubuntu-latest
     environment: docs-production
