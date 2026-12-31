@@ -44,7 +44,10 @@ async function verifyArtifact(repository, artifact, version, files, signatures) 
   for (const suffix of files) {
     const file = join(directory, `${artifact}-${version}${suffix}`)
     await requireFile(file)
-    if (signatures) await requireFile(`${file}.asc`)
+    if (signatures) {
+      await requireFile(`${file}.asc`)
+      execFileSync('gpg', ['--batch', '--no-auto-key-retrieve', '--verify', `${file}.asc`, file], { stdio: 'pipe' })
+    }
   }
 }
 

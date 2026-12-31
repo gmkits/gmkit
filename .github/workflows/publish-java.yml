@@ -102,13 +102,16 @@ jobs:
           --input native-download
           --output packages/java/gmkit-sm9/target/generated-resources/sm9-runtime
           --source-commit "$GITHUB_SHA"
+      # A settings.xml release repository can override altDeploymentRepository.
+      # Both preflights stop at install, in separate local repositories.
       - name: Build file-repository release
         run: >
           mvn -f packages/java/pom.xml -B -ntp
           -Psm9-runtime-bundle,release
           -Dgpg.skip=true -DskipTests
-          "-DaltDeploymentRepository=release::file://${{ runner.temp }}/maven-release"
-          deploy
+          -pl gmkit-bom,gmkit,gmkit-sm9 -am
+          "-Dmaven.repo.local=${{ runner.temp }}/maven-release"
+          install
       - name: Audit file-repository release
         run: >
           node scripts/audit-maven-release.mjs
@@ -270,8 +273,8 @@ jobs:
           mvn -f packages/java/pom.xml -B -ntp
           -Psm9-runtime-bundle,release -DskipTests
           -pl gmkit-bom,gmkit,gmkit-sm9 -am
-          "-DaltDeploymentRepository=release::file://${{ runner.temp }}/signed-maven-release"
-          deploy
+          "-Dmaven.repo.local=${{ runner.temp }}/signed-maven-release"
+          install
       - name: Verify signed artifacts and record reproducible JAR hashes
         shell: bash
         run: |
