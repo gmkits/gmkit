@@ -383,27 +383,45 @@ final class SM9PurePrimitives {
         return trimmed;
     }
 
-    static byte[] sm3Kdf(byte[] c1Xy64, byte[] w384, byte[] id, int klen) {
-        byte[] out = new byte[klen];
+    static byte[] sm3Kdf(byte[] xy, byte[] w, byte[] id, int len) {
+        return sm3Kdf(len, xy, w, id);
+    }
+
+    static byte[] sm3Kdf(int len, byte[]... parts) {
+        byte[] out = new byte[len];
         byte[] ct = new byte[4];
-        int blocks = (klen + 31) / 32;
-        int pos = 0;
+        byte[] digest = new byte[32];
         Sm3State base = new Sm3State();
-        base.update(c1Xy64, 0, c1Xy64.length);
-        base.update(w384, 0, w384.length);
-        base.update(id, 0, id.length);
-        for (int i = 1; i <= blocks; i++) {
-            putBe32(ct, 0, i);
-            Sm3State round = new Sm3State(base);
-            round.update(ct, 0, 4);
-            byte[] digest = round.finish();
-            int copy = Math.min(32, klen - pos);
-            System.arraycopy(digest, 0, out, pos, copy);
+        Sm3State round = new Sm3State();
+        try {
+            for (byte[] part : parts) {
+                base.update(part, 0, part.length);
+            }
+            for (int pos = 0, i = 1; pos < len; pos += 32, i++) {
+                putBe32(ct, 0, i);
+                round.copyFrom(base);
+                round.update(ct, 0, 4);
+                round.finishInto(digest, 0);
+                System.arraycopy(digest, 0, out, pos, Math.min(32, len - pos));
+            }
+            return out;
+        } finally {
             Arrays.fill(digest, (byte) 0);
-            pos += copy;
+            base.wipe();
+            round.wipe();
         }
-        base.wipe();
-        return out;
+    }
+
+    static byte[] sm3(byte[]... parts) {
+        Sm3State state = new Sm3State();
+        try {
+            for (byte[] part : parts) {
+                state.update(part, 0, part.length);
+            }
+            return state.finish();
+        } finally {
+            state.wipe();
+        }
     }
 
     // -----------------------------------------------------------------
