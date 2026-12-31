@@ -1,6 +1,7 @@
 package cn.gmkit.sm9;
 
 import java.math.BigInteger;
+import java.util.Arrays;
 
 /**
  * GM/T 0044.1~4-2025 与 GM/T 0044.5-2016（GB/T 38635.1~2-2020 附录 A BN256 曲线参数）
@@ -101,6 +102,17 @@ final class SM9PureMath {
 
     static BigInteger fpInv(BigInteger a) {
         return a.modInverse(P);
+    }
+
+    private static final BigInteger ATKIN_EXPONENT = P.subtract(FIVE).shiftRight(3);
+
+    // p = 5 (mod 8)。Atkin 固定指数公式仅用于解码点，BigInteger 本身不承诺常量时间。
+    static BigInteger fpSqrt(BigInteger a) {
+        BigInteger twice = fpDbl(a);
+        BigInteger v = twice.modPow(ATKIN_EXPONENT, P);
+        BigInteger i = fpMul(twice, fpSqr(v));
+        BigInteger root = fpMul(fpMul(a, v), fpSub(i, ONE));
+        return fpSqr(root).equals(a) ? root : null;
     }
 
     static byte[] toBytes32(BigInteger x) {
@@ -218,6 +230,33 @@ final class SM9PureMath {
             BigInteger r0 = fpNeg(fpDbl(fpDbl(ab)));
             BigInteger r1 = fpAdd(fpMul(fpAdd(a0, a1), fpSub(a0, fpDbl(a1))), ab);
             return new Fp2(r0, r1);
+        }
+
+        // (b0 + b1*u)^2 = a0 + a1*u，先求范数的平方根，再恢复 b0、b1。
+        Fp2 sqrt() {
+            Fp2 root;
+            if (a1.signum() == 0) {
+                BigInteger b0 = fpSqrt(a0);
+                if (b0 != null) {
+                    return new Fp2(b0, ZERO);
+                }
+                BigInteger b1 = fpSqrt(fpDiv2(fpNeg(a0)));
+                root = b1 == null ? null : new Fp2(ZERO, b1);
+            } else {
+                BigInteger norm = fpSqrt(fpAdd(fpSqr(a0), fpDbl(fpSqr(a1))));
+                if (norm == null) {
+                    return null;
+                }
+                BigInteger b0 = fpSqrt(fpDiv2(fpAdd(a0, norm)));
+                if (b0 == null) {
+                    b0 = fpSqrt(fpDiv2(fpSub(a0, norm)));
+                }
+                if (b0 == null || b0.signum() == 0) {
+                    return null;
+                }
+                root = new Fp2(b0, fpMul(a1, fpInv(fpDbl(b0))));
+            }
+            return root != null && root.sqr().equ(this) ? root : null;
         }
 
         Fp2 inv() {
@@ -565,6 +604,41 @@ final class SM9PureMath {
             return out;
         }
 
+        byte[] toOctets(boolean compressed) {
+            if (!compressed) {
+                return toUncompressedOctets();
+            }
+            BigInteger[] xy = toAffine();
+            byte[] out = new byte[33];
+            out[0] = (byte) (xy[1].testBit(0) ? 3 : 2);
+            System.arraycopy(toBytes32(xy[0]), 0, out, 1, 32);
+            return out;
+        }
+
+        // KEM、IBE、KEX 统一转录未压缩坐标，不含点格式字节。
+        byte[] xyBytes() {
+            return Arrays.copyOfRange(toUncompressedOctets(), 1, 65);
+        }
+
+        static G1Point fromOctets(byte[] octets) {
+            if (octets == null || octets.length != 33 || (octets[0] != 2 && octets[0] != 3)) {
+                return fromUncompressedOctets(octets);
+            }
+            BigInteger x = fromFpBytes(octets, 1);
+            if (x == null) {
+                return null;
+            }
+            BigInteger y = fpSqrt(fpAdd(fpMul(fpSqr(x), x), FIVE));
+            if (y == null) {
+                return null;
+            }
+            boolean odd = octets[0] == 3;
+            if (y.testBit(0) != odd) {
+                y = fpNeg(y);
+            }
+            return y.testBit(0) == odd ? new G1Point(x, y, ONE) : null;
+        }
+
         static G1Point fromUncompressedOctets(byte[] octets) {
             if (octets == null || octets.length != 65 || octets[0] != 0x04) {
                 return null;
@@ -730,6 +804,37 @@ final class SM9PureMath {
             return out;
         }
 
+        byte[] toOctets(boolean compressed) {
+            if (!compressed) {
+                return toUncompressedOctets();
+            }
+            Fp2[] xy = toAffine();
+            byte[] out = new byte[65];
+            // Y 的低次常数项决定奇偶位，线上分量顺序仍为高次项在前。
+            out[0] = (byte) (xy[1].a0.testBit(0) ? 3 : 2);
+            xy[0].writeBytes(out, 1);
+            return out;
+        }
+
+        static G2Point fromOctets(byte[] octets) {
+            if (octets == null || octets.length != 65 || (octets[0] != 2 && octets[0] != 3)) {
+                return fromUncompressedOctets(octets);
+            }
+            Fp2 x = Fp2.fromBytes(octets, 1);
+            if (x == null) {
+                return null;
+            }
+            Fp2 y = x.sqr().mul(x).add(Fp2.FIVE_U).sqrt();
+            if (y == null) {
+                return null;
+            }
+            boolean odd = octets[0] == 3;
+            if (y.a0.testBit(0) != odd) {
+                y = y.neg();
+            }
+            return y.a0.testBit(0) == odd ? checkedPoint(x, y) : null;
+        }
+
         static G2Point fromUncompressedOctets(byte[] octets) {
             if (octets == null || octets.length != 129 || octets[0] != 0x04) {
                 return null;
@@ -739,12 +844,14 @@ final class SM9PureMath {
             if (x == null || y == null) {
                 return null;
             }
+            return checkedPoint(x, y);
+        }
+
+        private static G2Point checkedPoint(Fp2 x, Fp2 y) {
             G2Point p = new G2Point(x, y, Fp2.ONE);
-            // BN256 扭曲线 E'(Fp2) 具有大余因子 h2 = 2p - N，必须按 GM/T 0044.1 校验阶 N 子群成员关系 [N]P == O。
-            if (!p.isOnCurve() || !p.mul(N).isInfinity()) {
-                return null;
-            }
-            return p;
+            // 同时检查扭曲线方程、阶 N 及 Frobenius 特征值 p mod N。
+            return p.isOnCurve() && p.mul(N).isInfinity()
+                && p.pi1().equalsAffine(p.mul(P.subtract(N))) ? p : null;
         }
     }
 

@@ -532,38 +532,43 @@ final class SM9PurePrimitives {
     // 严格 ASN.1 DER 读写与 PKCS#8 PBES2 / PEM 编解码
     // -----------------------------------------------------------------
 
-    static byte[] derTlv(int tag, byte[] content) {
-        int len = content.length;
-        int hdrLen = len < 128 ? 2 : (len < 256 ? 3 : 4);
-        byte[] out = new byte[hdrLen + len];
+    private static int derLengthBytes(int len) {
+        return len < 128 ? 1 : 1 + (32 - Integer.numberOfLeadingZeros(len) + 7) / 8;
+    }
+
+    private static byte[] derAllocate(int tag, int len) {
+        int header = 1 + derLengthBytes(len);
+        byte[] out = new byte[Math.addExact(header, len)];
         out[0] = (byte) tag;
         if (len < 128) {
             out[1] = (byte) len;
-        } else if (len < 256) {
-            out[1] = (byte) 0x81;
-            out[2] = (byte) len;
         } else {
-            out[1] = (byte) 0x82;
-            out[2] = (byte) ((len >>> 8) & 0xff);
-            out[3] = (byte) (len & 0xff);
+            out[1] = (byte) (0x80 | (header - 2));
+            for (int i = header - 1; i >= 2; i--) {
+                out[i] = (byte) len;
+                len >>>= 8;
+            }
         }
-        System.arraycopy(content, 0, out, hdrLen, len);
+        return out;
+    }
+
+    static byte[] derTlv(int tag, byte[] content) {
+        byte[] out = derAllocate(tag, content.length);
+        System.arraycopy(content, 0, out, out.length - content.length, content.length);
         return out;
     }
 
     static byte[] derSeq(byte[]... elements) {
         int total = 0;
         for (byte[] e : elements) {
-            total += e.length;
+            total = Math.addExact(total, e.length);
         }
-        byte[] body = new byte[total];
-        int pos = 0;
+        byte[] seq = derAllocate(0x30, total);
+        int pos = seq.length - total;
         for (byte[] e : elements) {
-            System.arraycopy(e, 0, body, pos, e.length);
+            System.arraycopy(e, 0, seq, pos, e.length);
             pos += e.length;
         }
-        byte[] seq = derTlv(0x30, body);
-        Arrays.fill(body, (byte) 0);
         return seq;
     }
 
@@ -576,7 +581,7 @@ final class SM9PurePrimitives {
     }
 
     static byte[] derBitOctets(byte[] octets) {
-        byte[] body = new byte[octets.length + 1];
+        byte[] body = new byte[Math.addExact(octets.length, 1)];
         body[0] = 0x00;
         System.arraycopy(octets, 0, body, 1, octets.length);
         byte[] res = derTlv(0x03, body);
@@ -656,7 +661,7 @@ final class SM9PurePrimitives {
                 len = firstLen;
             } else {
                 int numBytes = firstLen & 0x7f;
-                if (numBytes == 0 || numBytes > 2 || pos + numBytes > end) {
+                if (numBytes == 0 || numBytes > 4 || numBytes > end - pos) {
                     throw new IOException("Invalid DER length form");
                 }
                 if ((buf[pos] & 0xff) == 0) {
@@ -670,14 +675,17 @@ final class SM9PurePrimitives {
                     throw new IOException("Non-canonical short DER length");
                 }
             }
-            if (len < 0 || pos + len > end) {
+            if (len < 0 || len > end - pos) {
                 throw new IOException("DER value exceeds parent boundary");
             }
             return len;
         }
 
-        private byte[] readTagValue(int expectedTag) throws IOException {
+        private byte[] readTagValue(int expectedTag, int maxLength) throws IOException {
             int len = readTagLength(expectedTag);
+            if (len > maxLength) {
+                throw new IOException("DER element exceeds allowed length");
+            }
             byte[] slice = Arrays.copyOfRange(buf, pos, pos + len);
             pos += len;
             return slice;
@@ -699,7 +707,7 @@ final class SM9PurePrimitives {
         }
 
         byte[] readOid() throws IOException {
-            byte[] oid = readTagValue(0x06);
+            byte[] oid = readTagValue(0x06, 64);
             if (oid.length == 0) {
                 throw new IOException("Empty OID");
             }
@@ -707,12 +715,16 @@ final class SM9PurePrimitives {
         }
 
         byte[] readOctetString() throws IOException {
-            return readTagValue(0x04);
+            return readOctetString(Integer.MAX_VALUE);
+        }
+
+        byte[] readOctetString(int maxLength) throws IOException {
+            return readTagValue(0x04, maxLength);
         }
 
         byte[] readBitOctets() throws IOException {
             int len = readTagLength(0x03);
-            if (len < 2 || buf[pos] != 0x00) {
+            if (len < 2 || len > 130 || buf[pos] != 0x00) {
                 throw new IOException("Invalid BIT STRING unused bits");
             }
             byte[] slice = Arrays.copyOfRange(buf, pos + 1, pos + len);
@@ -721,7 +733,7 @@ final class SM9PurePrimitives {
         }
 
         int readSmallInt() throws IOException {
-            byte[] raw = readTagValue(0x02);
+            byte[] raw = readTagValue(0x02, 4);
             if (raw.length == 0 || raw.length > 4 || (raw[0] & 0x80) != 0) {
                 throw new IOException("Invalid non-negative DER integer");
             }
@@ -736,7 +748,7 @@ final class SM9PurePrimitives {
         }
 
         byte[] readScalar32() throws IOException {
-            byte[] raw = readTagValue(0x02);
+            byte[] raw = readTagValue(0x02, 33);
             if (raw.length == 0 || (raw[0] & 0x80) != 0) {
                 throw new IOException("Negative or empty scalar");
             }

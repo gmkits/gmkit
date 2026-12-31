@@ -550,7 +550,8 @@ final class SM9PureBackend implements SM9Backend {
         SignCtxState ctxState = signCtxs.get(Long.valueOf(ctx));
         SignMasterState mpkState = signMasters.get(Long.valueOf(masterPublicKey));
         if (ctxState == null || !ctxState.initialized || mpkState == null
-            || signature == null || signature.length == 0 || idUtf8 == null || idUtf8.length == 0) {
+            || signature == null || signature.length == 0 || signature.length > 104
+            || idUtf8 == null || idUtf8.length == 0) {
             return 0;
         }
         try {
@@ -568,7 +569,7 @@ final class SM9PureBackend implements SM9Backend {
             if (h.signum() <= 0 || h.compareTo(SM9PureMath.N) >= 0) {
                 return 0;
             }
-            G1Point s = G1Point.fromUncompressedOctets(sBytes);
+            G1Point s = G1Point.fromOctets(sBytes);
             if (s == null) {
                 return 0;
             }
