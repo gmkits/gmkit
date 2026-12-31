@@ -11,6 +11,7 @@ import java.util.Arrays;
 import static cn.gmkit.sm9.SM9PurePrimitives.*;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * 固定输入与输出由 OpenSSL 3.5.10 的 dgst、kdf 和 enc 独立核对。
@@ -49,6 +50,14 @@ class SM9BcPrimitivesTest {
         assertArrayEquals(ascii("c"), c);
     }
 
+    @Test
+    void kdfRestoresMultiBlockPrefixAndCarriesTheCounter() {
+        // SM3(00..46 || ct)，依次核对 ct = 256 与 ct = 257（仅取前 3 字节）。
+        byte[] out = sm3Kdf(256 * 32 + 3, sequence(71));
+        assertArrayEquals(Hex.decode("67773e0ff0fd37b7d0bda30899b93ca572379e24d25d01973c48e33fab1af8592c0276"),
+                Arrays.copyOfRange(out, 255 * 32, out.length));
+    }
+
     @ParameterizedTest
     @CsvSource({
         "64, 14ccadbee92a9be279c849b7359fafac65a9f04b156fa8723a72700e506927d5",
@@ -82,6 +91,15 @@ class SM9BcPrimitivesTest {
     }
 
     @Test
+    void pbkdf2UsesUtf8BytesAndChecksIterationBounds() {
+        byte[] pass = "口令A".getBytes(StandardCharsets.UTF_8);
+        byte[] salt = sequence(16);
+        assertArrayEquals(Hex.decode("cea908f4b4c65ae12ab434ffe8c5735b"), pbkdf2HmacSm3(pass, salt, 2048, 16));
+        assertThrows(IllegalArgumentException.class, () -> pbkdf2HmacSm3(pass, salt, 0, 16));
+        assertThrows(IllegalArgumentException.class, () -> pbkdf2HmacSm3(pass, salt, 1_000_001, 16));
+    }
+
+    @Test
     void ecbAddsAnEntirePaddingBlockForAlignedPlaintext() {
         // 首块取自 GB/T 32907 的 SM4 单块示例，次块是 16 个 0x10 的密文。
         byte[] key = Hex.decode(KEY);
@@ -89,6 +107,13 @@ class SM9BcPrimitivesTest {
         byte[] expected = Hex.decode("681edf34d206965e86b3e94f536e4246002a8a4efa863ccad024ac0300bb40d2");
         assertArrayEquals(expected, sm4EncryptPkcs7(key, null, message, false));
         assertArrayEquals(message, sm4DecryptPkcs7(key, null, expected, 0));
+        // IBE 传递 K1 || K2，SM4 只消费前 16 字节，保留后续认证所需的 K2。
+        byte[] combined = sequence(48);
+        System.arraycopy(key, 0, combined, 0, key.length);
+        byte[] original = combined.clone();
+        assertArrayEquals(expected, sm4EncryptPkcs7(combined, null, message, false));
+        assertArrayEquals(message, sm4DecryptPkcs7(combined, null, expected, 0));
+        assertArrayEquals(original, combined);
         assertArrayEquals(Hex.decode(KEY), key);
         assertArrayEquals(Hex.decode(KEY), message);
     }

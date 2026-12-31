@@ -468,18 +468,20 @@ final class SM9PurePrimitives {
             ? derSeq(derOid(algOid), derOid(paramOidOrNull))
             : derSeq(derOid(algOid));
         byte[] wrappedInner = derOctetString(innerPrivateKeyDer);
-        byte[] privateKeyInfo = derSeq(
-            derSmallInt(0),
-            algSeq,
-            wrappedInner);
-        Arrays.fill(wrappedInner, (byte) 0);
-
-        byte[] salt = new byte[16];
-        byte[] iv = new byte[16];
-        random.nextBytes(salt);
-        random.nextBytes(iv);
-        byte[] key = pbkdf2HmacSm3(passUtf8, salt, PBKDF2_DEFAULT_ITERATIONS, 16);
+        byte[] privateKeyInfo;
         try {
+            privateKeyInfo = derSeq(derSmallInt(0), algSeq, wrappedInner);
+        } finally {
+            Arrays.fill(wrappedInner, (byte) 0);
+        }
+
+        byte[] key = null;
+        try {
+            byte[] salt = new byte[16];
+            byte[] iv = new byte[16];
+            random.nextBytes(salt);
+            random.nextBytes(iv);
+            key = pbkdf2HmacSm3(passUtf8, salt, PBKDF2_DEFAULT_ITERATIONS, 16);
             byte[] encryptedData = sm4EncryptPkcs7(key, iv, privateKeyInfo, false);
             byte[] pbkdf2Params = derSeq(
                 derOctetString(salt),
@@ -493,7 +495,9 @@ final class SM9PurePrimitives {
             return derSeq(pbes2Alg, derOctetString(encryptedData));
         } finally {
             Arrays.fill(privateKeyInfo, (byte) 0);
-            Arrays.fill(key, (byte) 0);
+            if (key != null) {
+                Arrays.fill(key, (byte) 0);
+            }
         }
     }
 
