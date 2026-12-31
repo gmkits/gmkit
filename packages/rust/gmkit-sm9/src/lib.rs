@@ -37,3 +37,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub const MAX_DERIVED_KEY_BYTES: usize = 1024;
 pub const MAX_SINGLE_IBE_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_SINGLE_IBE_CIPHERTEXT_BYTES: usize = MAX_SINGLE_IBE_PLAINTEXT_BYTES + 149;
+
+mod der;
+mod points;
+
+pub use points::{kem_from_der, kem_to_der, transcode_g1, transcode_g2};
