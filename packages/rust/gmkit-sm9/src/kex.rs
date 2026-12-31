@@ -151,7 +151,7 @@ impl KexSession {
             Sm3::new()
                 .chain_update([prefix])
                 .chain_update(g1.as_slice())
-                .chain_update(&inner)
+                .chain_update(inner)
                 .finalize()
                 .into()
         };
