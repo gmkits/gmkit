@@ -1,26 +1,34 @@
 package cn.gmkit.sm9;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * SM9 native 库加载器，负责按操作系统 / CPU 架构定位并加载 GmSSL JNI 桥接库。
+ * SM9 native 库加载器，负责按操作系统 / CPU 架构定位、校验（SHA-256）并加载 GmSSL 桥接库。
  *
- * <h2>加载顺序</h2>
- * <ol>
- *     <li>系统属性 {@code -Dgmkit.sm9.native.path=/abs/path/to/libgmkitsm9.so}：直接加载指定文件，
- *     并尝试从同目录预加载 {@code gmssl} 依赖库；</li>
- *     <li>{@code System.loadLibrary("gmkitsm9")}：从 {@code java.library.path} 或系统库路径加载；</li>
- *     <li>JAR 内置：从 classpath {@code native/{platform}/} 解压 {@code gmssl} 依赖库与桥接库到临时目录后加载。</li>
- * </ol>
+ * <h2>加载策略</h2>
+ * <ul>
+ *     <li>显式属性 {@code -Dgmkit.sm9.native.path=/abs/path/to/libgmkitsm9.so}：强制只加载指定文件（失败即报错，不静默回退）；</li>
+ *     <li>FFM（JDK 22+）：优先解压并校验 JAR 内置 {@code META-INF/gmkit/sm9-native.sha256} 签章资源；仅当 JAR 未打包当前平台资源时，
+ *         才扫描 {@code java.library.path} 中的非当前工作目录（排除 {@code .} 及相对路径）绝对目录；</li>
+ *     <li>JNI（JDK 8~21）：尝试 {@code System.loadLibrary("gmkitsm9")} 后回退至带 SHA-256 校验的 JAR 内置资源。</li>
+ * </ul>
  *
  * <h2>平台标识</h2>
  * {@code linux-x86_64}、{@code linux-aarch64}、{@code darwin-x86_64}、{@code darwin-aarch64}、
@@ -29,9 +37,9 @@ import java.util.Map;
  * <h2>依赖链</h2>
  * 桥接库 {@code gmkitsm9} 依赖 GmSSL 的 {@code gmssl} 动态库，因此必须先加载 {@code gmssl}：
  * <ul>
- *     <li>Linux：{@code libgmssl.so.3} → {@code libgmkitsm9.so}</li>
- *     <li>macOS：{@code libgmssl.3.dylib} → {@code libgmkitsm9.dylib}</li>
- *     <li>Windows：{@code gmssl.dll} → {@code gmkitsm9.dll}</li>
+ *     <li>Linux：{@code libgmssl.so.3} -> {@code libgmkitsm9.so}</li>
+ *     <li>macOS：{@code libgmssl.3.dylib} -> {@code libgmkitsm9.dylib}</li>
+ *     <li>Windows：{@code gmssl.dll} -> {@code gmkitsm9.dll}</li>
  * </ul>
  */
 final class SM9NativeLoader {
@@ -52,7 +60,116 @@ final class SM9NativeLoader {
 
     private static boolean loaded;
 
+    private static Path[] extractedBundledFfmPaths;
+
     private SM9NativeLoader() {
+    }
+
+    /**
+     * 判断调用方是否显式设置了 {@code -Dgmkit.sm9.native.path}。
+     *
+     * @return 已显式设置非空白路径时返回 {@code true}
+     */
+    static boolean hasExplicitNativePath() {
+        String explicit = System.getProperty(NATIVE_PATH_PROPERTY);
+        return explicit != null && !explicit.trim().isEmpty();
+    }
+
+    /**
+     * 解析显式指定的 {@code -Dgmkit.sm9.native.path} 供 FFM 使用（不调用受限方法）。
+     *
+     * @return 未设置属性时返回 {@code null}；已设置时返回 {@code [dependencyPathOrNull, bridgePath]}
+     * @throws SM9Exception 显式路径非法或目标文件不存在时抛出
+     */
+    static Path[] resolveExplicitPathsForFfm() {
+        String explicit = System.getProperty(NATIVE_PATH_PROPERTY);
+        if (explicit == null || explicit.trim().isEmpty()) {
+            return null;
+        }
+        final Path bridge;
+        try {
+            bridge = Paths.get(explicit.trim()).toAbsolutePath().normalize();
+        } catch (RuntimeException ex) {
+            throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
+        }
+        if (!Files.isRegularFile(bridge)) {
+            throw new SM9Exception(SM9Messages.nativeUnavailable(
+                new IllegalStateException("指定的 native 库不存在 / explicit native library not found: " + bridge)));
+        }
+        Path dir = bridge.getParent();
+        Path dep = (dir != null && Files.isRegularFile(dir.resolve(dependencyLibFileName())))
+            ? dir.resolve(dependencyLibFileName())
+            : null;
+        return new Path[]{dep, bridge};
+    }
+
+    /**
+     * 解压并严格校验（SHA-256）JAR 内置动态库供 JDK 22+ FFM 使用。
+     *
+     * @return 长度为 2 的路径数组 {@code [dependencyPath, bridgePath]}
+     * @throws SM9UnsupportedPlatformException 当前平台不支持或 JAR 未打包 native 资源时抛出
+     * @throws SM9Exception                    SHA-256 清单缺失/损坏或动态库摘要不匹配时抛出（必须 fail-closed）
+     */
+    static synchronized Path[] extractBundledPathsForFfm() {
+        if (extractedBundledFfmPaths != null) {
+            return extractedBundledFfmPaths;
+        }
+        extractedBundledFfmPaths = extractVerifiedBundledPair("gmkit-sm9-ffm-");
+        return extractedBundledFfmPaths;
+    }
+
+    /**
+     * 在 {@code java.library.path} 中扫描非当前工作目录的绝对目录候选库（供未打包本地开发/测试环境使用，拒绝 {@code .} 防当前目录劫持）。
+     *
+     * @return 找到时返回 {@code [dependencyPathOrNull, bridgePath]}，否则返回 {@code null}
+     */
+    static Path[] findSystemLibraryPathsForFfm() {
+        String libPathProp = System.getProperty("java.library.path", "");
+        if (libPathProp.isEmpty()) {
+            return null;
+        }
+        Path cwd = null;
+        try {
+            String userDir = System.getProperty("user.dir");
+            if (userDir != null && !userDir.trim().isEmpty()) {
+                cwd = Paths.get(userDir.trim()).toAbsolutePath().normalize();
+            }
+        } catch (RuntimeException ignored) {
+            // 忽略受限 user.dir，后续仍强制要求绝对路径且排除 "."
+        }
+
+        String bridgeName = bridgeLibFileName();
+        String depName = dependencyLibFileName();
+        for (String entry : libPathProp.split(Pattern.quote(File.pathSeparator))) {
+            if (entry == null) {
+                continue;
+            }
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty() || ".".equals(trimmed)) {
+                continue;
+            }
+            try {
+                Path raw = Paths.get(trimmed);
+                if (!raw.isAbsolute()) {
+                    continue;
+                }
+                Path dir = raw.normalize();
+                if (cwd != null && dir.equals(cwd)) {
+                    continue;
+                }
+                Path bridgeCandidate = dir.resolve(bridgeName);
+                if (Files.isRegularFile(bridgeCandidate)) {
+                    Path depCandidate = dir.resolve(depName);
+                    return new Path[]{
+                        Files.isRegularFile(depCandidate) ? depCandidate : null,
+                        bridgeCandidate
+                    };
+                }
+            } catch (InvalidPathException ignored) {
+                // 忽略非法路径片段
+            }
+        }
+        return null;
     }
 
     /**
@@ -118,32 +235,11 @@ final class SM9NativeLoader {
     }
 
     private static void loadFromResources() {
-        String platform = detectPlatform();
-        Path tempDir;
-        try {
-            tempDir = Files.createTempDirectory("gmkit-sm9-");
-        } catch (IOException e) {
-            throw new SM9Exception(SM9Messages.nativeUnavailable(e), e);
-        }
-        tempDir.toFile().deleteOnExit();
-
-        // 两个文件全部通过完整性检查后再加载，避免桥接库已损坏时先执行依赖库代码。
-        String dependency = dependencyLibFileName();
-        String bridge = bridgeLibFileName();
-        Path dependencyFile = null;
-        Path bridgeFile = null;
+        Path[] pair = extractVerifiedBundledPair("gmkit-sm9-");
+        Path dependencyFile = pair[0];
+        Path bridgeFile = pair[1];
         boolean success = false;
         try {
-            Map<String, String> hashes = loadHashManifest();
-            dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
-            bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
-            if (dependencyFile == null || bridgeFile == null) {
-                throw new SM9UnsupportedPlatformException(
-                        SM9Messages.nativeUnavailable(new IllegalStateException(
-                                "缺少 native 资源 / missing native resource: "
-                                        + RESOURCE_ROOT + "/" + platform + "/"
-                                        + (dependencyFile == null ? dependency : bridge))));
-            }
             Throwable dependencyError = tryLoadFromFile(dependencyFile);
             if (dependencyError != null) {
                 throw new SM9Exception(SM9Messages.nativeUnavailable(dependencyError), dependencyError);
@@ -156,10 +252,95 @@ final class SM9NativeLoader {
             success = true;
         } finally {
             if (!success) {
+                Path tempDir = bridgeFile.getParent();
                 deleteQuietly(bridgeFile);
                 deleteQuietly(dependencyFile);
                 deleteQuietly(tempDir);
             }
+        }
+    }
+
+    private static Path[] extractVerifiedBundledPair(String tempPrefix) {
+        String platform = detectPlatform();
+        String dependency = dependencyLibFileName();
+        String bridge = bridgeLibFileName();
+        String depResource = RESOURCE_ROOT + "/" + platform + "/" + dependency;
+        String bridgeResource = RESOURCE_ROOT + "/" + platform + "/" + bridge;
+
+        Path tempDir = createRestrictedTempDirectory(tempPrefix);
+        Path dependencyFile = null;
+        Path bridgeFile = null;
+        boolean success = false;
+        try {
+            // 区分“未打包 native 的本地开发类目录”与“已携带 native 但缺失 SHA-256 清单的篡改包”。
+            if (!hasResource(HASH_MANIFEST) && !hasResource(depResource) && !hasResource(bridgeResource)) {
+                throw new SM9UnsupportedPlatformException(
+                    SM9Messages.nativeUnavailable(new IllegalStateException(
+                        "JAR 未内置当前平台 native 资源 / bundled native resources not present for " + platform)));
+            }
+
+            // 两个文件全部通过 SHA-256 完整性检查后再返回/加载，避免桥接库已损坏时先执行依赖库代码。
+            Map<String, String> hashes = loadHashManifest();
+            dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
+            bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
+            if (dependencyFile == null || bridgeFile == null) {
+                throw new SM9UnsupportedPlatformException(
+                    SM9Messages.nativeUnavailable(new IllegalStateException(
+                        "缺少 native 资源 / missing native resource: "
+                            + RESOURCE_ROOT + "/" + platform + "/"
+                            + (dependencyFile == null ? dependency : bridge))));
+            }
+            restrictExtractedLibraryPermissions(dependencyFile);
+            restrictExtractedLibraryPermissions(bridgeFile);
+            success = true;
+            return new Path[]{dependencyFile.toAbsolutePath(), bridgeFile.toAbsolutePath()};
+        } finally {
+            if (!success) {
+                deleteQuietly(bridgeFile);
+                deleteQuietly(dependencyFile);
+                deleteQuietly(tempDir);
+            }
+        }
+    }
+
+    private static Path createRestrictedTempDirectory(String prefix) {
+        final Path tempDir;
+        try {
+            Set<PosixFilePermission> dirPerms = EnumSet.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE);
+            Path created;
+            try {
+                created = Files.createTempDirectory(prefix, PosixFilePermissions.asFileAttribute(dirPerms));
+            } catch (UnsupportedOperationException ignored) {
+                created = Files.createTempDirectory(prefix);
+            }
+            tempDir = created;
+        } catch (IOException e) {
+            throw new SM9Exception(SM9Messages.nativeUnavailable(e), e);
+        }
+        tempDir.toFile().deleteOnExit();
+        return tempDir;
+    }
+
+    private static void restrictExtractedLibraryPermissions(Path file) {
+        try {
+            Set<PosixFilePermission> perms = EnumSet.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE);
+            Files.setPosixFilePermissions(file, perms);
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // 非 POSIX 文件系统（如 Windows）忽略 POSIX 权限位
+        }
+    }
+
+    private static boolean hasResource(String resource) {
+        try (InputStream in = openResource(resource)) {
+            return in != null;
+        } catch (IOException ignored) {
+            return false;
         }
     }
 

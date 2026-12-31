@@ -9,7 +9,11 @@
     "sm3": "manual/typescript/api/sm3.md",
     "sm4": "manual/typescript/api/sm4.md",
     "zuc": "manual/typescript/api/zuc.md",
-    "sha": "manual/typescript/api/sha.md"
+    "sha": "manual/typescript/api/sha.md",
+    "aead": "manual/typescript/api/aead.md",
+    "kdf": "manual/typescript/api/kdf.md",
+    "pqc": "manual/typescript/api/pqc.md",
+    "hybrid": "manual/typescript/api/hybrid.md"
   },
   "semanticCoverage": {
     "typescript": {
@@ -18,7 +22,11 @@
       "manual/typescript/api/sm3.md": ["编码", "默认", "返回", "失败", "状态", "安全"],
       "manual/typescript/api/sm4.md": ["编码", "默认", "返回", "失败", "状态", "安全"],
       "manual/typescript/api/zuc.md": ["编码", "默认", "返回", "失败", "状态", "安全"],
-      "manual/typescript/api/sha.md": ["编码", "默认", "返回", "失败", "状态", "安全"]
+      "manual/typescript/api/sha.md": ["编码", "默认", "返回", "失败", "状态", "安全"],
+      "manual/typescript/api/aead.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/typescript/api/kdf.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/typescript/api/pqc.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/typescript/api/hybrid.md": ["编码", "默认", "返回", "失败", "安全"]
     },
     "java": {
       "manual/java/api/core.md": ["编码", "默认", "返回", "失败", "安全"],
@@ -27,11 +35,20 @@
       "manual/java/api/sm4.md": ["编码", "默认", "返回", "失败", "安全"],
       "manual/java/api/zuc.md": ["编码", "返回", "失败", "安全"],
       "manual/java/api/sm9.md": ["native", "PEM", "长度", "生命周期", "失败"],
-      "manual/java/api/integration.md": ["默认", "返回", "失败", "安全"]
+      "manual/java/api/integration.md": ["默认", "返回", "失败", "安全"],
+      "manual/java/api/aead.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/java/api/hash.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/java/api/kdf.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/java/api/pqc.md": ["编码", "默认", "返回", "失败", "安全"],
+      "manual/java/api/hybrid.md": ["编码", "默认", "返回", "失败", "安全"]
     }
   },
   "typescript": {
     "manual/typescript/api/README.md": [
+      "aead",
+      "hybrid",
+      "kdf",
+      "pqc",
       "sha",
       "sm2",
       "sm3",
@@ -42,6 +59,9 @@
       "BytesLike",
       "CipherMode",
       "CipherModeType",
+      "CryptoBackendKind",
+      "CryptoBackendMode",
+      "CryptoBackendReport",
       "DEFAULT_USER_ID",
       "EnvReport",
       "InputFormat",
@@ -64,6 +84,7 @@
       "bytesToString",
       "clearCustomRNG",
       "compressPublicKey",
+      "configureCryptoBackend",
       "configureRNG",
       "constantTimeEqual",
       "decodeInput",
@@ -74,6 +95,8 @@
       "encodeOutput",
       "encodeSignature",
       "generateKeyPair",
+      "getCryptoBackendMode",
+      "getCryptoBackendReport",
       "getEnvReport",
       "getPublicKeyFromPrivateKey",
       "getRandomBytes",
@@ -165,6 +188,113 @@
       "sha256",
       "sha384",
       "sha512"
+    ],
+    "manual/typescript/api/aead.md": [
+      "AEAD_KEY_256_LENGTH",
+      "AEAD_NONCE_LENGTH",
+      "AEAD_TAG_LENGTH",
+      "AeadDetachedResult",
+      "XCHACHA20_NONCE_LENGTH",
+      "aes256GcmDecrypt",
+      "aes256GcmEncrypt",
+      "aes256GcmOpen",
+      "aes256GcmOpenAsync",
+      "aes256GcmSeal",
+      "aes256GcmSealAsync",
+      "aesGcmDecrypt",
+      "aesGcmEncrypt",
+      "aesGcmGenerateKey",
+      "aesGcmGenerateNonce",
+      "aesGcmOpen",
+      "aesGcmOpenAsync",
+      "aesGcmSeal",
+      "aesGcmSealAsync",
+      "chacha20Poly1305Decrypt",
+      "chacha20Poly1305Encrypt",
+      "chacha20Poly1305GenerateKey",
+      "chacha20Poly1305GenerateNonce",
+      "chacha20Poly1305Open",
+      "chacha20Poly1305OpenAsync",
+      "chacha20Poly1305Seal",
+      "chacha20Poly1305SealAsync",
+      "xchacha20Poly1305Decrypt",
+      "xchacha20Poly1305Encrypt",
+      "xchacha20Poly1305GenerateKey",
+      "xchacha20Poly1305GenerateNonce",
+      "xchacha20Poly1305Open",
+      "xchacha20Poly1305OpenAsync",
+      "xchacha20Poly1305Seal",
+      "xchacha20Poly1305SealAsync"
+    ],
+    "manual/typescript/api/kdf.md": [
+      "Argon2idOptions",
+      "KdfHashAlgorithm",
+      "argon2id",
+      "argon2idAsync",
+      "hkdf",
+      "hkdfAsync",
+      "hkdfExpand",
+      "hkdfExtract",
+      "hmacSha3_256",
+      "hmacSha3_384",
+      "hmacSha3_512",
+      "pbkdf2",
+      "pbkdf2Async",
+      "sha3_256",
+      "sha3_384",
+      "sha3_512",
+      "shake128",
+      "shake256"
+    ],
+    "manual/typescript/api/pqc.md": [
+      "ByteKeyPair",
+      "KemEncapsulation",
+      "ML_DSA_65_SIZES",
+      "ML_DSA_87_SIZES",
+      "ML_KEM_1024_SIZES",
+      "ML_KEM_768_SIZES",
+      "MlDsaSignOptions",
+      "MlDsaVerifyOptions",
+      "X25519_KEY_LENGTH",
+      "mlDsa65Keygen",
+      "mlDsa65Sign",
+      "mlDsa65Verify",
+      "mlDsa65VerifyAsync",
+      "mlDsa87Keygen",
+      "mlDsa87Sign",
+      "mlDsa87Verify",
+      "mlDsa87VerifyAsync",
+      "mlKem1024Decapsulate",
+      "mlKem1024DecapsulateAsync",
+      "mlKem1024Encapsulate",
+      "mlKem1024EncapsulateAsync",
+      "mlKem1024Keygen",
+      "mlKem768Decapsulate",
+      "mlKem768DecapsulateAsync",
+      "mlKem768Encapsulate",
+      "mlKem768EncapsulateAsync",
+      "mlKem768Keygen",
+      "x25519Keygen",
+      "x25519PublicFromPrivate",
+      "x25519SharedSecret",
+      "x25519SharedSecretAsync"
+    ],
+    "manual/typescript/api/hybrid.md": [
+      "HybridKemDeterministicSeed",
+      "HybridSealOptions",
+      "HybridSealSuite",
+      "SM2_MLKEM768_SIZES",
+      "X25519_MLKEM768_SIZES",
+      "hybridOpen",
+      "hybridOpenAsync",
+      "hybridSeal",
+      "hybridSealAsync",
+      "sm2MlKem768Decapsulate",
+      "sm2MlKem768Encapsulate",
+      "sm2MlKem768Keygen",
+      "x25519MlKem768Decapsulate",
+      "x25519MlKem768Encapsulate",
+      "x25519MlKem768Keygen"
     ]
   },
   "java": {
@@ -227,6 +357,38 @@
     "manual/java/api/integration.md": [
       "cn.gmkit.integration.SM2Sm4Hybrid",
       "cn.gmkit.integration.SM2Sm4HybridPayload"
+    ],
+    "manual/java/api/aead.md": [
+      "cn.gmkit.aead.AeadResult",
+      "cn.gmkit.aead.AesGcm",
+      "cn.gmkit.aead.ChaCha20Poly1305",
+      "cn.gmkit.aead.XChaCha20Poly1305"
+    ],
+    "manual/java/api/hash.md": [
+      "cn.gmkit.hash.Sha2",
+      "cn.gmkit.hash.Sha3"
+    ],
+    "manual/java/api/kdf.md": [
+      "cn.gmkit.kdf.Argon2id",
+      "cn.gmkit.kdf.Argon2idOptions",
+      "cn.gmkit.kdf.Hkdf",
+      "cn.gmkit.kdf.HkdfHash",
+      "cn.gmkit.kdf.Pbkdf2"
+    ],
+    "manual/java/api/pqc.md": [
+      "cn.gmkit.pqc.ByteKeyPair",
+      "cn.gmkit.pqc.KemEncapsulation",
+      "cn.gmkit.pqc.MlDsa",
+      "cn.gmkit.pqc.MlDsaVariant",
+      "cn.gmkit.pqc.MlKem",
+      "cn.gmkit.pqc.MlKemVariant",
+      "cn.gmkit.pqc.X25519"
+    ],
+    "manual/java/api/hybrid.md": [
+      "cn.gmkit.hybrid.HybridKem",
+      "cn.gmkit.hybrid.HybridKemSuite",
+      "cn.gmkit.hybrid.HybridSeal",
+      "cn.gmkit.hybrid.HybridSealSuite"
     ]
   }
 }

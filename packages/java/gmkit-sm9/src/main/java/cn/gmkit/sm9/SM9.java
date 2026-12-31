@@ -10,9 +10,10 @@ package cn.gmkit.sm9;
  * 当前 Java API 提供 <b>签名 / 验签</b> 与 <b>加密 / 解密（IBE）</b>，
  * <b>未提供 SM9 密钥交换入口</b>。这是本模块的封装范围，不是 SM9 标准的能力限制。
  *
- * <h2>可用性</h2>
- * 密码操作依赖 native 库；诊断方法在加载失败时仍可调用，
- * 可先通过 {@link #isAvailable()} 判断当前平台是否可用。
+ * <h2>可用性与运行时后端</h2>
+ * 模块按运行环境自动选择 JNI（JDK 8~21）、Project Panama FFM（JDK 22+ 开启原生访问）或内置零依赖 Pure-Java 后端；
+ * 诊断方法在后端不可用（例如强制 {@code requireNative=true} 但缺失原生库，或动态库完整性校验失败）时仍可安全调用，
+ * 可通过 {@link #isAvailable()}、{@link #nativeVersion()} 与 {@link #nativeLoadErrorMessage()} 查询当前状态。
  */
 public final class SM9 {
 
@@ -20,21 +21,21 @@ public final class SM9 {
     }
 
     /**
-     * 判断当前平台的 SM9 native 库是否已成功加载。
+     * 判断当前 SM9 运行时后端（JNI、FFM 或零警告 Pure-Java）是否已就绪可用。
      *
-     * @return 已加载返回 {@code true}
+     * @return 后端可用返回 {@code true}
      */
     public static boolean isAvailable() {
-        return SM9NativeBridge.isAvailable();
+        return SM9Dispatcher.isAvailable();
     }
 
     /**
-     * 返回 native 桥接版本标识。
+     * 返回当前激活的 SM9 后端版本标识（如 JNI、FFM 或零警告 Pure-Java）。
      *
      * @return 版本标识
      */
     public static String nativeVersion() {
-        return SM9NativeBridge.VERSION;
+        return SM9Dispatcher.version();
     }
 
     /**
@@ -46,16 +47,16 @@ public final class SM9 {
      * @return native 平台标识
      */
     public static String nativePlatform() {
-        return SM9NativeBridge.platform();
+        return SM9Dispatcher.platform();
     }
 
     /**
      * 返回 native 库加载失败的诊断消息。
      *
-     * @return 加载失败消息；native 已可用时返回 {@code null}
+     * @return 加载失败消息；后端已可用时返回 {@code null}
      */
     public static String nativeLoadErrorMessage() {
-        return SM9NativeBridge.loadErrorMessage();
+        return SM9Dispatcher.loadErrorMessage();
     }
 
     // ---------------------------------------------------------------------

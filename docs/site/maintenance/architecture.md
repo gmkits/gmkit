@@ -108,7 +108,7 @@ flowchart LR
 | `gmkit-sm9` | SM9 Java API、JNI 桥接与五个平台 runtime；运行时只加载当前平台 |
 | `gmkit-benchmarks` | JMH 基准，不是业务运行时依赖 |
 
-Java 主包基于 Bouncy Castle `jdk15to18` 产物族并保持 Java 8 字节码/API 基线。SM9 必须由专门的 native CI 矩阵构建和强制测试；普通 Java 测试允许在没有 GmSSL/JNI 时跳过 native 用例。
+Java 主包基于 Bouncy Castle `bcprov-jdk18on` 产物族，在保持 Java 8 根字节码与 API 基线（`major=52`，Animal Sniffer `java18`）的同时，在 JDK 9~25 运行时自动获得多版本类优化。SM9 必须由专门的 native CI 矩阵构建和强制测试；普通 Java 测试允许在没有 GmSSL/JNI 时跳过 native 用例。
 
 ## 跨语言边界
 

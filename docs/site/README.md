@@ -1,29 +1,32 @@
 ---
 home: true
 title: GMKit 文档
-description: GMKit 0.10.2 的 Java 与 TypeScript 快速入门、任务手册、API 参数和跨语言协议文档。
+description: GMKit 0.10.3 的国密、256 位现代 AEAD/KDF、NIST 后量子与混合加密 Java/TypeScript 文档。
 heroText: GMKit
-tagline: Java 与 TypeScript 国密多语言工具库 · 先跑通固定向量，再对齐跨端协议边界
+tagline: 国密 + 256 位现代 AEAD/KDF + NIST 后量子与抗 ECC 风险混合加密多语言工具库
 actions:
   - text: 五分钟快速入门
     link: /guide/
     type: primary
+  - text: 1.0 架构与演进路线图
+    link: /guide/v1-roadmap.html
+    type: primary
+  - text: 主流密码库横向对比
+    link: /guide/comparison.html
+    type: secondary
   - text: 按任务查手册
     link: /manual/
-    type: primary
-  - text: 跨语言协议接入
-    link: /manual/interoperability.html
     type: secondary
   - text: 查 API 参数
     link: /api/
     type: secondary
 features:
-  - title: 业务流程可直接复现
-    details: 安装、签名验签、认证加密、摘要和篡改拒绝测试均绑定由 CI 执行的示例源码。
-  - title: 协议字段写到字节
-    details: userId、DER、C1C3C2、nonce、AAD、tag、bitLength 和文本编码均给出明确边界。
-  - title: 新接入与旧兼容隔离
-    details: 主手册聚焦标准参数约定；弃用入口、自动识别和历史载荷兼容集中在迁移附录。
+  - title: 国密与现代/后量子双栈覆盖
+    details: 除 SM2/SM3/SM4/ZUC/SM9 外，原生提供 AES-256-GCM、XChaCha20-Poly1305、SHA-3、HKDF-SM3、Argon2id、ML-KEM、ML-DSA 与混合加密信封。
+  - title: Bytes-First 与宿主原生优先
+    details: 新增模块统一采用原始字节契约；TypeScript 自动优先委托 Node 24+ node:crypto 与浏览器 WebCrypto，Java 优先调用 JVM 硬件指令集。
+  - title: 70 组跨语言向量与实测示例
+    details: 协议头部、Nonce、AAD、Tag 与混合信封格式均由 Java ↔ TypeScript 双向向量和 CI 可执行示例锁定。
 ---
 
 ## 当前发布包
@@ -32,14 +35,14 @@ features:
 
 | 发布包 | 当前版本 | 入口 | 当前实现范围 |
 |:--|:--|:--|:--|
-| `cn.gmkit:gmkit` | `0.10.2` | [Java 快速入门](/guide/java.html) | SM2、SM3、SM4、ZUC |
-| `cn.gmkit:gmkit-sm9` | `0.10.2` | [Java SM9 手册](/manual/java/sm9.html) | Java API 与 JAR 内五平台 JNI/GmSSL 运行库 |
-| `gmkitx` | `0.10.2` | [TypeScript 快速入门](/guide/typescript.html) | SM2、SM3、SM4、ZUC、SHA；不包含 SM9 |
+| `cn.gmkit:gmkit` | `0.10.3` | [Java 快速入门](/guide/java.html) | `SM2/SM3/SM4/ZUC` + `AES-GCM`、`ChaCha20/XChaCha20-Poly1305`、`SHA-2/SHA-3/SHAKE`、`HKDF/PBKDF2/Argon2id`、`ML-KEM`、`ML-DSA`、`X25519`、`GMH1` 混合加密 |
+| `cn.gmkit:gmkit-sm9` | `0.10.3` | [Java SM9 手册](/manual/java/sm9.html) | Java SM9 API 与单 JAR 内置五平台 JNI/GmSSL 运行库 |
+| `gmkitx` | `0.10.3` | [TypeScript 快速入门](/guide/typescript.html) | 根入口及 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 多子路径导出（零运行时依赖，Node 24+ 与 WebCrypto 原生优先；不含 SM9） |
 
 </ApiTable>
 
 ::: warning 安全状态
-GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和单元测试只能证明已覆盖行为，不能替代密码产品认证、密钥管理设计或目标运行环境的安全评估。
+GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和单元测试只能证明已覆盖参数下的字节行为，不能替代密码产品认证、密钥托管设计或目标运行环境的安全评估。
 :::
 
 ## 核心接入路径
@@ -48,22 +51,22 @@ GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和�
   <a class="doc-path-card" href="/guide/">
     <span class="doc-path-label">01 · 快速验证</span>
     <strong>五分钟跑通固定向量</strong>
-    <small>选择 TypeScript 或 Java，完成依赖引入、编码核对与最小往返测试。</small>
+    <small>选择 TypeScript 或 Java，完成安装、固定摘要校验与首次加解密往返测试。</small>
+  </a>
+  <a class="doc-path-card" href="/guide/v1-roadmap.html">
+    <span class="doc-path-label">02 · 1.0 稳定契约</span>
+    <strong>1.0 演进与抗 ECC 风险架构</strong>
+    <small>查阅多子路径边界、宿主原生优先路由、GMH1 混合信封格式与 1.0.0 破坏性清理清单。</small>
   </a>
   <a class="doc-path-card" href="/manual/typescript/">
-    <span class="doc-path-label">02 · npm: gmkitx</span>
-    <strong>接入 TypeScript 业务</strong>
-    <small>按数据编码、SM2、摘要/HMAC、SM4 与 ZUC 顺序核对正负向断言。</small>
+    <span class="doc-path-label">03 · npm: gmkitx</span>
+    <strong>TypeScript / Web / Node 接入</strong>
+    <small>按国密、256 位 AEAD、KDF、后量子与混合信封模块查阅调用方式与篡改拒绝断言。</small>
   </a>
   <a class="doc-path-card" href="/manual/java/">
-    <span class="doc-path-label">03 · cn.gmkit</span>
-    <strong>接入 Java 服务端业务</strong>
-    <small>配置 Provider 与安全上下文，按需选用核心包、SM9 或 SM2+SM4 混合加密。</small>
-  </a>
-  <a class="doc-path-card" href="/manual/interoperability.html">
-    <span class="doc-path-label">04 · Java ↔ TS</span>
-    <strong>固定跨语言协议载荷</strong>
-    <small>对齐 UTF-8、Base64、DER、C1C3C2、GCM 参数与共享向量 Schema 版本。</small>
+    <span class="doc-path-label">04 · Maven: cn.gmkit</span>
+    <strong>Java 服务端接入</strong>
+    <small>兼容 Java 8+，按子包选用国密、SM9、256 位 AEAD、Argon2id 或跨语言混合加密信封。</small>
   </a>
 </div>
 
@@ -72,37 +75,37 @@ GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和�
 <div class="gmkit-topic-grid">
   <a class="doc-path-card" href="/algorithms/">
     <span class="doc-path-label">Algorithms</span>
-    <strong>算法能力与边界</strong>
-    <small>按 SM2、SM3、SM4、ZUC、SM9、SHA 查阅双端支持范围与标准来源。</small>
+    <strong>算法选型与协议字段</strong>
+    <small>对照国密、256 位 AEAD、SHA-3/KDF 与 NIST 后量子混合加密的参数与适用场景。</small>
   </a>
   <a class="doc-path-card" href="/api/">
     <span class="doc-path-label">Public API</span>
     <strong>API 说明书</strong>
-    <small>任务路径明确后，直接检索参数类型、返回值、默认值与方法重载。</small>
+    <small>按模块检索双语言方法签名、参数长度、返回结构与错误触发条件。</small>
+  </a>
+  <a class="doc-path-card" href="/manual/interoperability.html">
+    <span class="doc-path-label">Interop</span>
+    <strong>跨语言协议接入</strong>
+    <small>对齐 Java 与 TypeScript 之间的编码、Nonce/AAD/Tag、GMH1 信封与共享向量。</small>
   </a>
   <a class="doc-path-card" href="/standards/">
     <span class="doc-path-label">Standards</span>
-    <strong>协议与标准依据</strong>
-    <small>核对 GM/T 0009 参数约定、共享互操作测试向量与合规证据边界。</small>
+    <strong>标准依据与对照</strong>
+    <small>核对 GM/T 2023~2025 现行标准、NIST FIPS 203/204、RFC 8439/9106 与测试向量。</small>
   </a>
   <a class="doc-path-card" href="/integrations/">
     <span class="doc-path-label">Ecosystem</span>
-    <strong>多语言集成示例</strong>
-    <small>查看 Hutool、Go、Python、Rust 与 Web Crypto 对接验证代码。</small>
+    <strong>外部生态集成与横向对比</strong>
+    <small>查看 Hutool、Bouncy Castle、Noble 等横向对比及 Go、Python、Rust 联调代码。</small>
   </a>
   <a class="doc-path-card" href="/manual/migration.html">
     <span class="doc-path-label">Migration</span>
-    <strong>旧系统迁移附录</strong>
-    <small>仅在维护历史弃用入口或处理无显式格式旧载荷时按章查阅。</small>
-  </a>
-  <a class="doc-path-card" href="/maintenance/">
-    <span class="doc-path-label">Governance</span>
-    <strong>架构与发布治理</strong>
-    <small>查看基准测试、发布审计、扩展包契约与文档构建部署门禁。</small>
+    <strong>0.x 旧入口向 1.0 迁移</strong>
+    <small>汇总无前缀旧别名、自动编码猜测、no-Z 与隐式 ECB 向 1.0 稳定契约的迁移步骤。</small>
   </a>
 </div>
 
-包版本和入口由 [`catalog/packages.json`](https://github.com/gmkits/gmkit/blob/main/docs/site/catalog/packages.json) 维护。新增能力以实际发布制品和测试结果为准，目录登记不代表安全认证或标准合规结论。
+包版本和入口由 [`catalog/packages.json`](https://github.com/gmkits/gmkit/blob/main/docs/site/catalog/packages.json) 维护。新增能力以实际发布制品和测试结果为准，目录登记不代表安全认证结论。
 
 ## 关联站点与配套生态
 
@@ -115,7 +118,7 @@ GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和�
       </div>
       <span class="gmkit-eco-badge">标准全文检索</span>
     </div>
-    <p class="gmkit-eco-desc">收录 311 份标准文档，含 93 部 GB/T 密码国家标准、160 部现行 GM/T 行业标准（已同步至 2025 版，另将 19 部历史替代标准独立归入废止对照）、16 份 GM/Y 研究报告与 15 份英文标准，核对算法参数时可按标准号直达原文分页阅读。</p>
+    <p class="gmkit-eco-desc">收录 311 份标准文档，含 93 部 GB/T 密码国家标准、160 部现行 GM/T 行业标准（已同步至 2025 版，另将 19 部历史替代标准独立归入废止对照）、16 份 GM/Y 研究报告与 15 份英文标准。</p>
     <div class="gmkit-eco-links">
       <a href="https://bz.gmkit.cn/?q=SM2" target="_blank" rel="noopener noreferrer">SM2 标准 ↗</a>
       <a href="https://bz.gmkit.cn/?q=0044" target="_blank" rel="noopener noreferrer">SM9 标准 ↗</a>
@@ -160,22 +163,14 @@ GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和�
 
 ## 文档目录结构
 
-站点源码固定在 `docs/site`；根目录 `docs` 保存不依赖站点构建的项目级策略文件。算法包放在 `packages`，应用放在 `apps`，文档门户不是 npm 或 Maven 发布包。移动源码目录不会改变 `gmkit.cn` 上的页面 URL。
-
 ```text
 docs/site/
-├── guide/                  安装、环境检查和首次运行
-├── manual/typescript/      TypeScript 任务手册
-│   └── api/                TypeScript 中文 API 详解
-├── manual/java/            Java 任务手册
-│   └── api/                Java 中文 API 详解
-├── algorithms/             算法输入输出、标准来源和未覆盖边界
-├── api/                    API 门户入口、公共协议和覆盖清单
-├── integrations/           Go/Python/Rust/Hutool 等第三方集成示例
-├── extensions/             扩展包登记和交付契约
-├── maintenance/            发布、部署、验证和架构维护
-├── examples/               被 CI 执行的示例源码
-└── catalog/                发布包和文档入口注册表
+├── guide/                  安装验收、算法选型、安全边界与 1.0 路线图
+├── manual/typescript/      TypeScript 任务手册与中文 API 详解（含 aead/kdf/pqc/hybrid）
+├── manual/java/            Java 任务手册与中文 API 详解（含 aead/hash/kdf/pqc/hybrid）
+├── algorithms/             国密、256 位 AEAD、KDF 与后量子混合加密协议说明
+├── api/                    API 总入口、公共约定与覆盖清单
+├── standards/              现行国密标准参考与共享互操作向量
+├── integrations/           Hutool / Go / Python / Rust / Web Crypto 集成示例
+└── maintenance/            架构、性能基准、发布审计与部署治理
 ```
-
-`manual/<language>/api/` 是面向开发者的中文 API 说明，负责参数编码、默认值、错误条件、状态变化、生命周期和安全边界。`api/<language>/` 只作为自动生成签名索引入口；TypeDoc 与 Javadoc 的 HTML 由构建任务写入站点产物，不提交到源码目录。旧的 `/api/typescript/<algorithm>.html` 和 `/api/java/<algorithm>.html` 链接由站点重定向到新的中文说明路径。

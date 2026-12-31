@@ -175,7 +175,7 @@ public final class SM2Sm4Hybrid {
         }
 
         SM4CipherMode mode = requireHybridAeadMode(options.mode());
-        int resolvedTagLength = options.tagLength() > 0 ? options.tagLength() : DEFAULT_TAG_LENGTH;
+        int resolvedTagLength = Checks.defaultIfNull(options.tagLength(), DEFAULT_TAG_LENGTH);
         if (mode == SM4CipherMode.GCM && resolvedTagLength != DEFAULT_TAG_LENGTH) {
             throw new GmkitException(Messages.bilingual(
                 "SM2+SM4 混合加密在 GCM 模式下固定要求 16 字节认证标签",

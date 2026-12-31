@@ -19,10 +19,17 @@ final class SM9Checks {
 
     static String requireNonBlank(String value, String label) {
         requireNonNull(value, label);
-        if (value.trim().isEmpty()) {
+        boolean hasNonWhitespace = false;
+        for (int i = 0; i < value.length(); i++) {
+            if (!Character.isWhitespace(value.charAt(i))) {
+                hasNonWhitespace = true;
+                break;
+            }
+        }
+        if (!hasNonWhitespace) {
             throw new SM9Exception(SM9Messages.blankValue(label));
         }
-        // SM9 的 ID、PEM 路径和口令都属于逐字节输入；校验不能静默改变调用方内容。
+        // SM9 的 ID、PEM 路径和口令都属于逐字节输入；校验不能静默改变调用方内容，也不误将 '\0' 视为空白剥离。
         return value;
     }
 
@@ -50,7 +57,7 @@ final class SM9Checks {
         requireNonNull(value, label);
         // 先比较剩余长度，避免 offset + length 在 int 范围内溢出。
         if (offset < 0 || length < 0 || offset > value.length || length > value.length - offset) {
-            throw new SM9Exception(SM9Messages.emptyValue(label));
+            throw new SM9Exception(SM9Messages.invalidRange(label, offset, length, value.length));
         }
         return value;
     }

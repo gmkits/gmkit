@@ -1,12 +1,16 @@
 package cn.gmkit.sm9;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 /**
- * Runs against the packaged gmkit-sm9 JAR without relying on JUnit at runtime.
+ * 针对打包后 {@code gmkit-sm9} Multi-Release JAR 的无 JUnit 依赖独立进程冒烟验收工具，
+ * 覆盖 JNI（JDK 8~21）、Panama FFM（JDK 22+ 开启原生访问）与零警告 Pure-Java 三种运行时模式。
  */
 public final class SM9PackagedRuntimeSmoke {
 
@@ -16,6 +20,15 @@ public final class SM9PackagedRuntimeSmoke {
     public static void main(String[] args) throws Exception {
         if (!SM9.isAvailable()) {
             throw new IllegalStateException(SM9.nativeLoadErrorMessage());
+        }
+        String expectedVersion = System.getProperty("gmkit.sm9.expectVersion");
+        if (expectedVersion != null && !expectedVersion.trim().isEmpty()) {
+            String actualVersion = SM9.nativeVersion();
+            if (actualVersion == null || !actualVersion.contains(expectedVersion.trim())) {
+                throw new IllegalStateException(
+                    "Unexpected SM9 backend version: expected substring [" + expectedVersion
+                        + "], got [" + actualVersion + "]");
+            }
         }
 
         String[] identities = {"用户-发布", "release-😊", "  spaced-release  ", "release\u0000id"};
@@ -39,34 +52,46 @@ public final class SM9PackagedRuntimeSmoke {
             }
         }
 
-        // 最终聚合 JAR 必须能处理标准 UTF-8 口令和 Unicode 文件路径。
+        // 最终聚合 JAR 必须能处理标准 UTF-8 口令和 Unicode 文件路径，并在退出前清理临时目录。
         Path pemDirectory = Files.createTempDirectory("gmkit-sm9-发布-😊-");
-        String masterFile = pemDirectory.resolve("签名主密钥.pem").toString();
-        String password = "密钥-😊-Passw0rd!";
-        try (SM9SignMasterKey master = SM9.generateSignMasterKey()) {
-            master.exportEncryptedMasterKeyInfoPem(password, masterFile);
-        }
-        try (SM9SignMasterKey imported =
-                 SM9SignMasterKey.importEncryptedMasterKeyInfoPem(password, masterFile);
-             SM9SignKey signKey = imported.extractKey("用户-发布")) {
-            byte[] signature = SM9.sign(signKey, message);
-            if (!SM9.verify(imported, "用户-发布", message, signature)) {
-                throw new IllegalStateException("SM9 packaged Unicode PEM round-trip failed");
+        try {
+            String masterFile = pemDirectory.resolve("签名主密钥.pem").toString();
+            String password = "密钥-😊-Passw0rd!";
+            try (SM9SignMasterKey master = SM9.generateSignMasterKey()) {
+                master.exportEncryptedMasterKeyInfoPem(password, masterFile);
             }
-
-            String userKeyFile = pemDirectory.resolve("用户签名私钥.pem").toString();
-            signKey.exportEncryptedPrivateKeyInfoPem(password, userKeyFile);
-            try (SM9SignKey importedUserKey =
-                     SM9SignKey.importEncryptedPrivateKeyInfoPem(password, userKeyFile, "用户-发布");
-                 SM9Signature streaming = new SM9Signature(true)) {
-                streaming.update(message, 0, 10);
-                streaming.update(message, 10, message.length - 10);
-                byte[] streamedSig = streaming.sign(importedUserKey);
-                streaming.reset(false);
-                streaming.update(message);
-                if (!streaming.verify(streamedSig, imported, "用户-发布")) {
-                    throw new IllegalStateException("SM9 packaged streaming signature/reset verification failed");
+            try (SM9SignMasterKey imported =
+                     SM9SignMasterKey.importEncryptedMasterKeyInfoPem(password, masterFile);
+                 SM9SignKey signKey = imported.extractKey("用户-发布")) {
+                byte[] signature = SM9.sign(signKey, message);
+                if (!SM9.verify(imported, "用户-发布", message, signature)) {
+                    throw new IllegalStateException("SM9 packaged Unicode PEM round-trip failed");
                 }
+
+                String userKeyFile = pemDirectory.resolve("用户签名私钥.pem").toString();
+                signKey.exportEncryptedPrivateKeyInfoPem(password, userKeyFile);
+                try (SM9SignKey importedUserKey =
+                         SM9SignKey.importEncryptedPrivateKeyInfoPem(password, userKeyFile, "用户-发布");
+                     SM9Signature streaming = new SM9Signature(true)) {
+                    streaming.update(message, 0, 10);
+                    streaming.update(message, 10, message.length - 10);
+                    byte[] streamedSig = streaming.sign(importedUserKey);
+                    streaming.reset(false);
+                    streaming.update(message);
+                    if (!streaming.verify(streamedSig, imported, "用户-发布")) {
+                        throw new IllegalStateException("SM9 packaged streaming signature/reset verification failed");
+                    }
+                }
+            }
+        } finally {
+            try (Stream<Path> walk = Files.walk(pemDirectory)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (IOException ignored) {
+                        // Windows 文件句柄延迟释放时忽略
+                    }
+                });
             }
         }
 
@@ -83,6 +108,6 @@ public final class SM9PackagedRuntimeSmoke {
             throw new IllegalStateException("Closed SM9 handle must reject native operations");
         }
 
-        System.out.println("SM9 packaged runtime passed: " + SM9.nativePlatform());
+        System.out.println("SM9 packaged runtime passed: " + SM9.nativePlatform() + " [" + SM9.nativeVersion() + "]");
     }
 }

@@ -36,8 +36,8 @@ public final class SM9SignMasterKey implements AutoCloseable {
      * @throws SM9Exception native 不可用或生成操作失败时抛出
      */
     public static SM9SignMasterKey generate() {
-        SM9NativeBridge.requireAvailable();
-        long handle = SM9NativeBridge.sm9SignMasterKeyGenerate();
+        SM9Dispatcher.requireAvailable();
+        long handle = SM9Dispatcher.sm9SignMasterKeyGenerate();
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.operationReturnedNull("sign master key generate"));
         }
@@ -58,7 +58,7 @@ public final class SM9SignMasterKey implements AutoCloseable {
         try {
             long activeHandle = handleLocked();
             requirePrivateMasterKey("extractKey");
-            long keyHandle = SM9NativeBridge.sm9SignMasterKeyExtractKey(activeHandle, idBytes);
+            long keyHandle = SM9Dispatcher.sm9SignMasterKeyExtractKey(activeHandle, idBytes);
             if (keyHandle == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("sign master key extract"));
             }
@@ -82,7 +82,7 @@ public final class SM9SignMasterKey implements AutoCloseable {
         try {
             long activeHandle = handleLocked();
             requirePrivateMasterKey("exportEncryptedMasterKeyInfoPem");
-            int code = SM9NativeBridge.sm9SignMasterKeyInfoEncryptToPem(activeHandle, password, file);
+            int code = SM9Dispatcher.sm9SignMasterKeyInfoEncryptToPem(activeHandle, password, file);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.pemIo("sign master key export", file));
             }
@@ -100,10 +100,10 @@ public final class SM9SignMasterKey implements AutoCloseable {
      * @throws SM9Exception native 不可用、参数无效、口令错误或 PEM 读取失败时抛出
      */
     public static SM9SignMasterKey importEncryptedMasterKeyInfoPem(String password, String file) {
-        SM9NativeBridge.requireAvailable();
+        SM9Dispatcher.requireAvailable();
         SM9Checks.requireNonBlank(password, "password");
         SM9Checks.requireNonBlank(file, "file");
-        long handle = SM9NativeBridge.sm9SignMasterKeyInfoDecryptFromPem(password, file);
+        long handle = SM9Dispatcher.sm9SignMasterKeyInfoDecryptFromPem(password, file);
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.pemIo("sign master key import", file));
         }
@@ -120,7 +120,7 @@ public final class SM9SignMasterKey implements AutoCloseable {
         SM9Checks.requireNonBlank(file, "file");
         lock.readLock().lock();
         try {
-            int code = SM9NativeBridge.sm9SignMasterPublicKeyToPem(handleLocked(), file);
+            int code = SM9Dispatcher.sm9SignMasterPublicKeyToPem(handleLocked(), file);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.pemIo("sign public master key export", file));
             }
@@ -137,9 +137,9 @@ public final class SM9SignMasterKey implements AutoCloseable {
      * @throws SM9Exception native 不可用、路径无效或 PEM 读取失败时抛出
      */
     public static SM9SignMasterKey importPublicMasterKeyPem(String file) {
-        SM9NativeBridge.requireAvailable();
+        SM9Dispatcher.requireAvailable();
         SM9Checks.requireNonBlank(file, "file");
-        long handle = SM9NativeBridge.sm9SignMasterPublicKeyFromPem(file);
+        long handle = SM9Dispatcher.sm9SignMasterPublicKeyFromPem(file);
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.pemIo("sign public master key import", file));
         }
@@ -174,7 +174,7 @@ public final class SM9SignMasterKey implements AutoCloseable {
                 long toFree = handle;
                 handle = 0L;
                 closed = true;
-                SM9NativeBridge.sm9SignMasterKeyFree(toFree);
+                SM9Dispatcher.sm9SignMasterKeyFree(toFree);
             } else {
                 handle = 0L;
                 closed = true;

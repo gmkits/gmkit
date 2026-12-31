@@ -9,7 +9,7 @@ tag: [Java, Hutool, Bouncy Castle, 互操作]
 
 # Java 与 Hutool 对接指南
 
-新项目优先使用同仓库的 `cn.gmkit:gmkit`，安装与用法见 [Java 快速入门](/guide/java.html) 和 [Java API 说明书](/api/java/)。本页保留给已有 Hutool/Bouncy Castle 项目，明确版本与迁移边界。
+新项目优先使用同仓库的 `cn.gmkit:gmkit`，安装与用法见 [Java 快速入门](/guide/java.html) 和 [Java API 说明书](/api/java/)；关于 GMKit 与 `hutool-crypto`、Bouncy Castle 等密码库的能力矩阵与选型边界，见 [主流密码库横向对比](/guide/comparison.html)。本页保留给已有 Hutool/Bouncy Castle 项目，明确版本与迁移边界。
 
 ## 已验证版本
 
@@ -21,7 +21,7 @@ tag: [Java, Hutool, Bouncy Castle, 互操作]
 </dependency>
 <dependency>
   <groupId>org.bouncycastle</groupId>
-  <artifactId>bcprov-jdk15to18</artifactId>
+  <artifactId>bcprov-jdk18on</artifactId>
   <version>1.87</version>
 </dependency>
 ```
@@ -73,18 +73,25 @@ if (!"681edf34d206965e86b3e94f536e4246".equals(HexUtil.encodeHexStr(ciphertext))
 mvn dependency:tree -Dincludes=org.bouncycastle
 ```
 
-GMKit Java 当前使用 `jdk15to18`，以兼容 Java 8。已有平台若统一使用其他产物族，应在应用依赖管理层明确排除和替换，并跑完整算法测试。
+GMKit Java 自 `0.10.3` 起使用 `bcprov-jdk18on:1.87`：其根字节码仍为 Java 8（`major version 52`），可在 JDK 8 上直接运行，同时通过 `Multi-Release: true` 在 JDK 9/11/15/17/21/25 下自动启用高版本优化与 `module-info.class`。已有平台若仍依赖旧版 `jdk15on` 或 `jdk15to18`，应在应用 `dependencyManagement` 层明确排除旧产物族并统一收敛至 `bcprov-jdk18on`，再运行完整算法回归测试。
 
-## Hutool SM2 对接
+## Hutool 与 GMKit 实测互通参数对照
 
-Hutool 的便捷 API 不等于协议默认值一致。迁移或互通时明确：
+基于 `hutool-crypto 5.8.43`、`cn.gmkit:gmkit 0.10.3` 与 `gmkitx 0.10.3` 的跨进程双向实测，各算法默认行为与互通配置如下：
 
-| 字段 | 必须核对 |
-|:--|:--|
-| 密钥 | 裸私钥、公钥是否含 `04`，是否是 PEM/DER |
-| 密文 | C1C3C2/C1C2C3，raw/ASN.1，hex/base64 |
-| 签名 | 是否包含 ZA，userId，raw/DER |
-| Provider | 实际加载的 BC 版本和 Provider 顺序 |
+<ApiTable label="Hutool 与 GMKit 互通参数对齐表" min-width="70rem">
+
+| 算法场景 | Hutool `5.8.43` 默认行为 | GMKit Java / `gmkitx` 对接配置 | 互通注意事项 |
+|:--|:--|:--|:--|
+| **SM2 密钥编码** | `getQ(false)` 输出 `04` 开头 65B 公钥，`getQ(true)` 输出 33B 压缩公钥；`getDHex()` 返回 `BigInteger` 十六进制 | 双端均直接支持 `04` 非压缩与 `02/03` 压缩公钥 | `getDHex()` 在私钥高位小于 `0x10` 时可能不足 64 个十六进制字符，传入严格校验端前建议左补 `0` 至 64 位 |
+| **SM2 加解密** | `SmUtil.sm2()` 默认输出 `0x04` 前缀 + `C1C3C2` 原始拼接；可调 `setMode(SM2Engine.Mode.C1C2C3)` | 与 GMKit 默认 `C1C3C2` 一致，直接双向加解密 | 若一端显式改为 `C1C2C3`，对端解密时须同步传入 `C1C2C3` |
+| **SM2 签名与验签** | **默认输出 ASN.1 `DER`（`0x30` 开头）**，默认 `userId` 为 `1234567812345678` | **GMKit 默认签出 64B `RAW`（`r\|\|s`）**；直接将 64B `RAW` 传给默认 Hutool `verify` 会返回 `false` | **二选一对齐**：① GMKit 签名设 `DER`（验签设 `DER` 或 `AUTO`）；② Hutool 实例调用 `.usePlainEncoding()` 切换为 64B `RAW` |
+| **SM3 / HMAC-SM3** | `SmUtil.sm3()`、`SmUtil.hmacSm3(key)` | `SM3Util.digestHex` / `hmac`、`sm3Digest` / `sm3Hmac` | 零转换逐字节一致 |
+| **SM4（ECB/CBC/CTR/CFB/OFB）** | `Mode.CBC` + `Padding.PKCS5Padding`（JCE 下等同 16B 分组 PKCS#7），流模式用 `NoPadding` | `SM4CipherMode` + `SM4Padding.PKCS7` / `NONE` | 16 字节 IV 一致时三端直接双向加解密 |
+| **SM4-GCM** | `new SM4("GCM", "NoPadding", key, nonce12)` 返回 JCE 合并格式 **`ciphertext \|\| tag(16B)`** | GMKit `SM4` 返回分离的 `ciphertext` 与 `tag` | Hutool 密文末尾 16 字节拆为 `tag` 传给 GMKit；GMKit 密文拼接 `Bytes.concat(ct, tag)` 传给 Hutool |
+| **ZUC-128 与 AES-256-GCM** | `new ZUC(ZUCAlgorithm.ZUC_128, key16, iv16)`；`new AES("GCM", "NoPadding", key32, nonce12)` | `ZUC.encrypt`/`decrypt`；`AesGcm.seal`/`open` 与 `aes256GcmSealAsync`/`OpenAsync` | 零拆切直接双向互通 |
+
+</ApiTable>
 
 先用固定密钥做双向解密和验签，再迁移业务。不要比较随机 SM2 密文或签名的完整字面值。
 

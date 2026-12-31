@@ -739,6 +739,25 @@ function tryNodeCrypto(len: number): Uint8Array | null {
   return null;
 }
 
+/**
+ * 内部环境适配：在 Node 20.16+/22+/24+（ESM 与 CJS）优先通过 `process.getBuiltinModule`、
+ * 在 Node 18~20.15（CJS）通过模块局部 `require` 加载原生 `node:crypto`，浏览器与打包环境返回 `null`。
+ */
+export function loadBuiltinNodeCrypto(): any | null {
+  try {
+    const processObj = (globalThis as any).process;
+    if (processObj?.versions?.node) {
+      if (typeof processObj.getBuiltinModule === 'function') {
+        return processObj.getBuiltinModule('node:crypto') ?? null;
+      }
+      if (typeof require !== 'undefined') {
+        return require('node:crypto') ?? null;
+      }
+    }
+  } catch {}
+  return null;
+}
+
 let fallbackCounter = 0;
 
 function chachaQuarterRound(s: Uint32Array, a: number, b: number, c: number, d: number): void {

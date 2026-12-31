@@ -20,7 +20,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
     /**
      * SM9 加密单次明文的最大字节数。
      */
-    public static final int MAX_PLAINTEXT_SIZE = SM9NativeBridge.SM9_MAX_PLAINTEXT_SIZE;
+    public static final int MAX_PLAINTEXT_SIZE = SM9Dispatcher.SM9_MAX_PLAINTEXT_SIZE;
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
@@ -46,8 +46,8 @@ public final class SM9EncMasterKey implements AutoCloseable {
      * @throws SM9Exception native 不可用或生成操作失败时抛出
      */
     public static SM9EncMasterKey generate() {
-        SM9NativeBridge.requireAvailable();
-        long handle = SM9NativeBridge.sm9EncMasterKeyGenerate();
+        SM9Dispatcher.requireAvailable();
+        long handle = SM9Dispatcher.sm9EncMasterKeyGenerate();
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.operationReturnedNull("enc master key generate"));
         }
@@ -68,7 +68,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
         try {
             long activeHandle = handleLocked();
             requirePrivateMasterKey("extractKey");
-            long keyHandle = SM9NativeBridge.sm9EncMasterKeyExtractKey(activeHandle, idBytes);
+            long keyHandle = SM9Dispatcher.sm9EncMasterKeyExtractKey(activeHandle, idBytes);
             if (keyHandle == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("enc master key extract"));
             }
@@ -95,7 +95,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
         byte[] idBytes = SM9Checks.utf8Bytes(userId);
         lock.readLock().lock();
         try {
-            byte[] ciphertext = SM9NativeBridge.sm9Encrypt(handleLocked(), idBytes, plaintext);
+            byte[] ciphertext = SM9Dispatcher.sm9Encrypt(handleLocked(), idBytes, plaintext);
             if (ciphertext == null) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("encrypt"));
             }
@@ -119,7 +119,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
         try {
             long activeHandle = handleLocked();
             requirePrivateMasterKey("exportEncryptedMasterKeyInfoPem");
-            int code = SM9NativeBridge.sm9EncMasterKeyInfoEncryptToPem(activeHandle, password, file);
+            int code = SM9Dispatcher.sm9EncMasterKeyInfoEncryptToPem(activeHandle, password, file);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.pemIo("enc master key export", file));
             }
@@ -137,10 +137,10 @@ public final class SM9EncMasterKey implements AutoCloseable {
      * @throws SM9Exception native 不可用、参数无效、口令错误或 PEM 读取失败时抛出
      */
     public static SM9EncMasterKey importEncryptedMasterKeyInfoPem(String password, String file) {
-        SM9NativeBridge.requireAvailable();
+        SM9Dispatcher.requireAvailable();
         SM9Checks.requireNonBlank(password, "password");
         SM9Checks.requireNonBlank(file, "file");
-        long handle = SM9NativeBridge.sm9EncMasterKeyInfoDecryptFromPem(password, file);
+        long handle = SM9Dispatcher.sm9EncMasterKeyInfoDecryptFromPem(password, file);
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.pemIo("enc master key import", file));
         }
@@ -157,7 +157,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
         SM9Checks.requireNonBlank(file, "file");
         lock.readLock().lock();
         try {
-            int code = SM9NativeBridge.sm9EncMasterPublicKeyToPem(handleLocked(), file);
+            int code = SM9Dispatcher.sm9EncMasterPublicKeyToPem(handleLocked(), file);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.pemIo("enc public master key export", file));
             }
@@ -174,9 +174,9 @@ public final class SM9EncMasterKey implements AutoCloseable {
      * @throws SM9Exception native 不可用、路径无效或 PEM 读取失败时抛出
      */
     public static SM9EncMasterKey importPublicMasterKeyPem(String file) {
-        SM9NativeBridge.requireAvailable();
+        SM9Dispatcher.requireAvailable();
         SM9Checks.requireNonBlank(file, "file");
-        long handle = SM9NativeBridge.sm9EncMasterPublicKeyFromPem(file);
+        long handle = SM9Dispatcher.sm9EncMasterPublicKeyFromPem(file);
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.pemIo("enc public master key import", file));
         }
@@ -207,7 +207,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
                 long toFree = handle;
                 handle = 0L;
                 closed = true;
-                SM9NativeBridge.sm9EncMasterKeyFree(toFree);
+                SM9Dispatcher.sm9EncMasterKeyFree(toFree);
             } else {
                 handle = 0L;
                 closed = true;

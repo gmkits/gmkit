@@ -76,7 +76,12 @@
             "SM2",
             "SM3",
             "SM4",
-            "ZUC"
+            "ZUC",
+            "AEAD",
+            "SHA3",
+            "KDF",
+            "PQC",
+            "HYBRID"
           ]
         },
         "op": {
@@ -88,7 +93,13 @@
             "keystream",
             "eea3",
             "eea3-encrypt",
-            "eia3"
+            "eia3",
+            "aead-seal",
+            "xof",
+            "derive",
+            "key-agreement",
+            "kem",
+            "seal-open"
           ]
         },
         "sourceId": {
@@ -163,6 +174,70 @@
                     "eea3",
                     "eea3-encrypt",
                     "eia3"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "algo": {
+                  "const": "AEAD"
+                },
+                "op": {
+                  "enum": [
+                    "aead-seal"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "algo": {
+                  "const": "SHA3"
+                },
+                "op": {
+                  "enum": [
+                    "digest",
+                    "xof"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "algo": {
+                  "const": "KDF"
+                },
+                "op": {
+                  "enum": [
+                    "derive"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "algo": {
+                  "const": "PQC"
+                },
+                "op": {
+                  "enum": [
+                    "key-agreement",
+                    "kem",
+                    "sign"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "algo": {
+                  "const": "HYBRID"
+                },
+                "op": {
+                  "enum": [
+                    "kem",
+                    "seal-open"
                   ]
                 }
               }

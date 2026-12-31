@@ -20,6 +20,11 @@ final class SM9Messages {
         return label + " 不能为空 / must not be empty";
     }
 
+    static String invalidRange(String label, int offset, int length, int arrayLength) {
+        return label + " 区间越界 (offset=" + offset + ", length=" + length + ", size=" + arrayLength
+                + ") / range out of bounds (offset=" + offset + ", length=" + length + ", size=" + arrayLength + ")";
+    }
+
     static String nulCharacter(String label) {
         return label + " 不能包含 NUL 字符 / must not contain a NUL character";
     }

@@ -1,9 +1,28 @@
 package cn.gmkit;
 
+import cn.gmkit.aead.AesGcm;
+import cn.gmkit.aead.ChaCha20Poly1305;
+import cn.gmkit.aead.XChaCha20Poly1305;
 import cn.gmkit.core.HexCodec;
 import cn.gmkit.core.SM2CipherMode;
 import cn.gmkit.core.SM4CipherMode;
 import cn.gmkit.core.SM4Padding;
+import cn.gmkit.hash.Sha2;
+import cn.gmkit.hash.Sha3;
+import cn.gmkit.hybrid.HybridKem;
+import cn.gmkit.hybrid.HybridKemSuite;
+import cn.gmkit.hybrid.HybridSeal;
+import cn.gmkit.kdf.Argon2id;
+import cn.gmkit.kdf.Argon2idOptions;
+import cn.gmkit.kdf.Hkdf;
+import cn.gmkit.kdf.HkdfHash;
+import cn.gmkit.pqc.ByteKeyPair;
+import cn.gmkit.pqc.KemEncapsulation;
+import cn.gmkit.pqc.MlDsa;
+import cn.gmkit.pqc.MlDsaVariant;
+import cn.gmkit.pqc.MlKem;
+import cn.gmkit.pqc.MlKemVariant;
+import cn.gmkit.pqc.X25519;
 import cn.gmkit.sm2.SM2;
 import cn.gmkit.sm2.SM2KeyExchangeOptions;
 import cn.gmkit.sm2.SM2KeyExchangeResult;
@@ -414,6 +433,186 @@ class InteropComplianceTest {
                 input), "ZUC EIA3 mismatch: " + id));
         }
         throw new IllegalStateException("不受支持的 ZUC 共享向量操作: " + op + " (" + id + ")");
+    }
+
+    @TestFactory
+    Collection<DynamicTest> modernAeadVectorsMatchTypeScript() throws Exception {
+        return iterate("AEAD", "aead-seal", vector -> {
+            String id = requiredString(vector, "id");
+            String cipher = requiredString(vector, "cipher");
+            byte[] key = HexCodec.decodeStrict(requiredString(vector, "keyHex"), "aead.keyHex");
+            byte[] nonce = HexCodec.decodeStrict(requiredString(vector, "nonceHex"), "aead.nonceHex");
+            byte[] aad = HexCodec.decodeStrict(requiredString(vector, "aadHex"), "aead.aadHex");
+            byte[] pt = HexCodec.decodeStrict(requiredAllowEmptyString(vector, "inputHex"), "aead.inputHex");
+            String expectedSealedHex = expectedString(vector, "sealedHex");
+            return dynamicTest(id, () -> {
+                byte[] sealed;
+                byte[] opened;
+                if ("AES-256-GCM".equals(cipher)) {
+                    sealed = AesGcm.seal(key, nonce, pt, aad);
+                    opened = AesGcm.open(key, nonce, sealed, aad);
+                } else if ("CHACHA20-POLY1305".equals(cipher)) {
+                    sealed = ChaCha20Poly1305.seal(key, nonce, pt, aad);
+                    opened = ChaCha20Poly1305.open(key, nonce, sealed, aad);
+                } else if ("XCHACHA20-POLY1305".equals(cipher)) {
+                    sealed = XChaCha20Poly1305.seal(key, nonce, pt, aad);
+                    opened = XChaCha20Poly1305.open(key, nonce, sealed, aad);
+                } else {
+                    throw new IllegalStateException("Unknown AEAD cipher: " + cipher);
+                }
+                assertHexEquals(expectedSealedHex, HexCodec.encode(sealed), "AEAD sealed mismatch: " + id);
+                assertArrayEquals(pt, opened, "AEAD round-trip mismatch: " + id);
+            });
+        });
+    }
+
+    @TestFactory
+    Collection<DynamicTest> sha3AndShakeVectorsMatchTypeScript() throws Exception {
+        List<DynamicTest> tests = new ArrayList<>();
+        tests.addAll(iterate("SHA3", "digest", vector -> {
+            String id = requiredString(vector, "id");
+            String variant = requiredString(vector, "variant");
+            byte[] input = requiredString(vector, "input").getBytes(StandardCharsets.UTF_8);
+            String expectedHex = expectedString(vector, "hex");
+            return dynamicTest(id, () -> {
+                String actualHex = "SHA3-256".equals(variant)
+                    ? Sha3.sha3_256Hex(input)
+                    : ("SHA3-384".equals(variant) ? Sha3.sha3_384Hex(input) : Sha3.sha3_512Hex(input));
+                assertHexEquals(expectedHex, actualHex, "SHA3 mismatch: " + id);
+            });
+        }));
+        tests.addAll(iterate("SHA3", "xof", vector -> {
+            String id = requiredString(vector, "id");
+            String variant = requiredString(vector, "variant");
+            byte[] input = requiredString(vector, "input").getBytes(StandardCharsets.UTF_8);
+            int outputLength = requiredInt(vector, "outputLength");
+            String expectedHex = expectedString(vector, "hex");
+            return dynamicTest(id, () -> {
+                byte[] out = "SHAKE128".equals(variant)
+                    ? Sha3.shake128(input, outputLength)
+                    : Sha3.shake256(input, outputLength);
+                assertHexEquals(expectedHex, HexCodec.encode(out), "SHAKE mismatch: " + id);
+            });
+        }));
+        return tests;
+    }
+
+    @TestFactory
+    Collection<DynamicTest> modernKdfVectorsMatchTypeScript() throws Exception {
+        return iterate("KDF", "derive", vector -> {
+            String id = requiredString(vector, "id");
+            String kdf = requiredString(vector, "kdf");
+            String expectedHex = expectedString(vector, "hex");
+            return dynamicTest(id, () -> {
+                if ("HKDF".equals(kdf)) {
+                    HkdfHash hash = HkdfHash.valueOf(requiredString(vector, "hash"));
+                    byte[] ikm = HexCodec.decodeStrict(requiredString(vector, "ikmHex"), "hkdf.ikmHex");
+                    byte[] salt = HexCodec.decodeStrict(requiredString(vector, "saltHex"), "hkdf.saltHex");
+                    byte[] info = HexCodec.decodeStrict(requiredString(vector, "infoHex"), "hkdf.infoHex");
+                    int length = requiredInt(vector, "length");
+                    assertHexEquals(expectedHex, HexCodec.encode(Hkdf.derive(hash, ikm, salt, info, length)), "HKDF mismatch: " + id);
+                } else if ("ARGON2ID".equals(kdf)) {
+                    byte[] password = requiredString(vector, "password").getBytes(StandardCharsets.UTF_8);
+                    byte[] salt = HexCodec.decodeStrict(requiredString(vector, "saltHex"), "argon2.saltHex");
+                    byte[] secret = HexCodec.decodeStrict(requiredString(vector, "secretHex"), "argon2.secretHex");
+                    byte[] ad = HexCodec.decodeStrict(requiredString(vector, "associatedDataHex"), "argon2.adHex");
+                    Argon2idOptions opts = Argon2idOptions.builder()
+                        .timeCost(requiredInt(vector, "timeCost"))
+                        .memoryCostKiB(requiredInt(vector, "memoryCostKiB"))
+                        .parallelism(requiredInt(vector, "parallelism"))
+                        .tagLength(requiredInt(vector, "tagLength"))
+                        .secret(secret)
+                        .associatedData(ad)
+                        .build();
+                    assertHexEquals(expectedHex, HexCodec.encode(Argon2id.derive(password, salt, opts)), "Argon2id mismatch: " + id);
+                } else {
+                    throw new IllegalStateException("Unknown KDF: " + kdf);
+                }
+            });
+        });
+    }
+
+    @TestFactory
+    Collection<DynamicTest> pqcAndX25519VectorsMatchTypeScript() throws Exception {
+        List<DynamicTest> tests = new ArrayList<>();
+        tests.addAll(iterate("PQC", "key-agreement", vector -> {
+            String id = requiredString(vector, "id");
+            byte[] sk = HexCodec.decodeStrict(requiredString(vector, "secretKeyHex"), "x25519.sk");
+            byte[] peerPk = HexCodec.decodeStrict(requiredString(vector, "peerPublicKeyHex"), "x25519.peerPk");
+            return dynamicTest(id, () -> {
+                assertHexEquals(expectedString(vector, "publicKeyHex"), HexCodec.encode(X25519.publicFromPrivate(sk)), "X25519 pub mismatch");
+                assertHexEquals(expectedString(vector, "sharedSecretHex"), HexCodec.encode(X25519.sharedSecret(sk, peerPk)), "X25519 ss mismatch");
+            });
+        }));
+        tests.addAll(iterate("PQC", "kem", vector -> {
+            String id = requiredString(vector, "id");
+            MlKemVariant variant = MlKemVariant.valueOf(requiredString(vector, "variant"));
+            byte[] keySeed = HexCodec.decodeStrict(requiredString(vector, "keygenSeedHex"), "mlkem.keySeed");
+            byte[] encSeed = HexCodec.decodeStrict(requiredString(vector, "encapsulateSeedHex"), "mlkem.encSeed");
+            return dynamicTest(id, () -> {
+                ByteKeyPair kp = MlKem.keygen(variant, keySeed);
+                KemEncapsulation enc = MlKem.encapsulate(variant, kp.publicKey(), encSeed);
+                byte[] dec = MlKem.decapsulate(variant, kp.secretKey(), enc.ciphertext());
+                assertHexEquals(expectedString(vector, "publicKeySha256Hex"), Sha2.sha256Hex(kp.publicKey()), "ML-KEM pk sha256");
+                assertHexEquals(expectedString(vector, "secretKeySha256Hex"), Sha2.sha256Hex(kp.secretKey()), "ML-KEM sk sha256");
+                assertHexEquals(expectedString(vector, "ciphertextSha256Hex"), Sha2.sha256Hex(enc.ciphertext()), "ML-KEM ct sha256");
+                assertHexEquals(expectedString(vector, "sharedSecretHex"), HexCodec.encode(enc.sharedSecret()), "ML-KEM ss");
+                assertArrayEquals(enc.sharedSecret(), dec, "ML-KEM decapsulate");
+            });
+        }));
+        tests.addAll(iterate("PQC", "sign", vector -> {
+            String id = requiredString(vector, "id");
+            MlDsaVariant variant = MlDsaVariant.valueOf(requiredString(vector, "variant"));
+            byte[] keySeed = HexCodec.decodeStrict(requiredString(vector, "keygenSeedHex"), "mldsa.keySeed");
+            byte[] ctx = HexCodec.decodeStrict(requiredString(vector, "contextHex"), "mldsa.ctx");
+            byte[] msg = requiredString(vector, "input").getBytes(StandardCharsets.UTF_8);
+            return dynamicTest(id, () -> {
+                ByteKeyPair kp = MlDsa.keygen(variant, keySeed);
+                byte[] sig = MlDsa.sign(variant, kp.secretKey(), msg, ctx, true);
+                assertHexEquals(expectedString(vector, "publicKeySha256Hex"), Sha2.sha256Hex(kp.publicKey()), "ML-DSA pk sha256");
+                assertHexEquals(expectedString(vector, "secretKeySha256Hex"), Sha2.sha256Hex(kp.secretKey()), "ML-DSA sk sha256");
+                assertHexEquals(expectedString(vector, "signatureSha256Hex"), Sha2.sha256Hex(sig), "ML-DSA sig sha256");
+                assertEquals(true, MlDsa.verify(variant, kp.publicKey(), msg, sig, ctx), "ML-DSA verify");
+            });
+        }));
+        return tests;
+    }
+
+    @TestFactory
+    Collection<DynamicTest> hybridKemAndSealVectorsMatchTypeScript() throws Exception {
+        List<DynamicTest> tests = new ArrayList<>();
+        tests.addAll(iterate("HYBRID", "kem", vector -> {
+            String id = requiredString(vector, "id");
+            HybridKemSuite suite = HybridKemSuite.valueOf(requiredString(vector, "suite"));
+            byte[] cKeySeed = HexCodec.decodeStrict(requiredString(vector, "classicalKeySeedHex"), "hybrid.cKey");
+            byte[] pqKeySeed = HexCodec.decodeStrict(requiredString(vector, "mlKemKeySeedHex"), "hybrid.pqKey");
+            byte[] cEncSeed = HexCodec.decodeStrict(requiredString(vector, "classicalEncSeedHex"), "hybrid.cEnc");
+            byte[] pqEncSeed = HexCodec.decodeStrict(requiredString(vector, "mlKemEncSeedHex"), "hybrid.pqEnc");
+            return dynamicTest(id, () -> {
+                ByteKeyPair kp = HybridKem.keygen(suite, cKeySeed, pqKeySeed);
+                KemEncapsulation enc = HybridKem.encapsulate(suite, kp.publicKey(), cEncSeed, pqEncSeed);
+                byte[] dec = HybridKem.decapsulate(suite, kp.secretKey(), enc.ciphertext());
+                assertHexEquals(expectedString(vector, "publicKeySha256Hex"), Sha2.sha256Hex(kp.publicKey()), "Hybrid pk sha256");
+                assertHexEquals(expectedString(vector, "ciphertextSha256Hex"), Sha2.sha256Hex(enc.ciphertext()), "Hybrid ct sha256");
+                assertHexEquals(expectedString(vector, "sharedSecretHex"), HexCodec.encode(enc.sharedSecret()), "Hybrid ss");
+                assertArrayEquals(enc.sharedSecret(), dec, "Hybrid decapsulate");
+            });
+        }));
+        tests.addAll(iterate("HYBRID", "seal-open", vector -> {
+            String id = requiredString(vector, "id");
+            HybridKemSuite kemSuite = HybridKemSuite.valueOf(requiredString(vector, "kemSuite"));
+            byte[] cKeySeed = HexCodec.decodeStrict(requiredString(vector, "classicalKeySeedHex"), "seal.cKey");
+            byte[] pqKeySeed = HexCodec.decodeStrict(requiredString(vector, "mlKemKeySeedHex"), "seal.pqKey");
+            byte[] aad = HexCodec.decodeStrict(requiredString(vector, "aadHex"), "seal.aad");
+            byte[] envelope = HexCodec.decodeStrict(requiredString(vector, "envelopeHex"), "seal.envelope");
+            String expectedPlain = expectedString(vector, "plain");
+            return dynamicTest(id, () -> {
+                ByteKeyPair kp = HybridKem.keygen(kemSuite, cKeySeed, pqKeySeed);
+                byte[] opened = HybridSeal.open(kp.secretKey(), envelope, aad);
+                assertEquals(expectedPlain, new String(opened, StandardCharsets.UTF_8), "Hybrid GMH1 open mismatch: " + id);
+            });
+        }));
+        return tests;
     }
 
     private static Collection<DynamicTest> iterate(String algo, String op,

@@ -1,6 +1,6 @@
 ---
 title: TypeScript 快速入门
-description: 安装 gmkitx 0.10.2，检查运行环境、严格随机源和 SM3 固定向量。
+description: 安装 gmkitx 0.10.3，检查运行环境、严格随机源和 SM3 固定向量。
 pageInfo: false
 contributors: false
 editLink: false
@@ -17,12 +17,12 @@ tag:
 
 # TypeScript 快速入门
 
-这一步只确认 `gmkitx 0.10.2` 能在当前环境正确加载，并具备后续密码操作需要的 UTF-8 与安全随机源。签名、加密和协议字段放在使用手册中逐项完成。
+这一步只确认 `gmkitx 0.10.3` 能在当前环境正确加载，并具备后续密码操作需要的 UTF-8 与安全随机源。签名、加密和协议字段放在使用手册中逐项完成。
 
 ## 1. 安装固定版本
 
 ```bash
-npm install gmkitx@0.10.2
+npm install gmkitx@0.10.3
 ```
 
 发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE；TypeScript 声明随包提供。新代码从包根入口使用具名导出，不导入 `dist/*` 或 `src/*`。

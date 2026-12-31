@@ -156,9 +156,9 @@ ssh-keyscan -T 15 "$SSH_REMOTE_HOST" > "$scan_file" || {
   exit 1
 }
 while IFS= read -r host_key; do
-  [[ -n "$host_key" ]] || continue
+  [[ -n "$host_key" && "$host_key" != \#* ]] || continue
   printf '%s\n' "$host_key" > "$temporary/host.key"
-  fingerprint_info=$(ssh-keygen -lf "$temporary/host.key" -E sha256)
+  fingerprint_info=$(ssh-keygen -lf "$temporary/host.key" -E sha256 2>/dev/null) || continue
   fingerprint=$(awk '{print $2}' <<< "$fingerprint_info")
   awk '{print $2 " " $NF}' <<< "$fingerprint_info" >> "$observed_fingerprints"
   if [[ "$fingerprint" == "$SSH_HOST_FINGERPRINT" ]]; then

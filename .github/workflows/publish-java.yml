@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             packages/java/pom.xml
@@ -59,12 +59,12 @@ jobs:
       - run: npm ci
       - name: Verify locked Rollup native package
         run: node -e "require('rollup/parseAst').parseAst('export const value = 1'); console.log('Rollup native parser OK')"
-      - name: Java tests
-        run: mvn -f packages/java/pom.xml -B -ntp test
+      - name: Java unit and packaged Multi-Release JAR tests
+        run: mvn -f packages/java/pom.xml -B -ntp -Prelease -Dgpg.skip=true verify
+      - name: Verify Java 0.10.1 binary/source compatibility and Multi-Release bytecode
+        run: node scripts/test-java-compat-consumer.mjs
       - name: Java and TypeScript parity
         run: npm run parity
-      - name: Release artifacts
-        run: mvn -f packages/java/pom.xml -B -ntp -Prelease -Dgpg.skip=true -DskipTests verify
 
   build-native-runtimes:
     needs: verify-release
@@ -93,7 +93,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             packages/java/pom.xml
@@ -144,7 +144,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             packages/java/pom.xml
@@ -229,7 +229,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             packages/java/pom.xml
@@ -254,7 +254,7 @@ jobs:
           }
       - name: Compile packaged-runtime smoke test
         run: mvn -f packages/java/pom.xml -B -ntp -pl gmkit-sm9 -DskipTests test-compile
-      - name: Test aggregate JAR
+      - name: Test aggregate JAR on JDK 25 (FFM with native access + Zero-Warning Pure-Java without native access)
         shell: pwsh
         run: |
           $jar = Get-ChildItem -LiteralPath aggregate -Filter 'gmkit-sm9-*.jar' | Select-Object -First 1
@@ -263,9 +263,37 @@ jobs:
           }
           $testClasses = Resolve-Path 'packages/java/gmkit-sm9/target/test-classes'
           $classpath = "$($jar.FullName)$([IO.Path]::PathSeparator)$testClasses"
-          & java '-Dgmkit.sm9.requireNative=true' -cp $classpath cn.gmkit.sm9.SM9PackagedRuntimeSmoke
-          if ($LASTEXITCODE -ne 0) {
-            throw 'gmkit-sm9 aggregate JAR smoke test failed'
+
+          # 1. JDK 25 授予 --enable-native-access：必须走 Project Panama FFM 且 stderr 零警告
+          $ffmErr = Join-Path $env:RUNNER_TEMP 'sm9-ffm-stderr.log'
+          $pFfm = Start-Process -FilePath 'java' -ArgumentList @(
+            '--enable-native-access=ALL-UNNAMED',
+            '-Dgmkit.sm9.requireNative=true',
+            '-Dgmkit.sm9.expectVersion=FFM',
+            '-cp', $classpath,
+            'cn.gmkit.sm9.SM9PackagedRuntimeSmoke'
+          ) -NoNewWindow -Wait -PassThru -RedirectStandardError $ffmErr
+          $ffmStderrText = if (Test-Path $ffmErr) { (Get-Content -LiteralPath $ffmErr -Raw) } else { '' }
+          if ($pFfm.ExitCode -ne 0) {
+            throw "gmkit-sm9 FFM smoke test failed (exit=$($pFfm.ExitCode)): $ffmStderrText"
+          }
+          if ($ffmStderrText -match 'WARNING:') {
+            throw "Unexpected JVM warning on FFM path: $ffmStderrText"
+          }
+
+          # 2. JDK 25 不传 --enable-native-access 裸跑：自动切入纯 Java 后端且 stderr 零受限警告
+          $pureErr = Join-Path $env:RUNNER_TEMP 'sm9-pure-stderr.log'
+          $pPure = Start-Process -FilePath 'java' -ArgumentList @(
+            '-Dgmkit.sm9.expectVersion=Pure-Java',
+            '-cp', $classpath,
+            'cn.gmkit.sm9.SM9PackagedRuntimeSmoke'
+          ) -NoNewWindow -Wait -PassThru -RedirectStandardError $pureErr
+          $pureStderrText = if (Test-Path $pureErr) { (Get-Content -LiteralPath $pureErr -Raw) } else { '' }
+          if ($pPure.ExitCode -ne 0) {
+            throw "gmkit-sm9 zero-warning Pure-Java smoke test failed (exit=$($pPure.ExitCode)): $pureStderrText"
+          }
+          if ($pureStderrText -match 'WARNING:') {
+            throw "Unexpected JVM restricted warning on plain JDK 25 path: $pureStderrText"
           }
       - name: Smoke test aggregate JAR in glibc 2.34 minimum-baseline container
         if: startsWith(matrix.platform, 'linux-')
@@ -283,7 +311,7 @@ jobs:
               glibc_ver=$(getconf GNU_LIBC_VERSION)
               echo "Baseline container libc: $glibc_ver"
               test "$glibc_ver" = "glibc 2.34"
-              java -Dgmkit.sm9.requireNative=true -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
+              java -Dgmkit.sm9.requireNative=true -Dgmkit.sm9.expectVersion=JNI -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
             '
 
   maven-central:
@@ -312,7 +340,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
           server-id: central
           server-username: CENTRAL_TOKEN_USERNAME
@@ -349,19 +377,28 @@ jobs:
           -pl gmkit-bom,gmkit,gmkit-sm9 -am
           "-DaltDeploymentRepository=release::file://${{ runner.temp }}/signed-maven-release"
           deploy
-      - name: Verify signed artifacts
-        run: >
-          node scripts/audit-maven-release.mjs
-          --repository "${{ runner.temp }}/signed-maven-release"
-          --version "${{ needs.verify-release.outputs.version }}"
-          --gmssl-commit "$GMSSL_COMMIT"
-          --require-signatures
-      - name: Publish to Maven Central
+      - name: Verify signed artifacts and record reproducible JAR hashes
+        shell: bash
+        run: |
+          node scripts/audit-maven-release.mjs \
+            --repository "${{ runner.temp }}/signed-maven-release" \
+            --version "${{ needs.verify-release.outputs.version }}" \
+            --gmssl-commit "$GMSSL_COMMIT" \
+            --require-signatures
+          sha256sum \
+            "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}.jar" \
+            "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}-sources.jar" \
+            "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" \
+            "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}-sources.jar" \
+            > "${{ runner.temp }}/audited-jars.sha256"
+      - name: Publish to Maven Central and verify bit-for-bit reproducible JARs
+        shell: bash
         env:
           CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: >
-          mvn -f packages/java/pom.xml -B -ntp
-          -Psm9-runtime-bundle,release,central-publish
-          -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9 -am deploy
+        run: |
+          mvn -f packages/java/pom.xml -B -ntp \
+            -Psm9-runtime-bundle,release,central-publish \
+            -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9 -am deploy
+          sha256sum -c "${{ runner.temp }}/audited-jars.sha256"

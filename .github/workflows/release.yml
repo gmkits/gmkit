@@ -57,7 +57,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
       - if: inputs.target == 'typescript'
         uses: actions/setup-node@v7
         with:

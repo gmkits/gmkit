@@ -56,18 +56,66 @@ const options = { mode: api.CipherMode.CBC, iv: '00'.repeat(16) };
 assert.equal(api.sm4Decrypt(key, api.sm4Encrypt(key, message, options), options), message);
 assert.equal(api.zucKeystream('00'.repeat(16), '00'.repeat(16), 8), '27bede74018082da');
 assert.equal('sm9' in api, false);
+
+// 验证新增多子路径 ESM 导入
+const gmSubpath = await import('gmkitx/gm');
+const aeadSubpath = await import('gmkitx/aead');
+const kdfSubpath = await import('gmkitx/kdf');
+const pqcSubpath = await import('gmkitx/pqc');
+const hybridSubpath = await import('gmkitx/hybrid');
+
+assert.equal(gmSubpath.sm3Digest('abc'), expected);
+assert.equal('digest' in gmSubpath, false);
+
+const aesKey = aeadSubpath.aesGcmGenerateKey(256);
+const aesNonce = aeadSubpath.aesGcmGenerateNonce();
+const plainBytes = new TextEncoder().encode('GMKit AEAD + PQC');
+const sealed = await aeadSubpath.aes256GcmSealAsync(aesKey, aesNonce, plainBytes);
+assert.deepEqual(await aeadSubpath.aes256GcmOpenAsync(aesKey, aesNonce, sealed), plainBytes);
+
+const derived = await kdfSubpath.hkdfAsync('sha256', aesKey, aesNonce, plainBytes, 32);
+assert.equal(derived.length, 32);
+
+const kemKp = pqcSubpath.mlKem768Keygen();
+const enc = pqcSubpath.mlKem768Encapsulate(kemKp.publicKey);
+assert.deepEqual(pqcSubpath.mlKem768Decapsulate(kemKp.secretKey, enc.ciphertext), enc.sharedSecret);
+
+const hybKp = hybridSubpath.sm2MlKem768Keygen();
+const envelope = hybridSubpath.hybridSeal(hybKp.publicKey, plainBytes, { suite: 'SM2-MLKEM768-AES256GCM' });
+assert.deepEqual(hybridSubpath.hybridOpen(hybKp.secretKey, envelope), plainBytes);
 `;
 
 const cjsConsumer = `
 'use strict';
 const assert = require('node:assert/strict');
 const gmkit = require('gmkitx');
+const gm = require('gmkitx/gm');
+const aead = require('gmkitx/aead');
+const kdf = require('gmkitx/kdf');
+const pqc = require('gmkitx/pqc');
+const hybrid = require('gmkitx/hybrid');
 
 const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
 assert.equal(gmkit.sm3Digest('abc'), expected);
+assert.equal(gm.sm3Digest('abc'), expected);
 assert.equal(gmkit.digest('abc'), expected);
 assert.equal(gmkit.default.sm3Digest('abc'), expected);
 assert.equal(gmkit.DEFAULT_USER_ID, '1234567812345678');
+
+const key = new Uint8Array(32).fill(7);
+const nonce = new Uint8Array(24).fill(3);
+const pt = new Uint8Array([1, 2, 3, 4]);
+assert.deepEqual(aead.xchacha20Poly1305Open(key, nonce, aead.xchacha20Poly1305Seal(key, nonce, pt)), pt);
+assert.equal(kdf.sha3_256(pt).length, 32);
+const dsaKp = pqc.mlDsa65Keygen(new Uint8Array(32).fill(9));
+const sig = pqc.mlDsa65Sign(dsaKp.secretKey, pt, { deterministic: true });
+assert.equal(pqc.mlDsa65Verify(dsaKp.publicKey, pt, sig), true);
+const xHyb = hybrid.x25519MlKem768Keygen({
+  classicalSeed: new Uint8Array(32).fill(5),
+  mlKemSeed: new Uint8Array(64).fill(6),
+});
+const env = hybrid.hybridSeal(xHyb.publicKey, pt, { suite: 'X25519-MLKEM768-XCHACHA20POLY1305' });
+assert.deepEqual(hybrid.hybridOpen(xHyb.secretKey, env), pt);
 `;
 
 const tempRoot = await mkdtemp(path.join(tmpdir(), 'gmkitx-package-consumer-'));
@@ -130,6 +178,14 @@ try {
   const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
   if (sandbox.GMKit?.sm3Digest('abc') !== expected) {
     throw new Error('browser IIFE entry did not expose a working GMKit global');
+  }
+  const iifeKey = new sandbox.Uint8Array(32).fill(11);
+  const iifeNonce = new sandbox.Uint8Array(12).fill(22);
+  const iifePt = new sandbox.Uint8Array([65, 66, 67]);
+  const iifeSealed = sandbox.GMKit.aes256GcmSeal(iifeKey, iifeNonce, iifePt);
+  const iifeOpened = sandbox.GMKit.aes256GcmOpen(iifeKey, iifeNonce, iifeSealed);
+  if (iifeOpened.length !== 3 || iifeOpened[0] !== 65 || iifeOpened[2] !== 67) {
+    throw new Error('browser IIFE pure-TS fallback failed for AES-256-GCM');
   }
 
   process.stdout.write(`gmkitx package consumer passed on Node ${process.version}\n`);

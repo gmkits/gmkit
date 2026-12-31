@@ -16,7 +16,7 @@ tag:
 
 # TypeScript API 说明书
 
-`gmkitx` 是面向 TypeScript 和 JavaScript 的密码工具包，当前发布版为 `0.10.2`。本说明书覆盖包根入口和公开类成员，并说明选项字段、默认值、编码、状态变化和失败行为。当前导出数量由构建产物生成：<ApiPackageSummary package-id="typescript" />。
+`gmkitx` 是面向 TypeScript 和 JavaScript 的多算法密码工具包，当前版本为 `0.10.3`。本说明书覆盖根入口、多子路径导出（`gmkitx/{gm,aead,kdf,pqc,hybrid}`）及公开类成员，并说明选项字段、默认值、编码、状态变化和失败行为。当前导出数量由构建产物生成：<ApiPackageSummary package-id="typescript" />。
 
 先安装并运行固定向量，确认包入口和运行环境正常。查具体方法时，可直接从下方 API 目录进入对应算法页。应用代码只从 `gmkitx` 包根导入；不要依赖仓库 `src/*` 或 Node/bundler 的 `dist/*` 深度路径。
 
@@ -27,23 +27,27 @@ tag:
 ## 安装
 
 ```bash
-npm install gmkitx@0.10.2
+npm install gmkitx@0.10.3
 ```
 
-发布包要求 Node.js 18 或更高版本，同时提供 ESM、CommonJS、浏览器 IIFE 和 TypeScript 声明。项目自身的文档构建 Node 版本不改变发布包的消费边界。
+发布包要求 Node.js 18 或更高版本（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法），同时提供 ESM、CommonJS、浏览器 IIFE 和 TypeScript 声明。项目自身的文档构建 Node 版本不改变发布包的消费边界。
 
-<ApiTable label="gmkitx 发布入口" min-width="68rem">
+<ApiTable label="gmkitx 发布入口与子路径" min-width="68rem">
 
-| 环境 | 导入方式 | 发布文件 | 说明 |
+| 环境 / 子路径 | 导入方式 | 发布文件 | 说明 |
 |:--|:--|:--|:--|
-| ESM / TypeScript | `import { sm3Digest } from 'gmkitx'` | `dist/index.js` | 新代码首选；包声明 `sideEffects: false` |
-| CommonJS | `const { sm3Digest } = require('gmkitx')` | `dist/index.cjs` | Node 兼容入口 |
+| 聚合根入口（ESM） | `import { sm3Digest, aes256GcmSeal } from 'gmkitx'` | `dist/index.js` | 包含全部国密与现代/后量子命名空间及具名导出 |
+| 国密子路径 | `import { sm2Sign, sm3Digest, sm4Encrypt } from 'gmkitx/gm'` | `dist/gm.js` | 仅含 SM2/SM3/SM4/ZUC，不含后量子模块体积 |
+| 256 位 AEAD 子路径 | `import { aes256GcmSeal, xchacha20Poly1305Seal } from 'gmkitx/aead'` | `dist/aead.js` | Bytes-First，Node / WebCrypto 原生优先 |
+| SHA-3 与 KDF 子路径 | `import { sha3_256, hkdf, argon2id } from 'gmkitx/kdf'` | `dist/kdf.js` | Bytes-First，含 `HKDF-SM3` 与 `Argon2id` |
+| 后量子与 X25519 子路径 | `import { mlKem768Keygen, mlDsa65Sign, x25519Keygen } from 'gmkitx/pqc'` | `dist/pqc.js` | NIST FIPS 203/204 与 RFC 7748 |
+| 抗 ECC 风险混合子路径 | `import { sm2MlKem768Keygen, hybridSeal } from 'gmkitx/hybrid'` | `dist/hybrid.js` | 双保险混合 KEM 与 `GMH1` 混合加密信封 |
+| CommonJS | `const aead = require('gmkitx/aead')` | `dist/*.cjs` | 所有公开子路径均同步提供 `.cjs` 与 `.d.cts` |
 | 浏览器脚本 | `GMKit.sm3Digest('abc')` | `dist/index.global.js` | 全局对象名固定为 `GMKit` |
-| 类型声明 | 自动解析 | `dist/index.d.ts` | `types` 与 `exports.types` 均指向它 |
 
 </ApiTable>
 
-包的公开 `exports` 只有 `gmkitx` 根入口和 `gmkitx/package.json`。IIFE 文件是 `unpkg`/`jsdelivr` 明确声明的浏览器脚本产物；这不表示其他 `dist/*` 文件都属于稳定深度导入 API。
+应用只使用 `package.json#exports` 声明的上述子路径，不深度导入内部 `dist/chunk-*` 或 `src/*`。
 
 ## 30 秒确认安装正确
 
@@ -90,7 +94,7 @@ import type { KeyPair, SM4Options } from 'gmkitx';
 
 ### 2. 算法命名空间：按模块组织
 
-根入口导出五个算法对象：`sm2`、`sm3`、`sm4`、`zuc`、`sha`。每个对象聚合同算法函数和类，适合依赖注入或按算法分组。
+根入口导出九个算法命名空间对象：`sm2`、`sm3`、`sm4`、`zuc`、`sha`、`aead`、`kdf`、`pqc`、`hybrid`。每个对象聚合同模块公开函数，适合按职责注入或分组检索。
 
 <!-- code-sample id="api-typescript-index-04" steps="生成密钥|计算摘要|长度断言" -->
 ```ts
@@ -134,7 +138,7 @@ import { SM2, SM3, SM4, SHA256, ZUC } from 'gmkitx';
 不经过 bundler 时可加载固定版本的 IIFE：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.2/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.3/dist/index.global.js"></script>
 <script>
   // 1. 准备固定向量：浏览器样例使用公开的 SM3 abc 结果。
   const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
@@ -208,8 +212,28 @@ if (!env.hasTextEncoder || !env.hasTextDecoder) {
   </a>
   <a class="doc-path-card" href="./sha.html">
     <span class="doc-path-label">国际摘要</span>
-    <strong>SHA</strong>
+    <strong>SHA-2</strong>
     <small>SHA-256/384/512、HMAC、增量类和 SHA-1 旧协议边界。</small>
+  </a>
+  <a class="doc-path-card" href="./aead.html">
+    <span class="doc-path-label">gmkitx/aead</span>
+    <strong>256 位认证加密 (AEAD)</strong>
+    <small>AES-256-GCM、ChaCha20-Poly1305、XChaCha20-Poly1305 与 WebCrypto 异步接口。</small>
+  </a>
+  <a class="doc-path-card" href="./kdf.html">
+    <span class="doc-path-label">gmkitx/kdf</span>
+    <strong>SHA-3 与密钥派生</strong>
+    <small>SHA-3、SHAKE、HMAC-SHA3、HKDF（含 SM3）、PBKDF2 与 Argon2id。</small>
+  </a>
+  <a class="doc-path-card" href="./pqc.html">
+    <span class="doc-path-label">gmkitx/pqc</span>
+    <strong>后量子密码与 X25519</strong>
+    <small>NIST FIPS 203 ML-KEM-768/1024、FIPS 204 ML-DSA-65/87 与 X25519。</small>
+  </a>
+  <a class="doc-path-card" href="./hybrid.html">
+    <span class="doc-path-label">gmkitx/hybrid</span>
+    <strong>抗 ECC 风险混合加密</strong>
+    <small>SM2-MLKEM768、X25519-MLKEM768 混合 KEM 与跨语言 GMH1 混合信封。</small>
   </a>
 </div>
 

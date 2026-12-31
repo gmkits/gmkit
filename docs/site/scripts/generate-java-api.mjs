@@ -65,14 +65,27 @@ await runMaven([
 
 await readFile(path.join(generated, 'index.html'));
 // OpenJDK/Temurin 不打包 Oracle 专有 DejaVu 字体文件，但 stylesheet.css 仍保留该 @import，会在真实浏览器触发 404。
-const dejavuCss = path.join(generated, 'resources', 'fonts', 'dejavu.css');
-const stylesheetPath = path.join(generated, 'stylesheet.css');
-try {
-  await stat(dejavuCss);
-} catch {
-  const css = await readFile(stylesheetPath, 'utf8');
-  const cleaned = css.replace(/^\s*@import\s+url\(['"]resources\/fonts\/dejavu\.css['"]\);\s*\r?\n?/m, '');
-  if (cleaned !== css) await writeFile(stylesheetPath, cleaned, 'utf8');
+// JDK <= 22 输出 stylesheet.css + resources/fonts/dejavu.css；JDK 23+ 输出 resource-files/stylesheet.css + resource-files/fonts/dejavu.css。
+for (const candidate of [
+  {
+    stylesheet: path.join(generated, 'stylesheet.css'),
+    dejavu: path.join(generated, 'resources', 'fonts', 'dejavu.css'),
+    importPattern: /^\s*@import\s+url\(['"]resources\/fonts\/dejavu\.css['"]\);\s*\r?\n?/m,
+  },
+  {
+    stylesheet: path.join(generated, 'resource-files', 'stylesheet.css'),
+    dejavu: path.join(generated, 'resource-files', 'fonts', 'dejavu.css'),
+    importPattern: /^\s*@import\s+url\(['"]fonts\/dejavu\.css['"]\);\s*\r?\n?/m,
+  },
+]) {
+  const hasStylesheet = await stat(candidate.stylesheet).then(() => true, () => false);
+  if (!hasStylesheet) continue;
+  const hasDejavu = await stat(candidate.dejavu).then(() => true, () => false);
+  if (!hasDejavu) {
+    const css = await readFile(candidate.stylesheet, 'utf8');
+    const cleaned = css.replace(candidate.importPattern, '');
+    if (cleaned !== css) await writeFile(candidate.stylesheet, cleaned, 'utf8');
+  }
 }
 await rm(destination, { recursive: true, force: true });
 await mkdir(path.dirname(destination), { recursive: true });

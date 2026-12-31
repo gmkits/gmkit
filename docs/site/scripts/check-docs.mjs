@@ -375,6 +375,10 @@ const requiredExamplePages = new Map([
   ['manual/typescript/api/sha.md', ['ts-sm3-sha-example']],
   ['manual/typescript/api/sm4.md', ['ts-sm4-example']],
   ['manual/typescript/api/zuc.md', ['ts-zuc-example']],
+  ['manual/typescript/api/aead.md', ['ts-aead-example']],
+  ['manual/typescript/api/kdf.md', ['ts-kdf-example']],
+  ['manual/typescript/api/pqc.md', ['ts-pqc-example']],
+  ['manual/typescript/api/hybrid.md', ['ts-hybrid-example']],
   ['manual/java/api/core.md', ['java-core-example']],
   ['manual/java/api/sm2.md', ['java-sm2-example']],
   ['manual/java/api/sm3.md', ['java-sm3-example', 'java-sm3-hmac-example']],
@@ -382,6 +386,11 @@ const requiredExamplePages = new Map([
   ['manual/java/api/zuc.md', ['java-zuc-example']],
   ['manual/java/api/sm9.md', ['java-sm9-example', 'java-sm9-pem-example']],
   ['manual/java/api/integration.md', ['java-hybrid-example']],
+  ['manual/java/api/aead.md', ['java-aead-example']],
+  ['manual/java/api/hash.md', ['java-hash-example']],
+  ['manual/java/api/kdf.md', ['java-kdf-example']],
+  ['manual/java/api/pqc.md', ['java-pqc-example']],
+  ['manual/java/api/hybrid.md', ['java-pqc-hybrid-example']],
 ]);
 const requiredOutcomePages = [
   'manual/typescript/api/sm2.md',
@@ -389,12 +398,21 @@ const requiredOutcomePages = [
   'manual/typescript/api/sm4.md',
   'manual/typescript/api/zuc.md',
   'manual/typescript/api/sha.md',
+  'manual/typescript/api/aead.md',
+  'manual/typescript/api/kdf.md',
+  'manual/typescript/api/pqc.md',
+  'manual/typescript/api/hybrid.md',
   'manual/java/api/sm2.md',
   'manual/java/api/sm3.md',
   'manual/java/api/sm4.md',
   'manual/java/api/zuc.md',
   'manual/java/api/sm9.md',
   'manual/java/api/integration.md',
+  'manual/java/api/aead.md',
+  'manual/java/api/hash.md',
+  'manual/java/api/kdf.md',
+  'manual/java/api/pqc.md',
+  'manual/java/api/hybrid.md',
 ];
 const exampleRunner = await readFile(path.join(docsRoot, 'scripts', 'test-examples.mjs'), 'utf8');
 const nativeWorkflow = await readFile(path.join(repoRoot, '.github', 'workflows', 'sm9-native.yml'), 'utf8');
@@ -718,7 +736,7 @@ for (const crate of ['sm3', 'sm4']) {
 
 const hutoolPom = await readFile(path.join(docsRoot, 'examples', 'hutool', 'pom.xml'), 'utf8');
 const hutoolGuide = await readFile(path.join(docsRoot, 'integrations', 'java-hutool.md'), 'utf8');
-for (const artifact of ['hutool-crypto', 'bcprov-jdk15to18']) {
+for (const artifact of ['hutool-crypto', 'bcprov-jdk18on']) {
   const version = requireMatch(
     hutoolPom,
     new RegExp(`<artifactId>${artifact}<\\/artifactId>\\s*<version>([^<]+)<\\/version>`),

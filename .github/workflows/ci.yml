@@ -118,7 +118,7 @@ jobs:
             packages/java/gmkit-sm9/pom.xml
             packages/java/gmkit-bom/pom.xml
             packages/java/gmkit-benchmarks/pom.xml
-      - run: mvn -f packages/java/pom.xml -B -ntp test
+      - run: mvn -f packages/java/pom.xml -B -ntp verify
 
   studio:
     name: GMKit Studio

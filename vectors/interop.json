@@ -822,6 +822,374 @@
         "s1Hex": "bf0dd145fab696b9807bffdae5ddf4d1ab3f95269bae1a46daa979b8c2d7d01e",
         "s2Hex": "32df7cf664c9be84f8344a774908aa61c07d9a451cbe204001cab893a52c0af1"
       }
+    },
+    {
+      "id": "aead-aes-256-gcm-aad",
+      "sourceId": "aead-aes-256-gcm-aad",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "AES-256-GCM 带 UTF-8 AAD 的跨语言合并密文对齐向量。",
+      "algo": "AEAD",
+      "op": "aead-seal",
+      "cipher": "AES-256-GCM",
+      "keyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonceHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "inputHex": "474d4b697420e8b7a8e8afade8a8802032353620e4bd8d204145414420e4b88ee5908ee9878fe5ad90e6b7b7e59088e58aa0e5af86",
+      "expected": {
+        "sealedHex": "a155374431ebea08ca8d287eefd240fe42996f30760acf4cdd4b67c25f4fcd8f37e6c91628adb690cf7ab37fecea0b1ccdbba3e7e4e1d69994b1e3c0524d8c439ee8a8ffc8"
+      }
+    },
+    {
+      "id": "aead-chacha20-poly1305-aad",
+      "sourceId": "aead-chacha20-poly1305-aad",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "ChaCha20-Poly1305 带 AAD 的跨语言合并密文对齐向量。",
+      "algo": "AEAD",
+      "op": "aead-seal",
+      "cipher": "CHACHA20-POLY1305",
+      "keyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonceHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "inputHex": "474d4b697420e8b7a8e8afade8a8802032353620e4bd8d204145414420e4b88ee5908ee9878fe5ad90e6b7b7e59088e58aa0e5af86",
+      "expected": {
+        "sealedHex": "4be6333639c62a1a08e75cb914527ddbaf6be59fa7d7ed83f59d9af551867b828910986329461a27562a420af8c1f0a3c064af978fdf91fc71dfe16a0a9f3be36c34b7d582"
+      }
+    },
+    {
+      "id": "aead-xchacha20-poly1305-aad",
+      "sourceId": "aead-xchacha20-poly1305-aad",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "XChaCha20-Poly1305 24 字节扩展 Nonce 跨语言合并密文对齐向量。",
+      "algo": "AEAD",
+      "op": "aead-seal",
+      "cipher": "XCHACHA20-POLY1305",
+      "keyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonceHex": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "inputHex": "474d4b697420e8b7a8e8afade8a8802032353620e4bd8d204145414420e4b88ee5908ee9878fe5ad90e6b7b7e59088e58aa0e5af86",
+      "expected": {
+        "sealedHex": "2f1b323e9dd32f824c5e7bb54b6e7e8277b85c394256aed15156f05be396ad797e256a92b22f5f4d8c9c7a38ef249aeaeea23e409c17ae23719a382782a6ce0930311d99dd"
+      }
+    },
+    {
+      "id": "hash-sha3-256-zh",
+      "sourceId": "hash-sha3-256-zh",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "FIPS 202 SHA3-256 UTF-8 多字节文本跨语言向量。",
+      "algo": "SHA3",
+      "op": "digest",
+      "variant": "SHA3-256",
+      "input": "国密与后量子双栈密码库 GMKit 🚀",
+      "expected": {
+        "hex": "747005109a1b04a2e67fbb477fd847eedb01dc6d7f911abc7123dfa19678f7f1"
+      }
+    },
+    {
+      "id": "hash-sha3-512-zh",
+      "sourceId": "hash-sha3-512-zh",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "FIPS 202 SHA3-512 UTF-8 多字节文本跨语言向量。",
+      "algo": "SHA3",
+      "op": "digest",
+      "variant": "SHA3-512",
+      "input": "国密与后量子双栈密码库 GMKit 🚀",
+      "expected": {
+        "hex": "97a90b1b0e58695a384188129f4fd16f03e0465576cef4d650132d8ed9de264a1448aa2fdcc6fcd902567c080dd1bb98d56a078bdc65162f31be1ebe99e6f591"
+      }
+    },
+    {
+      "id": "hash-shake256-48b",
+      "sourceId": "hash-shake256-48b",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "FIPS 202 SHAKE256 48 字节可扩展输出跨语言向量。",
+      "algo": "SHA3",
+      "op": "xof",
+      "variant": "SHAKE256",
+      "input": "国密与后量子双栈密码库 GMKit 🚀",
+      "outputLength": 48,
+      "expected": {
+        "hex": "610b7942c9ae1e08c9294998c56220a65fc896e41d843409cf6942bcaa016292206ee0c0c5d5a208d5c10bc4d23fb91f"
+      }
+    },
+    {
+      "id": "kdf-hkdf-sm3-context",
+      "sourceId": "kdf-hkdf-sm3-context",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "基于国密 SM3 的 RFC 5869 HKDF 跨语言派生向量。",
+      "algo": "KDF",
+      "op": "derive",
+      "kdf": "HKDF",
+      "hash": "SM3",
+      "ikmHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "saltHex": "112233445566778899aabbccddeeff00",
+      "infoHex": "676d6b69742d6b64662d646f6d61696e2d7631",
+      "length": 48,
+      "expected": {
+        "hex": "9bee8662d38d7d0392de85e0f18c8a6cce161d32c603886af32d66b892960c1991f5760874c51094081085de841b2bd9"
+      }
+    },
+    {
+      "id": "kdf-hkdf-sha256-context",
+      "sourceId": "kdf-hkdf-sha256-context",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "基于 SHA-256 的 RFC 5869 HKDF 跨语言派生向量。",
+      "algo": "KDF",
+      "op": "derive",
+      "kdf": "HKDF",
+      "hash": "SHA256",
+      "ikmHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "saltHex": "112233445566778899aabbccddeeff00",
+      "infoHex": "676d6b69742d6b64662d646f6d61696e2d7631",
+      "length": 48,
+      "expected": {
+        "hex": "ef29f9a34a2bed3531c522e7007e663fed87857f3e503a1844344674c1415a6ea9c65ac470b371400b62645302a50162"
+      }
+    },
+    {
+      "id": "kdf-argon2id-v13-pepper",
+      "sourceId": "kdf-argon2id-v13-pepper",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "RFC 9106 Argon2id v0x13 含 secret 与 associatedData 的跨语言派生向量。",
+      "algo": "KDF",
+      "op": "derive",
+      "kdf": "ARGON2ID",
+      "password": "GMKit-Password-口令硬化",
+      "saltHex": "112233445566778899aabbccddeeff00",
+      "secretHex": "deadbeefcafebabe",
+      "associatedDataHex": "010203040506",
+      "timeCost": 2,
+      "memoryCostKiB": 256,
+      "parallelism": 1,
+      "tagLength": 32,
+      "expected": {
+        "hex": "fafe6746b100663efe5a6228ab17444c329ff925138e80c0ac9404d88e425781"
+      }
+    },
+    {
+      "id": "pqc-x25519-fixed",
+      "sourceId": "pqc-x25519-fixed",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "X25519 公钥派生与共享密钥跨语言向量。",
+      "algo": "PQC",
+      "op": "key-agreement",
+      "secretKeyHex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+      "peerPublicKeyHex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+      "expected": {
+        "publicKeyHex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+        "sharedSecretHex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+      }
+    },
+    {
+      "id": "pqc-ml-kem-768-deterministic",
+      "sourceId": "pqc-ml-kem-768-deterministic",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "ML_KEM_768 确定性种子密钥生成、封装与解封装跨语言字节指纹向量。",
+      "algo": "PQC",
+      "op": "kem",
+      "variant": "ML_KEM_768",
+      "keygenSeedHex": "21212121212121212121212121212121212121212121212121212121212121214343434343434343434343434343434343434343434343434343434343434343",
+      "encapsulateSeedHex": "6565656565656565656565656565656565656565656565656565656565656565",
+      "expected": {
+        "publicKeySha256Hex": "1418bb01c65d61edaef3a77c3b0092100eb9b36d72c3624d390de5961cc780f2",
+        "secretKeySha256Hex": "6a3609f1758b2e18b6d0a85ce35dec556bd279ace2d9964501a4a1e8219e558a",
+        "ciphertextSha256Hex": "54f0c35a731255aa7e9d6a9e7902bb873f1fa10496c8967fa5d2c92a744d545f",
+        "sharedSecretHex": "a7e921140d21851ec7693f6cc6ae9721d92954dcc887e810bb5cccd261ac4226"
+      }
+    },
+    {
+      "id": "pqc-ml-kem-1024-deterministic",
+      "sourceId": "pqc-ml-kem-1024-deterministic",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "ML_KEM_1024 确定性种子密钥生成、封装与解封装跨语言字节指纹向量。",
+      "algo": "PQC",
+      "op": "kem",
+      "variant": "ML_KEM_1024",
+      "keygenSeedHex": "21212121212121212121212121212121212121212121212121212121212121214343434343434343434343434343434343434343434343434343434343434343",
+      "encapsulateSeedHex": "6565656565656565656565656565656565656565656565656565656565656565",
+      "expected": {
+        "publicKeySha256Hex": "68987e185c9bd29cd6022a62a60e00052ec15ee8391ae928991289511a43edc4",
+        "secretKeySha256Hex": "5c3daa7ef6e51e9650c19be1e6ca6a6eddd2c8e4bd1804a8d7c69a291a353143",
+        "ciphertextSha256Hex": "569589d43494353bc2f069de68c994f2f7962e73c5be21194b63173c1401735c",
+        "sharedSecretHex": "258c273a3054d70aa98885bca304bb6344f9d07e7de7b9fa6b919c7f42c6ad8a"
+      }
+    },
+    {
+      "id": "pqc-ml-dsa-65-deterministic-ctx",
+      "sourceId": "pqc-ml-dsa-65-deterministic-ctx",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "ML_DSA_65 确定性域分隔签名与展开密钥跨语言字节指纹向量。",
+      "algo": "PQC",
+      "op": "sign",
+      "variant": "ML_DSA_65",
+      "keygenSeedHex": "8787878787878787878787878787878787878787878787878787878787878787",
+      "contextHex": "676d6b69742d696e7465726f702d6374782d7631",
+      "input": "NIST FIPS 204 ML-DSA 确定性跨语言签名消息",
+      "expected": {
+        "publicKeySha256Hex": "be7d926b75f8eab0494028dedb465bc8f2fb9990f74dc3ebaa41f9205dd7c3c2",
+        "secretKeySha256Hex": "85c421a450b36b34e4e9ce28d631198c61e5775a5a5183000903e992e7b77dce",
+        "signatureSha256Hex": "162c65487065b6d97ad360ac52d5c643c3d6eac112db9e13e003446f08439c17"
+      }
+    },
+    {
+      "id": "pqc-ml-dsa-87-deterministic-ctx",
+      "sourceId": "pqc-ml-dsa-87-deterministic-ctx",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "ML_DSA_87 确定性域分隔签名与展开密钥跨语言字节指纹向量。",
+      "algo": "PQC",
+      "op": "sign",
+      "variant": "ML_DSA_87",
+      "keygenSeedHex": "8787878787878787878787878787878787878787878787878787878787878787",
+      "contextHex": "676d6b69742d696e7465726f702d6374782d7631",
+      "input": "NIST FIPS 204 ML-DSA 确定性跨语言签名消息",
+      "expected": {
+        "publicKeySha256Hex": "ab07580d6e65ec1f0fb6fea22eb9b4f4eb58642cd7c7ae50a73590741071625a",
+        "secretKeySha256Hex": "5eb1c12fbbb7244f855d83720d94249e4e4b0821504999e394a5e6b348af757c",
+        "signatureSha256Hex": "06bbe13234b7c83da726687fea8d1702da856404d437cbdd5c19e65e05a33fd3"
+      }
+    },
+    {
+      "id": "hybrid-kem-sm2-mlkem768-fixed",
+      "sourceId": "hybrid-kem-sm2-mlkem768-fixed",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "SM2_MLKEM768 混合 KEM 跨语言转录绑定与共享密钥对齐向量。",
+      "algo": "HYBRID",
+      "op": "kem",
+      "suite": "SM2_MLKEM768",
+      "classicalKeySeedHex": "1313131313131313131313131313131313131313131313131313131313131313",
+      "mlKemKeySeedHex": "24242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424",
+      "classicalEncSeedHex": "3535353535353535353535353535353535353535353535353535353535353535",
+      "mlKemEncSeedHex": "4646464646464646464646464646464646464646464646464646464646464646",
+      "expected": {
+        "publicKeySha256Hex": "fe80c3da72d83c86ac0f42d9bdb775a457d00e76f8b260e0e749055a8c6a788e",
+        "ciphertextSha256Hex": "6513894c30b0b09ef6ea24081ef6555b402716e78bf6567759b70ef57b8c4ba6",
+        "sharedSecretHex": "dfbf9f1749153f1db420417fba1271282aac8b727af8509e74b76f57a4a08540"
+      }
+    },
+    {
+      "id": "hybrid-kem-x25519-mlkem768-fixed",
+      "sourceId": "hybrid-kem-x25519-mlkem768-fixed",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "X25519_MLKEM768 混合 KEM 跨语言转录绑定与共享密钥对齐向量。",
+      "algo": "HYBRID",
+      "op": "kem",
+      "suite": "X25519_MLKEM768",
+      "classicalKeySeedHex": "1313131313131313131313131313131313131313131313131313131313131313",
+      "mlKemKeySeedHex": "24242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424",
+      "classicalEncSeedHex": "3535353535353535353535353535353535353535353535353535353535353535",
+      "mlKemEncSeedHex": "4646464646464646464646464646464646464646464646464646464646464646",
+      "expected": {
+        "publicKeySha256Hex": "006fcbede82647bb7376b1e5bd45a9d25c7d113c4d62d6d577b9f0779e466459",
+        "ciphertextSha256Hex": "5e0a65b0c6bcefb45883e940b04510fb1cb4453bfb539648cef1c6e8860d378b",
+        "sharedSecretHex": "1d4b6437683935b208d7b561f5154c0ad6eddb921cc8506aa0b787487fbe40d2"
+      }
+    },
+    {
+      "id": "hybrid-seal-sm2-mlkem768-aes256gcm",
+      "sourceId": "hybrid-seal-sm2-mlkem768-aes256gcm",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "SM2-MLKEM768-AES256GCM GMH1 二进制混合加密信封跨语言开启验证向量。",
+      "algo": "HYBRID",
+      "op": "seal-open",
+      "suite": "SM2-MLKEM768-AES256GCM",
+      "kemSuite": "SM2_MLKEM768",
+      "classicalKeySeedHex": "1313131313131313131313131313131313131313131313131313131313131313",
+      "mlKemKeySeedHex": "24242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "envelopeHex": "474d48310104a6661b790151b7c1d733264cf2c33142846725384be3a3366c4b8e21e71d0ff0b5001c4f7110acfa3ad99fa4b94d0109889f676b9aedbe19ac60c1390437a9424d4b502fa44f4f65febe60f8e1ee743eaa21c6c2f3d1ab2d2b5bcb8ce6b2f8e3837804b2a60f2e78059f5a10137289bb48212621b4f65dacfd11675625e850c1ee617a41413036a6922967f7c21ce02fe5141533255e3ee5cda43ae777eb0f333bc130aa73f7e1d4db719a97ed73e69d7c9f9f7c12eeaaa628a7a2fd69f4b8c6723b876bce15249205b771ba217430b725b1e6d0c195d4e85b3c4ff73a5ec6d0abc5614e4484e2bce91026c3792c94b876db058da4f24661efc0408fabc9b3b0e0982016e2f97a1f2eb226d0df5ed0a9bea2ba9b381a9dfc51ea6187a4807e263ec986bb1babdae7047a6c77908e721bc3a37a0320f1a34e2f92abeb1e028fa5cc0b68d5770949a919277755099cc9b8b07788b1fcd1449e6f6d700c3169eb379ef6754332e91bf037f49b1a8a131e3b57c944c44a5bb8cd512b1b50d86c2388ff1b1674ec4181383a1241ddeff79985aaccf1657e7b21dff01eea88ad0307f95136f61710fed92afdb4f67f029292b1f9725c5cbdfba148f928ca07dc48dbfe5890419162bd97ebde448d1024a0670804f3a3ab0d31c652224bb8011288c6345829a5c0ea54a7524d62c33144f588d14e6668e7961df5b2da74bedfad465ec98f782f88e09cf8a4c38c5fb7b4afa29025425ceb6746757ca15be77a3c46ccace3e80e1c62da1fa7f52b689267fdab6ed2900b267aaf6e395ac285140afee7550dcc8fec412b02a8a421be38837d2cf3e5ea3d9a8eeafec3fec7dcd07f73ea8f8ef9d57c3665d78088b059e4c9c5f6b8375351a657535f4b5dc19071cae80d77f2ee8be27feb4d8398b6b4f1b390299ac52bce76bfb6454fb4f5f52d0ecfd6942cc7d515c322a0fc88620e71d2b6f66510ab864b277830266bf4d0c5151408898db0f274d1f603bd8d3c52acb9c2fdd15091d27d864a3a49fbcc659f1fdef5cbf57fc65c686823d510f735a0e563256226903ac6314c10ef0ac4a9fcf2c654496bd0099a4f146828d7bafa4e2c6839da22dae62b25bbaa4a19961890ab59f9015f558899996dad7fbba4a1d6c73333d989314ebd54fab2d7ec25d36a6e2b272ebd9d9c909b3734447a8240cde6fc33e81f6278e03723fa0f16e32e768fa4e1c253a6c7b6fe289fbf3fc91566ab3d1e16d8301bb07f203922a180cf1c6cdf1235f1ed6a354f00467f24cda9b3d366b545a5d09de096173cf0d55c93bb70c610dadca9c482497753ef60d7c1a1b1b507f04705a1cc067e9fa403c22e5fc4b2bf3a4f489a1e30532ac7580006b6cac256f330dae6c1d43c21ebe59dbc21359aeb8e45752591994af93d185d89412791e6e7034a32d9622cf0e65eca91c2f921c69f563f137b295bfa250dacc99132a30322029827c02c810ea9ca6897e168abd212f2e7de3e7bb377de9e35161a13b629db3181c350bed125141c98258fcdb473c8e15b88f8741cffe62182315aef99e97b0a793c348854dcacf0ac6b381cb1aa0b43f1868d9d432ac22f618f7f2189e96d536fc971365cfaee72dde07334f714b1700112233445566778091a2b8c34fd30a20c39bf2df1d6ed3b0ed0e6703394fe5e8fffbb8e5997483b743de52812c81b51944995e865546c6556db9c2897f8f1ec120d8ce39dbf2a4976e962613196798a4011693b9f23609a2fe3f574a5c5e8d8416a263de2df9dabcd308677507d1aff8ca2a40b0b30b87c7279f5979dea",
+      "expected": {
+        "plain": "GMH1 混合加密信封跨语言互通明文：国密 SM2/SM4 + 后量子 ML-KEM-768 + 256 位 AEAD"
+      }
+    },
+    {
+      "id": "hybrid-seal-sm2-mlkem768-sm4gcm",
+      "sourceId": "hybrid-seal-sm2-mlkem768-sm4gcm",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "SM2-MLKEM768-SM4GCM GMH1 二进制混合加密信封跨语言开启验证向量。",
+      "algo": "HYBRID",
+      "op": "seal-open",
+      "suite": "SM2-MLKEM768-SM4GCM",
+      "kemSuite": "SM2_MLKEM768",
+      "classicalKeySeedHex": "1313131313131313131313131313131313131313131313131313131313131313",
+      "mlKemKeySeedHex": "24242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "envelopeHex": "474d483102040c5e2df8929a34647753010c67f493d007882680ef2b7eedb761a80f09886c3fe6b2c3b8a3a4d309ad3a1830ff1c286d74bdec7da721517cc8c4fa80eea33991576d54ccdc164632d20018d6b2d966fd539a43371407f0e5aa57b4410ea5c85d76cc438b5aaca96cabc6aaa03d8dcf9c03b744b0d75172d85907009068bc9c84932d3339dac1ff1722d204e219c487d00148b243151bb2a3298b4ba72fb1117f6292e8a1f622001d28d6926c36601684ce86695b4b2b032c04f93466338a893983121509884b0709876e900958919c08baa572484a7e685c92ae459b251a9082dd7dba3cb33857306a5f6a3e1ade5fe6e46f8e0217c76350aa5772f105a8bcc99565de05cd683563af50ee4152ca1fc2424d44be4f0e80ccf256be5a39869d2e4dd857c58f2865eeb205b3951f33f1786d20acbdb0d55c4d90421393558f6e9b453a4e2f7711d70c6fe83abd1e5f5f4c9d12a8aa2637a53f369d02f2955d089254499b2f0a3ac8b07fc1af786394b7c36d1a591f4dca74077fac3484b0bfc6cb41cf5ba4f486a7627bef991a39f1f276f5545f1c2f7fd10745ad07e9023714a8595c2615f6168fcbfa5473a086a1060ca5e9ca3e4d2f56f3257c4c2f8e42daeafc874f66a783212bcdf15d0b6d88bfc86f1904314452036b715ee4154234547e75779248c7e1322aee867442f4c0300fb2515d474277f527c9840618342fdb1e00c17fcc83379e9e5e4cfb54673521d54f4d3e170c9acb90c7e0d2dc705650cc0a83c0d80bd5f363002a4cc789d0a50e81040a01715b504ce6f22c5cab5ce08fa6bfee6e085d7e40053c528c0455f98e04e398cf9c74428993083a50f5e03a06974a55dc29be39b3c4f2371e5bd1b1a32e52ec52241349aea9b15ec2f582ff00d60c3ca5fc5ba234b13cddcf557ab477857b2ef8ed91352a9aeb706e668f6a6e00a66e32df8a1d33c377ca3198f97aea6343d680ead1ddb75680c5ba220fce8af98636406f126a7f75415c1a647c9f5eb80d987c39f3b27f60f0ba101ad18693d3e3344c02f22dd210d435247e20a91161bdd6d3b8991045558c8ecd84d0469a1347f499166f6d4ab682bb60b29a4a243076fede53460cd4a8cd3aa0385e7e00c24707dabcbd8911c9e94f82abab66b076363a0c1aad8b1dae0e0254a0f532045644e4d6b5cad06e061ee0df68f398c9217fbaa2795bc14374838195e527feb5f0dfdb671e8c8993687d0a2dacbc187f05c2e044cb60a0f06856e4608d64b162ad5df09ef12580027985c03181e71ed09bd6a5e078973e5ac1435a8d0768cbe17ce63cd053eda127b6049b652f27582e377d273d7e653d1c17d7e92d9f543a319df492246bb24c899ba63333759e9235208a8f6c914bc6cc0805733eb447d95ba732bc786fa862df2cf7d5be9d5340036613eb7b5f8549529c5683197505a15c43ccb36dab55c231191aec282e8c5d66037266a18f55d0d1359db0e5066cfde64b3ff82f3d36844701c1eb79587f342ae91e92fbaedda97800ac8601638816936d55919b10d9db496c530ba4c0956482857b896f14277ef9b1af6c0403409b7e5ec29aa2e5a89e472a428a6204024abb0bac64eaaeb087b3bd0a07a3caec7a355f700112233445566778091adf03a7823af514cd433c8871b2c493c3c1515cc807e5d59f13ae6db9241c289a3bf454776cc8bb2bdceae6cdb41d2612bc41e6d746b85577b3e3dea6dd8193ead598b6e5cb82b41b122136c9cf9fbcb728c576cf76489f8d42784913f5265ca7043398f74a059e4a5bb9ed13c24561914beebe",
+      "expected": {
+        "plain": "GMH1 混合加密信封跨语言互通明文：国密 SM2/SM4 + 后量子 ML-KEM-768 + 256 位 AEAD"
+      }
+    },
+    {
+      "id": "hybrid-seal-x25519-mlkem768-aes256gcm",
+      "sourceId": "hybrid-seal-x25519-mlkem768-aes256gcm",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "X25519-MLKEM768-AES256GCM GMH1 二进制混合加密信封跨语言开启验证向量。",
+      "algo": "HYBRID",
+      "op": "seal-open",
+      "suite": "X25519-MLKEM768-AES256GCM",
+      "kemSuite": "X25519_MLKEM768",
+      "classicalKeySeedHex": "1313131313131313131313131313131313131313131313131313131313131313",
+      "mlKemKeySeedHex": "24242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "envelopeHex": "474d4831032f54494dee38d20c472016f2d173c898944b53f68df3f9c6a98e5d4839034674d2187f863081facc563810dbb088bb6e62b534a9173d355c24f7f7e23adab59c6ae9719ab3b4c3f1f8f4ad5e9fa8ad12cdad2aae8fdbc6284671838d1230410d447ca00d36387990c95277b250fc739bd61e6ad288e86dd46c6656abc0e692fa343234a2f88dfcde8ebb91e54f1be732354d4a9ff9e448a7616588dc06030d672cfdb92486e1f05041bfc0c8a1706b84a01bad49639477bfb3914379b3bbceb400f8f837eef4ad26b4d43755242707527688c850500f196b195e4ab3f78c9a5ae482d5e919985747d0980d65adb83e7b1d4500ece93aaa29f5611670016cdb66cb5c3a1c88fc18525ced1a06e693554830f06011045a449968165a776a1ed7ead3ccc29d1489ca19c15799c553045993486164b2ece81aef0f4040ab0376fb1d4c4975acacbf873b9ad087e7a9ff8d20b1eb43d4a9448f49a1f4063016de592f71679a4b44657c9c2f8f7cc7ea3eec1610ba67826679eaf747d88bc41c8df9b23c7ff9da572d2ec92d9d85121728568f9fdc04e967343f6ae0d4390c6649c5f192cdbc48a9a2baa9d198748292580a2ce823ea28f4f2c646bce1dcfdd992a1686c6bad791d837f89524e7cd6a5eb1fd1a67ef6e4ed9ca937897c2e02d01076a38c93b6bc20c08721e923228e416487a2a13561b268c5492d5abe76779945fbc701240afbcd701977f1a0012ddc087db3df64558d5c60c51333864b0dd5d06d5610324a4fdaf100593951797cc537bb09b2fe947218a78a3ede669bdf2eee3ce438ff395b222e16c9b4c984d535f6b293041f83497f4df1f2925f8a47355ec0b4fe859420eeb2ff323d01596d3e5ff4518293e172838169fc144c4d29959ae2c3881c6f62d13609a34a63dc0137d3e0bc70280a765c757a5ba557ba9776c6c4c0af1cf82e54c972998ba4f0abaa0d189139a023b7032c8e4580fdb5f25e00f3668418cfbbbf574340419072332b82408ad26288020d6bcc1784f660fc6e0572b161736708358d234f849c0de624dc570e9f2fd91d0f918fb84ee1fece828eee1ad2e7474550306476ef72c3dd7e695baf6f59131a24ea867670a071eaeb72ecc99a179893758ae10298e0cd4b238bb79f87d6d0ce0a946d229b0407ded3ae5c2fbbbfda655aa647d312bab3167692a46dfdcde72b025c87158d5864587b218deb01e38c65a1ea5e2bb44406506054640082cecc59ea4823b2400b91e2ce7b70fa1d0de5539196fbbe144cc9d89163483d1cffeeb46a98de83f1435e6106e22843c8eb02ff4018a6abf62ba33644927a3f0e861b91309b8af7e623f6bde689c48f6030c3bc0cbf7fc0fb31e975bb84ec0ae15a802ad7d7799d2afebe3236357721bd977f7ef8bd3ff029afad5e804d586f308d395e41c78a9649dc170a55726d3bbe2a9c2361e739dc53065f72845c656d1d77cee5bd39a409dcbd617e3cd4c1247cf8d5db8a2f71b986411cd22f935cab22b7e478d332e3103a223f631efa3dcf4d9fa3ac4fc889a6ed6f1c303e7c4e8f45ca703d6a7b1770be3fb7541e9aa5804e5f70011223344556677809d092a6d0e161617361519b45d55c5a2dd9834ad011770a75e1fc5221986639adf35d7a9fe81451836d0306b436f646c4fcddf20c42ef8f01faebe61a29a5b8379b103295fc0a9f2a28e3d62e84a791b92bdbfc41015b38280e23d4899e589b2cd44da1318c0e768655a13134bbc429ef65059d",
+      "expected": {
+        "plain": "GMH1 混合加密信封跨语言互通明文：国密 SM2/SM4 + 后量子 ML-KEM-768 + 256 位 AEAD"
+      }
+    },
+    {
+      "id": "hybrid-seal-x25519-mlkem768-xchacha20",
+      "sourceId": "hybrid-seal-x25519-mlkem768-xchacha20",
+      "sourceType": "project-fixture",
+      "sourceRef": "vectors/interop.json",
+      "source": "project",
+      "description": "X25519-MLKEM768-XCHACHA20POLY1305 GMH1 二进制混合加密信封跨语言开启验证向量。",
+      "algo": "HYBRID",
+      "op": "seal-open",
+      "suite": "X25519-MLKEM768-XCHACHA20POLY1305",
+      "kemSuite": "X25519_MLKEM768",
+      "classicalKeySeedHex": "1313131313131313131313131313131313131313131313131313131313131313",
+      "mlKemKeySeedHex": "24242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424",
+      "aadHex": "676d6b69742d76312d6161642de4b88ae4b88be69687",
+      "envelopeHex": "474d483104ad90d9d94bac3ca6540b50d34ec1266180e00bb534268aa900ae88f48660c4735ddfe4870432da687f6ba84deb846c7d053671bf7a61d5db305ca6fd1f43cf3fa3bf722ef98d37fc280bf48b9b545a768ebf150d10990550ebf652fbcdf80ef1b41abea4844e01223f8eff841f27725a1431a68a538ae5430e1d559ae2e0029c4cf4bbdd937ec663f524af1755edbeaf857d189c9fa6bd4a6a8002cd7c0c30eaafec294de2a5365d398129a05723dccdaf46d09676bd3a962223340732dbd9e34d7744a41dc0224b1a21e941cd0b630f13833a3e78aaca9eae3e66b7af0002e3b3800f27436258cbe8958f1a2fc9cce0ea8cbfae4bcfd10e4b3e30af21121b9552f121fde1e7b814936feeca395ac36fdb7686cb7c2bcc515648bceb9f29acc2bb15669b577abf99f15838a121288dbaebd48a6b96e8a528effa990fe23fb8938ae14dcbaef406c061cd691fe65a9830fe7d44db75156c19caa22897f919dce2e6d8cd77b8cdcb785a61f50eeb76c84799bcc980114ed16e76062652f2c9bd45f299e6c1a8f25a00f01631f9462967d3e5890a6aa2c9daaface3b4053943de92f3b93ae93bbd3793760f21e3b074cb9d93a85fbc955cea5dceffd7223218ef9e6a9e09172f5158f24438a43422f332387d9c1c55202320a32573120d43276743568adf5713c73026046a1f9b856ce7e4b94f784ecb5af33b714c93ad280101547a314bcffabe3f0733fff3884af12d78936db021922cbdc8f13946b281d5887f40f2f99776eec5a42629ecef9e041a4bf3b02293be9b9ea06cf8e93d9eaf12d8a70316683e97725188e4cedb049dd9a8c91aa495c87c33e90398425faf299d1bd7e2f749fada98522c97b26b2d7ac175879dde3a674a4e5c26a0783f13038af02c77e0b3a8228c4a2b498bade79ce0bfd2383a1459b959a66415991ff2b1052626f8f1df5855186e30ce0b0502e60636f5e53d777674b44d82882be89c44dbac7b014337029133484c2d3558f9eea22b3136646e9d4b60bf8107284fe192447c911ad4f61a78521fa8d3aa4b5d77a111799c9cbb147dd40255333a2a025987ee92875e9ec686e2112c3f338595c6b804af3e965abac5a215b2740f67cb9cb50d627ccc9dc6e7bb47b6fdbeb8050979fef2c580f35925e95ff1ddb1a31e6621efae8fbee31b5aa3d07b7e7fd76130d0d71cad3d99fbd9c10fb0552dd955391b491b905b04c7747c51f5bc698a19e8d644b9dff2901da486162d514ea7d6ae85cb6a49604a3978b9acdd5bbbba806e7b58eb6129a26cb499cf5eabfa7ac700981e34d9f4890ef578e896132a6bf178d54457d365710f32d719aa2584887f1658e0e37ba6b7b6139fbc396d5f60ea1fc1ce92259567cadcab61713116d3c6c9f75f4126868c0bda01b02ceadfbec15afb38c971c4cd5d3f7f3eeb5784ede62513166d92309d2b8b0bc235806cad5cac9b87af00a6c5062bbdd6989537fd32e956b5e19127212c0a2ea020399e12e320a847bd08bcf7a7b7cc212bacc29050274aa55a0eecaf24599818da2266c1aee4899a7f073044337cafdd61f2f5f7337dcec03d4e5f700112233445566778091a2b3c4d5e6f8011223344f5e720dee2fd61c64eac6ef0b044bc39484e227982e1cb05736ae5e3c1eaacb7e005303965ebb044fe54d4631fd8c3446e60f4a8db016b0e97793f86e71505ec4b59bc1360cfdd7457b76acbbb1478309bf19daf599da46825e1ff48e59cd823b772d55f24e1e661549de4d2ebf2ab8e680cda",
+      "expected": {
+        "plain": "GMH1 混合加密信封跨语言互通明文：国密 SM2/SM4 + 后量子 ML-KEM-768 + 256 位 AEAD"
+      }
     }
   ]
 }

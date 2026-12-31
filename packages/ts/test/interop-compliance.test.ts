@@ -13,7 +13,49 @@ import {
   eea3Encrypt,
   eia3,
 } from '../src/crypto/zuc';
-import { hexToBytes, bytesToHex } from '../src/core/utils';
+import { hexToBytes, bytesToHex, stringToBytes, bytesToString } from '../src/core/utils';
+import {
+  aes256GcmSeal,
+  aes256GcmOpen,
+  chacha20Poly1305Seal,
+  chacha20Poly1305Open,
+  xchacha20Poly1305Seal,
+  xchacha20Poly1305Open,
+} from '../src/crypto/aead';
+import {
+  sha3_256,
+  sha3_384,
+  sha3_512,
+  shake128,
+  shake256,
+  hkdf,
+  argon2id,
+} from '../src/crypto/kdf';
+import {
+  x25519PublicFromPrivate,
+  x25519SharedSecret,
+  mlKem768Keygen,
+  mlKem768Encapsulate,
+  mlKem768Decapsulate,
+  mlKem1024Keygen,
+  mlKem1024Encapsulate,
+  mlKem1024Decapsulate,
+  mlDsa65Keygen,
+  mlDsa65Sign,
+  mlDsa65Verify,
+  mlDsa87Keygen,
+  mlDsa87Sign,
+  mlDsa87Verify,
+} from '../src/crypto/pqc';
+import {
+  sm2MlKem768Keygen,
+  sm2MlKem768Encapsulate,
+  sm2MlKem768Decapsulate,
+  x25519MlKem768Keygen,
+  x25519MlKem768Encapsulate,
+  x25519MlKem768Decapsulate,
+  hybridOpen,
+} from '../src/crypto/hybrid';
 import {
   generateKeyPair,
   encrypt as sm2Encrypt,
@@ -615,6 +657,156 @@ describe('互操作性和标准测试向量', () => {
         const result = fn(unicodeInput);
         expect(result).toMatch(/^[0-9a-f]+$/);
       });
+    });
+  });
+
+  describe('现代 256 位 AEAD、SHA-3/KDF、PQC 与 GMH1 混合加密跨语言共享向量', () => {
+    it('应该匹配全部 AEAD 共享测试向量', () => {
+      const cases = interopVectors.cases.filter((c: any) => c.algo === 'AEAD' && c.op === 'aead-seal');
+      expect(cases.length).toBeGreaterThanOrEqual(3);
+      for (const tc of cases) {
+        const key = hexToBytes(tc.keyHex);
+        const nonce = hexToBytes(tc.nonceHex);
+        const aad = hexToBytes(tc.aadHex);
+        const pt = tc.inputHex ? hexToBytes(tc.inputHex) : new Uint8Array(0);
+        let sealed: Uint8Array;
+        let opened: Uint8Array;
+        if (tc.cipher === 'AES-256-GCM') {
+          sealed = aes256GcmSeal(key, nonce, pt, aad);
+          opened = aes256GcmOpen(key, nonce, sealed, aad);
+        } else if (tc.cipher === 'CHACHA20-POLY1305') {
+          sealed = chacha20Poly1305Seal(key, nonce, pt, aad);
+          opened = chacha20Poly1305Open(key, nonce, sealed, aad);
+        } else {
+          sealed = xchacha20Poly1305Seal(key, nonce, pt, aad);
+          opened = xchacha20Poly1305Open(key, nonce, sealed, aad);
+        }
+        expect(bytesToHex(sealed), tc.id).toBe(tc.expected.sealedHex);
+        expect(opened, tc.id).toEqual(pt);
+      }
+    });
+
+    it('应该匹配 SHA-3、SHAKE、HKDF（含 SM3）与 Argon2id 共享测试向量', () => {
+      const sha3Cases = interopVectors.cases.filter((c: any) => c.algo === 'SHA3');
+      expect(sha3Cases.length).toBeGreaterThanOrEqual(3);
+      for (const tc of sha3Cases) {
+        const data = stringToBytes(tc.input);
+        const out = tc.op === 'digest'
+          ? (tc.variant === 'SHA3-256' ? sha3_256(data) : tc.variant === 'SHA3-384' ? sha3_384(data) : sha3_512(data))
+          : (tc.variant === 'SHAKE128' ? shake128(data, tc.outputLength) : shake256(data, tc.outputLength));
+        expect(bytesToHex(out), tc.id).toBe(tc.expected.hex);
+      }
+
+      const kdfCases = interopVectors.cases.filter((c: any) => c.algo === 'KDF' && c.op === 'derive');
+      expect(kdfCases.length).toBeGreaterThanOrEqual(3);
+      for (const tc of kdfCases) {
+        if (tc.kdf === 'HKDF') {
+          const hashMap: Record<string, 'sm3' | 'sha256' | 'sha384' | 'sha512' | 'sha3-256'> = {
+            SM3: 'sm3',
+            SHA256: 'sha256',
+            SHA384: 'sha384',
+            SHA512: 'sha512',
+            SHA3_256: 'sha3-256',
+          };
+          const out = hkdf(hashMap[tc.hash], hexToBytes(tc.ikmHex), hexToBytes(tc.saltHex), hexToBytes(tc.infoHex), tc.length);
+          expect(bytesToHex(out), tc.id).toBe(tc.expected.hex);
+        } else {
+          const out = argon2id(stringToBytes(tc.password), hexToBytes(tc.saltHex), {
+            timeCost: tc.timeCost,
+            memoryCostKiB: tc.memoryCostKiB,
+            parallelism: tc.parallelism,
+            tagLength: tc.tagLength,
+            secret: hexToBytes(tc.secretHex),
+            associatedData: hexToBytes(tc.associatedDataHex),
+          });
+          expect(bytesToHex(out), tc.id).toBe(tc.expected.hex);
+        }
+      }
+    });
+
+    it('应该匹配 X25519、ML-KEM-768/1024、ML-DSA-65/87 与混合 KEM / GMH1 信封共享向量', () => {
+      const xCases = interopVectors.cases.filter((c: any) => c.algo === 'PQC' && c.op === 'key-agreement');
+      expect(xCases.length).toBeGreaterThanOrEqual(1);
+      for (const tc of xCases) {
+        const sk = hexToBytes(tc.secretKeyHex);
+        const peerPk = hexToBytes(tc.peerPublicKeyHex);
+        expect(bytesToHex(x25519PublicFromPrivate(sk)), tc.id).toBe(tc.expected.publicKeyHex);
+        expect(bytesToHex(x25519SharedSecret(sk, peerPk)), tc.id).toBe(tc.expected.sharedSecretHex);
+      }
+
+      const kemCases = interopVectors.cases.filter((c: any) => c.algo === 'PQC' && c.op === 'kem');
+      expect(kemCases.length).toBeGreaterThanOrEqual(2);
+      for (const tc of kemCases) {
+        const keySeed = hexToBytes(tc.keygenSeedHex);
+        const encSeed = hexToBytes(tc.encapsulateSeedHex);
+        const kp = tc.variant === 'ML_KEM_768' ? mlKem768Keygen(keySeed) : mlKem1024Keygen(keySeed);
+        const enc = tc.variant === 'ML_KEM_768'
+          ? mlKem768Encapsulate(kp.publicKey, encSeed)
+          : mlKem1024Encapsulate(kp.publicKey, encSeed);
+        const dec = tc.variant === 'ML_KEM_768'
+          ? mlKem768Decapsulate(kp.secretKey, enc.ciphertext)
+          : mlKem1024Decapsulate(kp.secretKey, enc.ciphertext);
+        expect(sha256(kp.publicKey), tc.id).toBe(tc.expected.publicKeySha256Hex);
+        expect(sha256(kp.secretKey), tc.id).toBe(tc.expected.secretKeySha256Hex);
+        expect(sha256(enc.ciphertext), tc.id).toBe(tc.expected.ciphertextSha256Hex);
+        expect(bytesToHex(enc.sharedSecret), tc.id).toBe(tc.expected.sharedSecretHex);
+        expect(dec, tc.id).toEqual(enc.sharedSecret);
+      }
+
+      const dsaCases = interopVectors.cases.filter((c: any) => c.algo === 'PQC' && c.op === 'sign');
+      expect(dsaCases.length).toBeGreaterThanOrEqual(2);
+      for (const tc of dsaCases) {
+        const keySeed = hexToBytes(tc.keygenSeedHex);
+        const ctx = hexToBytes(tc.contextHex);
+        const msg = stringToBytes(tc.input);
+        const kp = tc.variant === 'ML_DSA_65' ? mlDsa65Keygen(keySeed) : mlDsa87Keygen(keySeed);
+        const sig = tc.variant === 'ML_DSA_65'
+          ? mlDsa65Sign(kp.secretKey, msg, { context: ctx, deterministic: true })
+          : mlDsa87Sign(kp.secretKey, msg, { context: ctx, deterministic: true });
+        const ok = tc.variant === 'ML_DSA_65'
+          ? mlDsa65Verify(kp.publicKey, msg, sig, { context: ctx })
+          : mlDsa87Verify(kp.publicKey, msg, sig, { context: ctx });
+        expect(sha256(kp.publicKey), tc.id).toBe(tc.expected.publicKeySha256Hex);
+        expect(sha256(kp.secretKey), tc.id).toBe(tc.expected.secretKeySha256Hex);
+        expect(sha256(sig), tc.id).toBe(tc.expected.signatureSha256Hex);
+        expect(ok, tc.id).toBe(true);
+      }
+
+      const hybKemCases = interopVectors.cases.filter((c: any) => c.algo === 'HYBRID' && c.op === 'kem');
+      expect(hybKemCases.length).toBeGreaterThanOrEqual(2);
+      for (const tc of hybKemCases) {
+        const keySeeds = {
+          classicalSeed: hexToBytes(tc.classicalKeySeedHex),
+          mlKemSeed: hexToBytes(tc.mlKemKeySeedHex),
+        };
+        const encSeeds = {
+          classicalSeed: hexToBytes(tc.classicalEncSeedHex),
+          mlKemSeed: hexToBytes(tc.mlKemEncSeedHex),
+        };
+        const kp = tc.suite === 'SM2_MLKEM768' ? sm2MlKem768Keygen(keySeeds) : x25519MlKem768Keygen(keySeeds);
+        const enc = tc.suite === 'SM2_MLKEM768'
+          ? sm2MlKem768Encapsulate(kp.publicKey, encSeeds)
+          : x25519MlKem768Encapsulate(kp.publicKey, encSeeds);
+        const dec = tc.suite === 'SM2_MLKEM768'
+          ? sm2MlKem768Decapsulate(kp.secretKey, enc.ciphertext)
+          : x25519MlKem768Decapsulate(kp.secretKey, enc.ciphertext);
+        expect(sha256(kp.publicKey), tc.id).toBe(tc.expected.publicKeySha256Hex);
+        expect(sha256(enc.ciphertext), tc.id).toBe(tc.expected.ciphertextSha256Hex);
+        expect(bytesToHex(enc.sharedSecret), tc.id).toBe(tc.expected.sharedSecretHex);
+        expect(dec, tc.id).toEqual(enc.sharedSecret);
+      }
+
+      const sealCases = interopVectors.cases.filter((c: any) => c.algo === 'HYBRID' && c.op === 'seal-open');
+      expect(sealCases.length).toBeGreaterThanOrEqual(4);
+      for (const tc of sealCases) {
+        const keySeeds = {
+          classicalSeed: hexToBytes(tc.classicalKeySeedHex),
+          mlKemSeed: hexToBytes(tc.mlKemKeySeedHex),
+        };
+        const kp = tc.kemSuite === 'SM2_MLKEM768' ? sm2MlKem768Keygen(keySeeds) : x25519MlKem768Keygen(keySeeds);
+        const opened = hybridOpen(kp.secretKey, hexToBytes(tc.envelopeHex), hexToBytes(tc.aadHex));
+        expect(bytesToString(opened), tc.id).toBe(tc.expected.plain);
+      }
     });
   });
 });

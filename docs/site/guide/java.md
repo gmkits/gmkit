@@ -1,6 +1,6 @@
 ---
 title: Java 快速入门
-description: 安装 GMKit 0.10.2，检查 Java 8、Bouncy Castle Provider、安全上下文和 SM3 固定向量。
+description: 安装 GMKit 0.10.3，检查 Java 8、Bouncy Castle Provider、安全上下文和 SM3 固定向量。
 pageInfo: false
 contributors: false
 editLink: false
@@ -25,11 +25,11 @@ tag:
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.2</version>
+  <version>0.10.3</version>
 </dependency>
 ```
 
-如果项目使用 Gradle，请仍以 Maven Central 的 `cn.gmkit:gmkit:0.10.2` 为坐标；不要依赖仓库内部模块路径。
+如果项目使用 Gradle，请仍以 Maven Central 的 `cn.gmkit:gmkit:0.10.3` 为坐标；不要依赖仓库内部模块路径。
 
 ## 2. 运行最小验证
 
@@ -92,7 +92,7 @@ mvn -f packages/java/pom.xml -B -ntp \
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.2</version>
+  <version>0.10.3</version>
 </dependency>
 ```
 

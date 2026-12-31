@@ -62,6 +62,74 @@ async function sha256(path) {
   return createHash('sha256').update(await readFile(path)).digest('hex')
 }
 
+async function collectFiles(dir, suffix) {
+  const out = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...await collectFiles(full, suffix))
+    else if (entry.isFile() && (!suffix || entry.name.endsWith(suffix))) out.push(full)
+  }
+  return out.sort()
+}
+
+async function verifyMultiReleaseJar(jarFile, label, requiredMrEntries) {
+  execFileSync('jar', ['--validate', '--file', jarFile], { stdio: 'pipe' })
+  const listing = execFileSync('jar', ['--list', '--file', jarFile], { encoding: 'utf8' })
+    .split(/\r?\n/u)
+    .filter(Boolean)
+  for (const requiredEntry of requiredMrEntries) {
+    if (!listing.includes(requiredEntry)) {
+      throw new Error(`${label} 发布 JAR 缺少必需的 Multi-Release 条目（请确认使用 JDK 25+ 构建）：${requiredEntry}`)
+    }
+  }
+  const leakedJava = listing.filter((entry) => entry.endsWith('.java'))
+  if (leakedJava.length > 0) {
+    throw new Error(`${label} 运行时 JAR 不得包含 .java 源文件：${leakedJava.join(', ')}`)
+  }
+  const extractDir = await mkdtemp(join(tmpdir(), `gmkit-mr-audit-${label}-`))
+  try {
+    execFileSync('jar', ['--extract', '--file', jarFile], { cwd: extractDir })
+    const manifest = await readFile(join(extractDir, 'META-INF', 'MANIFEST.MF'), 'utf8')
+    if (!/^Multi-Release:\s*true\r?$/mu.test(manifest)) {
+      throw new Error(`${label} 发布 JAR 的 MANIFEST.MF 未声明 Multi-Release: true`)
+    }
+    const classFiles = await collectFiles(extractDir, '.class')
+    for (const cls of classFiles) {
+      const rel = cls.slice(extractDir.length + 1).replaceAll('\\', '/')
+      const buf = await readFile(cls)
+      if (buf.readUInt32BE(0) !== 0xcafebabe) {
+        throw new Error(`${label} 非法 class 魔数：${rel}`)
+      }
+      const major = buf.readUInt16BE(6)
+      const mrMatch = /^META-INF\/versions\/(\d+)\//u.exec(rel)
+      const expectedMajor = mrMatch ? 44 + Number(mrMatch[1]) : 52
+      if (major !== expectedMajor) {
+        throw new Error(`${label} 字节码版本不匹配（${rel} 期望 major=${expectedMajor}，实际=${major}）`)
+      }
+    }
+  } finally {
+    await rm(extractDir, { recursive: true, force: true })
+  }
+}
+
+async function verifySourcesJar(sourcesJarFile, label, requiredSourceEntries) {
+  const listing = execFileSync('jar', ['--list', '--file', sourcesJarFile], { encoding: 'utf8' })
+    .split(/\r?\n/u)
+    .filter(Boolean)
+  const forbidden = listing.filter((entry) =>
+    entry.startsWith('native/')
+    || /\.(?:class|so|dylib|dll)$/iu.test(entry)
+    || /\.so\.\d+$/iu.test(entry))
+  if (forbidden.length > 0) {
+    throw new Error(`${label}-sources.jar 不得包含二进制或编译产物：\n${forbidden.join('\n')}`)
+  }
+  for (const requiredEntry of requiredSourceEntries) {
+    if (!listing.includes(requiredEntry)) {
+      throw new Error(`${label}-sources.jar 缺少必需的源码或授权条目：${requiredEntry}`)
+    }
+  }
+}
+
 async function verifySm9Jar(jarFile, gmsslCommit) {
   const listing = execFileSync('jar', ['--list', '--file', jarFile], { encoding: 'utf8' })
     .split(/\r?\n/u)
@@ -141,6 +209,35 @@ async function main() {
   await verifyArtifact(repository, 'gmkit-bom', version, ['.pom'], signatures)
   await verifyArtifact(repository, 'gmkit', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
   await verifyArtifact(repository, 'gmkit-sm9', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
+  await verifyMultiReleaseJar(join(groupDir, 'gmkit', version, `gmkit-${version}.jar`), 'gmkit', [
+    'META-INF/versions/9/module-info.class',
+    'META-INF/versions/11/cn/gmkit/aead/ChaCha20JcaBridge.class',
+    'META-INF/versions/21/cn/gmkit/hash/Sha3JcaBridge.class',
+    'META-INF/versions/25/cn/gmkit/hash/Sha3JcaBridge.class',
+    'META-INF/versions/25/cn/gmkit/kdf/HkdfJcaBridge.class',
+    'META-INF/versions/25/cn/gmkit/pqc/PqcJcaBridge.class',
+  ])
+  await verifySourcesJar(join(groupDir, 'gmkit', version, `gmkit-${version}-sources.jar`), 'gmkit', [
+    'META-INF/LICENSE',
+    'META-INF/versions/9/module-info.java',
+    'META-INF/versions/11/cn/gmkit/aead/ChaCha20JcaBridge.java',
+    'META-INF/versions/21/cn/gmkit/hash/Sha3JcaBridge.java',
+    'META-INF/versions/25/cn/gmkit/hash/Sha3JcaBridge.java',
+    'META-INF/versions/25/cn/gmkit/kdf/HkdfJcaBridge.java',
+    'META-INF/versions/25/cn/gmkit/pqc/PqcJcaBridge.java',
+  ])
+  await verifyMultiReleaseJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), 'gmkit-sm9', [
+    'META-INF/versions/9/module-info.class',
+    'META-INF/versions/22/cn/gmkit/sm9/SM9FfmBackend.class',
+    'META-INF/versions/22/cn/gmkit/sm9/SM9RuntimeSelector.class',
+  ])
+  await verifySourcesJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}-sources.jar`), 'gmkit-sm9', [
+    'META-INF/LICENSE',
+    'META-INF/NOTICE',
+    'META-INF/versions/9/module-info.java',
+    'META-INF/versions/22/cn/gmkit/sm9/SM9FfmBackend.java',
+    'META-INF/versions/22/cn/gmkit/sm9/SM9RuntimeSelector.java',
+  ])
   await verifySm9Jar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), gmsslCommit)
 
   process.stdout.write(`Maven release audit passed: cn.gmkit:*:${version}\n`)

@@ -15,7 +15,7 @@ public final class SM9EncKey implements AutoCloseable {
     /**
      * GmSSL 单次 SM9 解密接受的最大 DER 密文字节数。
      */
-    public static final int MAX_CIPHERTEXT_SIZE = SM9NativeBridge.SM9_MAX_CIPHERTEXT_SIZE;
+    public static final int MAX_CIPHERTEXT_SIZE = SM9Dispatcher.SM9_MAX_CIPHERTEXT_SIZE;
 
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
@@ -55,7 +55,7 @@ public final class SM9EncKey implements AutoCloseable {
         byte[] idBytes = SM9Checks.utf8Bytes(userId);
         lock.readLock().lock();
         try {
-            byte[] plaintext = SM9NativeBridge.sm9Decrypt(handleLocked(), idBytes, ciphertext);
+            byte[] plaintext = SM9Dispatcher.sm9Decrypt(handleLocked(), idBytes, ciphertext);
             if (plaintext == null) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("decrypt"));
             }
@@ -77,7 +77,7 @@ public final class SM9EncKey implements AutoCloseable {
         SM9Checks.requireNonBlank(file, "file");
         lock.readLock().lock();
         try {
-            int code = SM9NativeBridge.sm9EncKeyInfoEncryptToPem(handleLocked(), password, file);
+            int code = SM9Dispatcher.sm9EncKeyInfoEncryptToPem(handleLocked(), password, file);
             if (code != 1) {
                 throw new SM9Exception(SM9Messages.pemIo("enc key export", file));
             }
@@ -96,10 +96,10 @@ public final class SM9EncKey implements AutoCloseable {
      * @throws SM9Exception native 不可用、参数无效、口令错误或 PEM 读取失败时抛出
      */
     public static SM9EncKey importEncryptedPrivateKeyInfoPem(String password, String file, String id) {
-        SM9NativeBridge.requireAvailable();
+        SM9Dispatcher.requireAvailable();
         SM9Checks.requireNonBlank(password, "password");
         SM9Checks.requireNonBlank(file, "file");
-        long handle = SM9NativeBridge.sm9EncKeyInfoDecryptFromPem(password, file);
+        long handle = SM9Dispatcher.sm9EncKeyInfoDecryptFromPem(password, file);
         if (handle == 0L) {
             throw new SM9Exception(SM9Messages.pemIo("enc key import", file));
         }
@@ -124,7 +124,7 @@ public final class SM9EncKey implements AutoCloseable {
                 long toFree = handle;
                 handle = 0L;
                 closed = true;
-                SM9NativeBridge.sm9EncKeyFree(toFree);
+                SM9Dispatcher.sm9EncKeyFree(toFree);
             } else {
                 handle = 0L;
                 closed = true;

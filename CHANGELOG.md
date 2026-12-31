@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 0.10.3 - 2026-12-31
+
+### Architecture & Multi-Algorithm Expansion (`1.0` Foundation)
+
+- **`1.0` Bytes-First 多子路径与多子包架构落地**：在保持 `0.10.x` 国密公开 API 调用兼容的前提下，TypeScript `gmkitx` 开放 `gmkitx/gm`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 按需分包导入（零运行时依赖）；Java `cn.gmkit:gmkit` 新增 `cn.gmkit.aead`、`cn.gmkit.hash`、`cn.gmkit.kdf`、`cn.gmkit.pqc`、`cn.gmkit.hybrid` 五个子包（保持 Java 8 基线，零新增第三方依赖）。
+- **抗 ECC 风险后量子与双保险混合加密（`pqc` / `hybrid`）**：双语言同步交付 NIST FIPS 203 `ML-KEM-768` / `ML-KEM-1024`、NIST FIPS 204 `ML-DSA-65` / `ML-DSA-87`、RFC 7748 `X25519`（强制拒绝全零低阶点），以及经典+格密码双保险混合 KEM（`SM2-MLKEM768`、`X25519-MLKEM768`）和 `GMH1` 自描述混合加密信封（支持 `SM2-MLKEM768-AES256GCM`、`SM2-MLKEM768-SM4GCM`、`X25519-MLKEM768-AES256GCM`、`X25519-MLKEM768-XCHACHA20POLY1305` 四组套件，头部与 KEM 密文强绑定防降级）。
+- **256 位现代认证加密（`aead`）**：双语言新增 `AES-GCM`（128/256 位密钥，主推 `AES-256-GCM`）、RFC 8439 `ChaCha20-Poly1305` 与 24 字节扩展 Nonce `XChaCha20-Poly1305`，同时支持合并格式 `seal`/`open` 与分离标签格式 `encrypt`/`decrypt`。
+- **现代哈希与密钥派生（`kdf` / `hash`）**：双语言新增 FIPS 202 `SHA3-256/384/512`、`SHAKE128/256`、`HMAC-SHA3`、支持 `SM3`/`SHA-2`/`SHA3-256` 的 RFC 5869 `HKDF` 与 RFC 8018 `PBKDF2`，以及 RFC 9106 `Argon2id`（v0x13 内存硬口令派生）；Java 同步补齐 `cn.gmkit.hash.Sha2` 工具类。
+- **宿主原生优先密码后端与 Java `Multi-Release JAR` / JDK 22+ FFM 零警告架构**：
+  - TypeScript 新增无 bundler 污染的原生路由适配层（`configureCryptoBackend` / `getCryptoBackendReport`），在 Node 18~24+ 自动委托 `node:crypto`（含 OpenSSL 3 `SM3-HKDF` 及 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`），在浏览器 `*Async` 接口自动委托 `WebCrypto` `crypto.subtle`，不支持时无缝回退内置纯 TS 实现。
+  - Java `cn.gmkit:gmkit` 升级为 `Multi-Release JAR`（根类保持 Java 8 `major=52`，底层切换至 `bcprov-jdk18on:1.87` 并配置 `-Xlint:-options` 编译零警告）：`META-INF/versions/9` 提供正式 `module-info.class`；`META-INF/versions/11` 委托 JCA 原生 `ChaCha20-Poly1305`（JEP 329，受限 JCA 环境自动回退 BC）；`META-INF/versions/21` 委托具备硬件内联的 JCA `SHA3-*`；`META-INF/versions/25` 直接委托 JDK 25 原生 `javax.crypto.KEM`（`ML-KEM`，JEP 496）、`Signature`（`ML-DSA`，JEP 497，含展开私钥完整性校验）、`javax.crypto.KDF`（`HKDF-SHA2`，JEP 510）与 `HmacSHA3-*`。
+  - Java `cn.gmkit:gmkit-sm9` 同步升级为 `Multi-Release JAR`（`versions/{9,22}`）：原生 C 桥接库同时导出平坦 C-ABI（`gmkit_sm9_*`）与 JNI 符号；JDK 8~21 走 JNI，**JDK 22+（JEP 454）自动切换至 Project Panama FFM（`java.lang.foreign`）**，并通过 `Module.isNativeAccessEnabled()` 智能识别模块权限——开启 `--enable-native-access` 时走 FFM 原生高速通道，未传任何 JVM 参数裸跑时自动切入内置零外部依赖纯 Java `SM9` 引擎（与 GmSSL PKCS#8 `PBES2` 加密 PEM、签名及 IBE 密文逐字节互通），实现 **JDK 8~25+ 编译期与运行期双零警告**。
+- **跨语言共享向量扩展至 70 组**：在 `vectors/interop.json` 与 Draft 2020-12 Schema 中新增 20 组 `AEAD`、`SHA-3/SHAKE`、`HKDF-SM3/SHA256`、`Argon2id`、`X25519`、`ML-KEM`、`ML-DSA` 与四套 `GMH1` 混合加密信封的双向对账测试。
+- **文档体系重构与 `1.0.0` 路线图发布**：清理过期散落文档，发布 `1.0.0` 稳定 API 设计规范与破坏性升级路线图（`docs/specs/plans/2026-12-31-v1.0-roadmap.md` 与 `/guide/v1-roadmap.html`），重写算法选型与安全边界指南，并补齐双语言 9 个新模块 API 说明书及 CI 实测示例。
+
 ## 0.10.2 - 2026-12-30
 
 ### Security & Critical Fixes

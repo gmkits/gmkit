@@ -148,7 +148,7 @@ public final class LegacyJava0101Consumer {
 
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'gmkit-java-compat-0101-'));
 try {
-  // 1) 构建候选 JAR 与依赖 classpath
+  // 1) 构建候选 JAR 与依赖 classpath（使用 -Dmdep.appendOutput=true 防止多模块相互覆盖后做去重）
   const cpFile = path.join(tempRoot, 'compile-cp.txt');
   runMaven([
     '-f', javaPom,
@@ -158,8 +158,14 @@ try {
     'package',
     'dependency:build-classpath',
     `-Dmdep.outputFile=${cpFile}`,
+    '-Dmdep.appendOutput=true',
   ]);
-  const depClasspath = (await readFile(cpFile, 'utf8')).trim();
+  const depClasspath = [...new Set(
+    (await readFile(cpFile, 'utf8'))
+      .split(/\r?\n/u)
+      .flatMap((line) => line.trim().split(path.delimiter))
+      .filter(Boolean),
+  )].join(path.delimiter);
 
   const pomText = await readFile(javaPom, 'utf8');
   const version = pomText.match(/<artifactId>gmkit-parent<\/artifactId>\s*<version>([^<]+)<\/version>/)?.[1];
@@ -168,20 +174,40 @@ try {
   const candidateCoreJar = path.join(javaRoot, 'gmkit', 'target', `gmkit-${version}.jar`);
   const candidateSm9Jar = path.join(javaRoot, 'gmkit-sm9', 'target', `gmkit-sm9-${version}.jar`);
 
-  // 2) 校验候选生产 JAR 字节码主版本号严格保持 Java 8 (major=52)，且不含任何 Doclet 工具类
+  // 2) 校验候选生产 JAR：根类严格保持 Java 8 (major=52)，Multi-Release 版本层严格匹配对应字节码版本 (44 + N)
   const inspectDir = path.join(tempRoot, 'inspect-jars');
   for (const [label, jarPath] of [['gmkit', candidateCoreJar], ['gmkit-sm9', candidateSm9Jar]]) {
     const outDir = path.join(inspectDir, label);
     await mkdir(outDir, { recursive: true });
     execFileSync(javaTool('jar'), ['xf', jarPath], { cwd: outDir });
+    const manifestText = await readFile(path.join(outDir, 'META-INF', 'MANIFEST.MF'), 'utf8');
     const classFiles = await collectFiles(outDir, '.class');
     assert.ok(classFiles.length > 0, `${label} JAR 未包含任何 .class 文件`);
+    let rootClasses = 0;
+    let mrClasses = 0;
     for (const cls of classFiles) {
       assert.ok(!cls.includes('Doclet'), `生产 JAR 不得包含 Doclet 工具类: ${cls}`);
+      const relPath = path.relative(outDir, cls).replaceAll('\\', '/');
       const buf = await readFile(cls);
       assert.equal(buf.readUInt32BE(0), 0xcafebabe, `非法 class 魔数: ${cls}`);
       const major = buf.readUInt16BE(6);
-      assert.equal(major, 52, `${label} 类文件字节码基线漂移（期望 Java 8 major=52，实际=${major}）: ${cls}`);
+      const mrMatch = /^META-INF\/versions\/(\d+)\//.exec(relPath);
+      if (mrMatch) {
+        mrClasses += 1;
+        const releaseNum = Number(mrMatch[1]);
+        assert.equal(
+          major,
+          44 + releaseNum,
+          `${label} Multi-Release 类字节码版本不匹配（versions/${releaseNum} 期望 major=${44 + releaseNum}，实际=${major}）: ${relPath}`,
+        );
+      } else {
+        rootClasses += 1;
+        assert.equal(major, 52, `${label} 根类文件字节码基线漂移（期望 Java 8 major=52，实际=${major}）: ${relPath}`);
+      }
+    }
+    assert.ok(rootClasses > 0, `${label} JAR 缺少 Java 8 根类文件`);
+    if (mrClasses > 0) {
+      assert.match(manifestText, /^Multi-Release:\s*true\r?$/m, `${label} JAR 含多版本类但 MANIFEST 未声明 Multi-Release: true`);
     }
   }
 
@@ -211,6 +237,7 @@ try {
   await writeFile(consumerFile, legacyJavaConsumerSource, 'utf8');
 
   execFileSync(javaTool('javac'), [
+    '-Xlint:-options',
     '-source', '1.8',
     '-target', '1.8',
     '-encoding', 'UTF-8',
@@ -227,6 +254,7 @@ try {
 
   // 5) 源码兼容：同一旧客户端直接针对候选 JAR 重新按 Java 8 编译并运行
   execFileSync(javaTool('javac'), [
+    '-Xlint:-options',
     '-source', '1.8',
     '-target', '1.8',
     '-encoding', 'UTF-8',
@@ -238,6 +266,112 @@ try {
   execFileSync(javaTool('java'), [
     '-cp', [sourceClassesDir, candidateRuntimeCp].join(path.delimiter),
     'LegacyJava0101Consumer',
+  ], { stdio: 'inherit' });
+
+  // 6) 针对打包后 Multi-Release JAR 的现代算法与版本层真实激活验证
+  const modernMrProbeSource = `
+import cn.gmkit.aead.ChaCha20Poly1305;
+import cn.gmkit.hash.Sha3;
+import cn.gmkit.kdf.Hkdf;
+import cn.gmkit.kdf.HkdfHash;
+import cn.gmkit.pqc.ByteKeyPair;
+import cn.gmkit.pqc.KemEncapsulation;
+import cn.gmkit.pqc.MlDsa;
+import cn.gmkit.pqc.MlDsaVariant;
+import cn.gmkit.pqc.MlKem;
+import cn.gmkit.pqc.MlKemVariant;
+import cn.gmkit.pqc.X25519;
+import cn.gmkit.sm9.SM9;
+import cn.gmkit.sm9.SM9SignKey;
+import cn.gmkit.sm9.SM9SignMasterKey;
+
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+public final class PackagedMultiReleaseConsumer {
+    private static String tier(String fqcn) throws Exception {
+        Class<?> cls = Class.forName(fqcn);
+        Method m = cls.getDeclaredMethod("activeBackend");
+        m.setAccessible(true);
+        return (String) m.invoke(null);
+    }
+
+    public static void main(String[] args) throws Exception {
+        String spec = System.getProperty("java.specification.version", "1.8");
+        if (spec.startsWith("1.")) spec = spec.substring(2);
+        int feature = Integer.parseInt(spec.split("\\\\.")[0]);
+
+        String expectedChaCha = feature >= 11 ? "JCA-JDK11" : "BC-JDK8";
+        String expectedSha3 = feature >= 25 ? "JCA-JDK25" : (feature >= 21 ? "JCA-JDK21" : "BC-JDK8");
+        String expectedHkdf = feature >= 25 ? "JCA-JDK25" : "BC-JDK8";
+        String expectedPqc = feature >= 25 ? "JCA-JDK25" : "BC-JDK8";
+
+        if (!expectedChaCha.equals(tier("cn.gmkit.aead.ChaCha20JcaBridge"))) {
+            throw new IllegalStateException("Unexpected ChaCha20 tier on JDK " + feature);
+        }
+        if (!expectedSha3.equals(tier("cn.gmkit.hash.Sha3JcaBridge"))) {
+            throw new IllegalStateException("Unexpected Sha3 tier on JDK " + feature);
+        }
+        if (!expectedHkdf.equals(tier("cn.gmkit.kdf.HkdfJcaBridge"))) {
+            throw new IllegalStateException("Unexpected Hkdf tier on JDK " + feature);
+        }
+        if (!expectedPqc.equals(tier("cn.gmkit.pqc.PqcJcaBridge"))) {
+            throw new IllegalStateException("Unexpected Pqc tier on JDK " + feature);
+        }
+
+        byte[] msg = "packaged-mr-jar-check".getBytes(StandardCharsets.UTF_8);
+        byte[] key = ChaCha20Poly1305.generateKey();
+        byte[] nonce = ChaCha20Poly1305.generateNonce();
+        if (!Arrays.equals(msg, ChaCha20Poly1305.open(key, nonce, ChaCha20Poly1305.seal(key, nonce, msg)))) {
+            throw new IllegalStateException("ChaCha20Poly1305 failed");
+        }
+        if (Sha3.sha3_256(msg).length != 32 || Sha3.hmacSha3_256(new byte[0], msg).length != 32) {
+            throw new IllegalStateException("Sha3 failed");
+        }
+        if (Hkdf.derive(HkdfHash.SHA256, key, nonce, msg, 48).length != 48) {
+            throw new IllegalStateException("Hkdf failed");
+        }
+        ByteKeyPair xa = X25519.keygen();
+        ByteKeyPair xb = X25519.keygen();
+        if (!Arrays.equals(X25519.sharedSecret(xa.secretKey(), xb.publicKey()), X25519.sharedSecret(xb.secretKey(), xa.publicKey()))) {
+            throw new IllegalStateException("X25519 failed");
+        }
+        ByteKeyPair kemKp = MlKem.keygen(MlKemVariant.ML_KEM_768);
+        KemEncapsulation enc = MlKem.encapsulate(MlKemVariant.ML_KEM_768, kemKp.publicKey());
+        if (!Arrays.equals(enc.sharedSecret(), MlKem.decapsulate(MlKemVariant.ML_KEM_768, kemKp.secretKey(), enc.ciphertext()))) {
+            throw new IllegalStateException("ML-KEM-768 failed");
+        }
+        ByteKeyPair dsaKp = MlDsa.keygen(MlDsaVariant.ML_DSA_65);
+        byte[] sig = MlDsa.sign(MlDsaVariant.ML_DSA_65, dsaKp.secretKey(), msg);
+        if (!MlDsa.verify(MlDsaVariant.ML_DSA_65, dsaKp.publicKey(), msg, sig)) {
+            throw new IllegalStateException("ML-DSA-65 failed");
+        }
+        if (SM9.isAvailable()) {
+            try (SM9SignMasterKey msk = SM9.generateSignMasterKey();
+                 SM9SignKey sk = msk.extractKey("mr-probe@gmkit.cn")) {
+                if (!SM9.verify(msk, "mr-probe@gmkit.cn", msg, SM9.sign(sk, msg))) {
+                    throw new IllegalStateException("SM9 roundtrip failed");
+                }
+            }
+        }
+    }
+}
+`;
+  const mrProbeFile = path.join(consumerSrcDir, 'PackagedMultiReleaseConsumer.java');
+  await writeFile(mrProbeFile, modernMrProbeSource, 'utf8');
+  execFileSync(javaTool('javac'), [
+    '-Xlint:-options',
+    '-source', '1.8',
+    '-target', '1.8',
+    '-encoding', 'UTF-8',
+    '-cp', candidateRuntimeCp,
+    '-d', sourceClassesDir,
+    mrProbeFile,
+  ], { stdio: 'inherit' });
+  execFileSync(javaTool('java'), [
+    '-cp', [sourceClassesDir, candidateRuntimeCp].join(path.delimiter),
+    'PackagedMultiReleaseConsumer',
   ], { stdio: 'inherit' });
 
   console.log(

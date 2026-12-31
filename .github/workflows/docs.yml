@@ -104,6 +104,7 @@ jobs:
       - name: Write deployment manifest and SHA-256 summary
         shell: bash
         run: |
+          rm -f docs/site/.vuepress/dist/.gitkeep
           node docs/site/scripts/write-deployment-manifest.mjs
           mkdir -p "${{ runner.temp }}/docs-manifest"
           cp docs/site/.vuepress/dist/deployment.json "${{ runner.temp }}/docs-manifest/deployment.json"

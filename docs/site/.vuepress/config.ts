@@ -42,7 +42,16 @@ export default defineUserConfig({
     docsBranch: 'main',
 
     navbar: [
-      { text: '快速入门', link: '/guide/' },
+      {
+        text: '快速入门',
+        children: [
+          { text: '开始使用', link: '/guide/' },
+          { text: '1.0 架构与路线图', link: '/guide/v1-roadmap' },
+          { text: '主流密码库横向对比', link: '/guide/comparison' },
+          { text: '算法选择与协议设计', link: '/guide/about-guomi' },
+          { text: '安全边界', link: '/guide/security' },
+        ],
+      },
       {
         text: '使用手册',
         children: [
@@ -67,12 +76,15 @@ export default defineUserConfig({
         text: '算法与标准',
         children: [
           { text: '算法能力总览', link: '/algorithms/' },
+          { text: '256 位 AEAD', link: '/algorithms/AEAD' },
+          { text: 'SHA-3 与 KDF', link: '/algorithms/KDF' },
+          { text: '后量子与混合加密', link: '/algorithms/PQC-HYBRID' },
           { text: 'SM2', link: '/algorithms/SM2' },
           { text: 'SM3', link: '/algorithms/SM3' },
           { text: 'SM4', link: '/algorithms/SM4' },
           { text: 'ZUC', link: '/algorithms/ZUC' },
           { text: 'SM9', link: '/algorithms/SM9' },
-          { text: 'SHA', link: '/algorithms/SHA' },
+          { text: 'SHA-2', link: '/algorithms/SHA' },
           { text: '协议与标准', link: '/standards/' },
         ],
       },
@@ -110,6 +122,8 @@ export default defineUserConfig({
         {
           text: '设计与上线',
           children: [
+            '/guide/v1-roadmap',
+            '/guide/comparison',
             '/guide/about-guomi',
             '/guide/security',
             '/guide/crypto-research-2026-12',
@@ -147,6 +161,10 @@ export default defineUserConfig({
                 '/manual/typescript/api/sm4',
                 '/manual/typescript/api/zuc',
                 '/manual/typescript/api/sha',
+                '/manual/typescript/api/aead',
+                '/manual/typescript/api/kdf',
+                '/manual/typescript/api/pqc',
+                '/manual/typescript/api/hybrid',
               ],
             },
           ],
@@ -173,7 +191,12 @@ export default defineUserConfig({
                 '/manual/java/api/sm4',
                 '/manual/java/api/zuc',
                 '/manual/java/api/sm9',
-                { text: 'SM2 + SM4 混合加密', link: '/manual/java/api/integration' },
+                '/manual/java/api/aead',
+                '/manual/java/api/hash',
+                '/manual/java/api/kdf',
+                '/manual/java/api/pqc',
+                '/manual/java/api/hybrid',
+                { text: 'SM2 + SM4 内存混合对象', link: '/manual/java/api/integration' },
               ],
             },
           ],
@@ -211,6 +234,9 @@ export default defineUserConfig({
           text: '算法与协议能力',
           children: [
             '/algorithms/',
+            '/algorithms/AEAD',
+            '/algorithms/KDF',
+            '/algorithms/PQC-HYBRID',
             '/algorithms/SM2',
             '/algorithms/SM3',
             '/algorithms/SM4',

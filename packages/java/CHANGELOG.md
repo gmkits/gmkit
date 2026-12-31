@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.10.3 - 2026-12-31
+
+- **新增五大 `1.0` Bytes-First 密码子包（零新增第三方依赖，保持 Java 8 兼容）**：
+  - `cn.gmkit.aead`：`AesGcm`（优先调用 JVM JCA `AES/GCM/NoPadding` 硬件指令集，兼容回退 BouncyCastle）、`ChaCha20Poly1305`、`XChaCha20Poly1305`（24 字节随机安全 Nonce）与不可变 `AeadResult`。
+  - `cn.gmkit.hash`：`Sha2`（`SHA-256/384/512` 与 `HMAC-SHA2`）和 `Sha3`（`SHA3-256/384/512`、`SHAKE128/256` 与 `HMAC-SHA3`）。
+  - `cn.gmkit.kdf`：原生支持 `SM3` / `SHA-2` / `SHA3-256` 的 RFC 5869 `Hkdf`、字节级 RFC 8018 `Pbkdf2` 以及 RFC 9106 `Argon2id`（`v0x13`）与 `Argon2idOptions`。
+  - `cn.gmkit.pqc`：NIST FIPS 203 `MlKem`（`ML_KEM_768`、`ML_KEM_1024`）、NIST FIPS 204 `MlDsa`（`ML_DSA_65`、`ML_DSA_87`）、RFC 7748 `X25519`（强制拦截低阶点全零输出）及不可变值对象 `ByteKeyPair`、`KemEncapsulation`。
+  - `cn.gmkit.hybrid`：`HybridKem`（`SM2_MLKEM768`、`X25519_MLKEM768`）与跨语言互通的 `GMH1` 混合加密信封 `HybridSeal`（四组套件，与 TypeScript `gmkitx/hybrid` 通过 `vectors/interop.json` 双向字节级验证）。
+- **Java `Multi-Release JAR`（`JDK 8 / 9 / 11 / 21 / 22 FFM / 25 JCA PQC`）与全版本零警告适配**：
+  - 底层 Bouncy Castle 切换至 `bcprov-jdk18on:1.87`（根字节码保持 Java 8 `major=52` 与 Animal Sniffer `java18` 兼容，自动启用 JDK 9~25 多版本优化），配置 `-Xlint:-options` 消除高版本 JDK 编译警告。
+  - `cn.gmkit:gmkit` 内置 `META-INF/versions/{9,11,21,25}`：提供正式 JPMS `module-info.class`，在 JDK 11+ 启用 JCA `ChaCha20-Poly1305`（受限 JCA 自动回退 BC；`X25519` 保持裸 32 字节无 DER 高速路径），在具备硬件内联的 JDK 21+ 启用 JCA `SHA3-*`，并在 JDK 25+ 直接启用 JCA 原生 `ML-KEM`（`javax.crypto.KEM`）、`ML-DSA`（`Signature`，前置展开私钥完整性校验）、`HKDF-SHA2`（`javax.crypto.KDF`）与 `HmacSHA3-*`。
+  - `cn.gmkit:gmkit-sm9` 内置 `META-INF/versions/{9,22}` 与零依赖纯 Java `SM9` 回退引擎：原生库同时导出平坦 C-ABI（`gmkit_sm9_*`）与 JNI 符号（双端强制 $G_2$ 素数阶子群校验、主公私钥配对校验与 PBKDF2 迭代上限防护）；JDK 8~21 走 JNI，JDK 22+ 在获授 `--enable-native-access` 时切换至 **Project Panama FFM（`java.lang.foreign`）**，未加参数裸跑时通过 `Module.isNativeAccessEnabled()` 无警告自动切入纯 Java `SM9` 引擎（与 GmSSL PKCS#8 `PBES2` 加密 PEM、DER 签名及 IBE 密文双向互通），消除 JDK 22/24/25 的 `WARNING: A restricted method...` 控制台告警。
+- **清理过期文档**：移除 `packages/java/docs/github-actions.md` 与 `packages/java/docs/performance.md` 过期独立说明，统一归入主站点与 `1.0.0` 演进规范。
+
 ## 0.10.2 - 2026-12-30
 
 - **混合加密 `SM2Sm4Hybrid` 强制 AEAD 认证模式**：加密与解密侧均要求 `GCM`（固定 16 字节认证标签）或 `CCM`，在 SM2 私钥解封前拒绝篡改 `mode` 为 `CTR`/`CBC` 等未认证模式的载荷及截断标签；前置校验接收方公钥并在 `finally` 中清零一次性 SM4 会话密钥。
