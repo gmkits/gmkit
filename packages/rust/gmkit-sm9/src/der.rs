@@ -21,6 +21,9 @@ impl<'a> Reader<'a> {
         Ok(data)
     }
 
+    pub(crate) fn next_is(&self, tag: u8) -> bool {
+        self.0.first() == Some(&tag)
+    }
     pub(crate) fn take(&mut self, tag: u8) -> Result<&'a [u8]> {
         if self.byte()? != tag {
             return Err(Error::InvalidInput);

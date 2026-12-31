@@ -53,3 +53,4 @@ mod kex;
 pub use kex::KexSession;
 mod ibe;
 pub use ibe::{DecryptOptions, EncryptOptions, MacMode, MacPolicy, Scheme};
+mod pem;
