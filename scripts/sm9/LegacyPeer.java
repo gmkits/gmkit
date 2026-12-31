@@ -36,11 +36,13 @@ public class LegacyPeer {
                 if (size == 0 || size > 255) {
                     reject(() -> SM9.encrypt(em, "Bob", plain));
                     reject(() -> em.encrypt(plain, "Bob"));
+                    System.out.println("legacy-" + size + " reject");
                 } else {
                     byte[] ct = em.encrypt(plain, "Bob");
                     check(ct.length <= 367);
                     same(plain, SM9.decrypt(ek, ct));
                     write(size + ".der", ct);
+                    System.out.println("legacy-" + size + " pass");
                 }
             }
         }

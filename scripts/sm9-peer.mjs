@@ -4,7 +4,7 @@ import { tmpdir, homedir } from 'node:os'
 import { join, resolve, delimiter } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { digest } from './sm9-vectors.mjs'
+import { digest, registry, audit } from './sm9-vectors.mjs'
 
 export const run = (cmd, args, options = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...options })
 export const bc = process.env.SM9_BC_JAR || join(homedir(),
@@ -30,10 +30,12 @@ export function withPeer(action) {
     run('javac', ['--release', '8', '-Xlint:-options', '-cp', jar, '-d', dir, 'scripts/sm9/LegacyPeer.java'])
     const data = join(dir, 'data')
     mkdirSync(data)
-    function peer(mode, path = data, impl = 'JNI', lib = jar, main = 'LegacyPeer', opts = []) {
+    function peer(mode, path = data, impl = 'JNI', lib = jar, main = 'LegacyPeer', opts = [], capture = false) {
       const policy = impl === 'Pure-Java' ? 'pure' : impl.toLowerCase()
-      run('java', ['--enable-native-access=ALL-UNNAMED', '-Dgmkit.sm9.backend=' + policy,
-        ...opts, '-cp', [dir, lib, bc].join(delimiter), main, path, mode, impl])
+      const output = run('java', ['--enable-native-access=ALL-UNNAMED', '-Dgmkit.sm9.backend=' + policy,
+        ...opts, '-cp', [dir, lib, bc].join(delimiter), main, path, mode, impl], capture ? { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' } : {})
+    if (capture) process.stdout.write(output)
+    return output
     }
     return action({ dir, jar, data, peer })
   } finally {
@@ -43,7 +45,17 @@ export function withPeer(action) {
 
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) withPeer(({ peer }) => {
   assert(existsSync(bc), 'run Maven test first to resolve bcprov')
-  peer('produce')
+  legacyCases(peer, undefined, 'JNI', undefined, 'M1/v1/legacy')
   peer('consume')
   peer('consume', undefined, 'Pure-Java')
 })
+
+export function legacyCases(peer, data, impl, lib, target) {
+  const cases = registry()
+  const applicable = cases.filter(c => c.targets.includes(target))
+  const output = peer('produce', data, impl, lib, 'LegacyPeer', [], true)
+  const rows = [...output.matchAll(/^legacy-(\d+) (pass|reject)$/gm)].map(([, n, outcome]) =>
+    ({ id: 'legacy-' + n, input: { bytes: Number(n) }, suite: 'loader-v1-compat', outcome }))
+  assert.equal(rows.length, applicable.length)
+  audit(cases, target, rows)
+}

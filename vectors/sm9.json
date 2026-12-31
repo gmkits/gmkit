@@ -1,0 +1,917 @@
+[
+  {
+    "id": "kem-blob",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 41389-2022 A.6 p.18",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "raw": "041edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c",
+      "key": "4ff5cf86d2ad40c8f4bac98d76abdbde0c0e2f0a829d3f911ef5b2bce0695480",
+      "der": "034200041edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c",
+      "local": "306604204ff5cf86d2ad40c8f4bac98d76abdbde0c0e2f0a829d3f911ef5b2bce0695480034200041edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "kem-reject-der",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "raw": "034200041edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c"
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kem-reject-package",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "raw": "306604204ff5cf86d2ad40c8f4bac98d76abdbde0c0e2f0a829d3f911ef5b2bce0695480034200041edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c"
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kem-reject-infinity",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "raw": "00"
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kem-reject-mixed",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "raw": "061edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c"
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kem-0",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kem",
+      "bytes": 0
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kex-0",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kex",
+      "bytes": 0
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kem-1",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kem",
+      "bytes": 1
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "kex-1",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kex",
+      "bytes": 1
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "kem-1024",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kem",
+      "bytes": 1024
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "kex-1024",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kex",
+      "bytes": 1024
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "kem-1025",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kem",
+      "bytes": 1025
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "kex-1025",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "op": "kex",
+      "bytes": 1025
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "ibe-xor",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "xor",
+      "utf8": "gmkit-sm9"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "tamper-xor",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "xor",
+      "utf8": "gmkit-sm9",
+      "flipLast": 1
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "ibe-ecb",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "ecb",
+      "utf8": "gmkit-sm9"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "tamper-ecb",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "ecb",
+      "utf8": "gmkit-sm9",
+      "flipLast": 1
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "ibe-cbc-zero",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "cbc-zero",
+      "utf8": "gmkit-sm9"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "tamper-cbc-zero",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "cbc-zero",
+      "utf8": "gmkit-sm9",
+      "flipLast": 1
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "ibe-cbc-prefix",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "cbc-prefix",
+      "utf8": "gmkit-sm9"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "tamper-cbc-prefix",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "scheme": "cbc-prefix",
+      "utf8": "gmkit-sm9",
+      "flipLast": 1
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "der-outer-20",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 20,
+      "fill": 0,
+      "sha256": "de47c9b27eb8d300dbb5f2c353e632c393262cf06340c4fa7f1b40c4cbd36f90"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-21",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 21,
+      "fill": 0,
+      "sha256": "c90232586b801f9558a76f2f963eccd831d9fe6775e4c8f1446b2331aa2132f2"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-147",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 147,
+      "fill": 0,
+      "sha256": "23c65dba292d6a4fb569373e88f8dd2e19de10cbb0d4ad52348b26f166bea4eb"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-148",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 148,
+      "fill": 0,
+      "sha256": "3b18c58c739716e76429634a61375c45b3b5cd470c22ab6d3e14cee23dd992e1"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-65426",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 65426,
+      "fill": 0,
+      "sha256": "9daca4b4535c28b69611bec2c0a1687faf6c56c1cb00ccc93c601f46635eb4bd"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-65427",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 65427,
+      "fill": 0,
+      "sha256": "f559be9f20eaefe45eea261f5b0b3f80cdb778840f796f3d160a93c4ede88c98"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-16777105",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 16777105,
+      "fill": 0,
+      "sha256": "c380af1a21f2e323090a6ba3a2d7f31e14da8d82e2f8272205c318c246c8c2e4"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-outer-16777106",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "outer",
+      "bytes": 16777106,
+      "fill": 0,
+      "sha256": "2d480a70ec9665903e2ec3f53feb2d28c880bb289256a7c1ed4b5110714e9243"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-127",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 127,
+      "fill": 0,
+      "sha256": "15dae5979058bfbf4f9166029b6e340ea3ca374fef578a11dc9e6e923860d7ae"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-128",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 128,
+      "fill": 0,
+      "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-255",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 255,
+      "fill": 0,
+      "sha256": "80bd5cb5a9ca35dcdea1d59b5f1778f4114f6215af38004a02a99a1d37383648"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-256",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 256,
+      "fill": 0,
+      "sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-65535",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 65535,
+      "fill": 0,
+      "sha256": "9f797b60edaf440d5831da53c35f4d4847a2f55adc64cfe887a7bcfcd9eca495"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-65536",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 65536,
+      "fill": 0,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-16777215",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 16777215,
+      "fill": 0,
+      "sha256": "dd48399d7166dcfbfefc7cd21dc962d696af3742c0be1dd531d650a5796fecda"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "der-inner-16777216",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "side": "inner",
+      "bytes": 16777216,
+      "fill": 0,
+      "sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "padded-16777216",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit authenticated length boundary",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "cbc-prefix",
+      "bytes": 16777216,
+      "fill": 0,
+      "sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+      "derLength": 16777365
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "padded-16777217",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit authenticated length boundary",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "cbc-prefix",
+      "bytes": 16777217,
+      "fill": 0,
+      "sha256": "1003b1b5dc078189799a1216ce0f9fbcebb94e8b6b83c58c4b03345f07f94ced",
+      "derLength": 16777365
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "der-too-large",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit v2 interoperability",
+    "suite": "public-vector",
+    "targets": [
+      "M2/rust/api",
+      "M2/pure/api",
+      "M3/jni/api",
+      "M3/ffm/api",
+      "M3/pure/api"
+    ],
+    "input": {
+      "bytes": 16777366,
+      "fill": 0,
+      "sha256": "6de3808a36cb2637a3c55380859cdfe92b59126198abd7311441b63394a0855e"
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "fixed-signature",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 41389-2022 A.4 p.16-17",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "id": "Alice",
+      "message": "Chinese IBS standard",
+      "h": "823c4b21e4bd2dfe1ed92c606653e996668563152fc33f55d7bfbb9bd9705adb"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-kem",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 41389-2022 A.6 p.18",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "id": "Bob",
+      "raw": "041edee2c3f465914491de44cefb2cb434ab02c308d9dc5e2067b4fed5aaac8a0f1c9b4c435eca35ab83bb734174c0f78fde81a53374aff3b3602bbc5e37be9a4c",
+      "key": "4ff5cf86d2ad40c8f4bac98d76abdbde0c0e2f0a829d3f911ef5b2bce0695480"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-exchange",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 38635.2-2020 A.3 p.21-22",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "hid": 3,
+      "bytes": 16,
+      "first": "Alice",
+      "second": "Bob",
+      "note": "Printed B1 transcript ends in 02 on page 22. Use declared 03 for public exchange."
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-historical-exchange",
+    "sourceCategory": "historical-standard-vector",
+    "source": "GM/T 0044.5-2016 B.2 p.9-13",
+    "suite": "internal-historical-hid02",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "hid": 2,
+      "bytes": 16
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-ibe-xor",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 41389-2022 A.5 p.17-18",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "xor",
+      "message": "Chinese IBE standard"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-ibe-ecb",
+    "sourceCategory": "historical-standard-vector",
+    "source": "GM/T 0044.5-2016 D.2 p.23-26",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "ecb",
+      "message": "Chinese IBE standard"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-ibe-prefix",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 38635.2-2020 A.5 p.36",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "cbc-prefix",
+      "message": "Chinese IBE standard"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-ibe-zero",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit zero IV fixture",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "cbc-zero",
+      "message": "Chinese IBE standard"
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "fixed-zero-k1",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit KDF test hook",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "schemes": [
+        "xor",
+        "ecb",
+        "cbc-zero",
+        "cbc-prefix"
+      ]
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "legacy-0",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit 0.10.3 legacy API",
+    "suite": "loader-v1-compat",
+    "targets": [
+      "M1/v1/legacy",
+      "M3/jni/legacy",
+      "M3/ffm/legacy",
+      "M3/pure/legacy"
+    ],
+    "input": {
+      "bytes": 0
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "legacy-1",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit 0.10.3 legacy API",
+    "suite": "loader-v1-compat",
+    "targets": [
+      "M1/v1/legacy",
+      "M3/jni/legacy",
+      "M3/ffm/legacy",
+      "M3/pure/legacy"
+    ],
+    "input": {
+      "bytes": 1
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "legacy-255",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit 0.10.3 legacy API",
+    "suite": "loader-v1-compat",
+    "targets": [
+      "M1/v1/legacy",
+      "M3/jni/legacy",
+      "M3/ffm/legacy",
+      "M3/pure/legacy"
+    ],
+    "input": {
+      "bytes": 255
+    },
+    "expect": "pass"
+  },
+  {
+    "id": "legacy-256",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit 0.10.3 legacy API",
+    "suite": "loader-v1-compat",
+    "targets": [
+      "M1/v1/legacy",
+      "M3/jni/legacy",
+      "M3/ffm/legacy",
+      "M3/pure/legacy"
+    ],
+    "input": {
+      "bytes": 256
+    },
+    "expect": "reject"
+  }
+]
