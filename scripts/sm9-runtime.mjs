@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 export const root = resolve(import.meta.dirname, '..')
+export const bc = resolve(process.env.SM9_BC_JAR || join(homedir(),
+  '.m2/repository/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar'))
 export const rust = join(root, 'packages/rust')
 export const platformFiles = Object.freeze({
   'linux-x86_64': 'libgmkitsm9.so',

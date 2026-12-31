@@ -1,4 +1,4 @@
-import { withPeer, run } from './sm9-peer.mjs'
+import { bc, withPeer, run } from './sm9-peer.mjs'
 import { digest } from './sm9-vectors.mjs'
 import { readFileSync, mkdirSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs'
 import { join, delimiter, resolve } from 'node:path'
@@ -12,12 +12,15 @@ const off = 'false/0/0'
 withPeer(({ dir }) => {
   const classes = join(dir, 'probe')
   mkdirSync(classes)
-  run('javac', ['--release', '8', '-Xlint:-options', '-cp', lib, '-d', classes, 'scripts/sm9/AbiProbe.java'])
+  run('javac', ['--release', '8', '-Xlint:-options', '-cp', [lib, bc].join(delimiter), '-d', classes, 'scripts/sm9/AbiProbe.java'])
   const old = join(dir, 'native', platformId, file)
   // Keep the genuine MR classes, but isolate system-path fixtures from any
   // native resources already present in the release candidate.
   run('jar', ['xf', lib, 'cn', 'META-INF/versions/22/cn'], { cwd: classes })
-  const cp = [join(classes, 'META-INF/versions/22'), classes].join(delimiter)
+  const base = [classes, bc].join(delimiter)
+  const cp = [join(classes, 'META-INF/versions/22'), base].join(delimiter)
+  // A manually assembled classpath without bcprov must give an actionable diagnostic.
+  run('java', ['-cp', classes, name, off, 'Pure-Java', 'bcprov-jdk18on'])
   for (const id of readdirSync(join(dir, 'native'))) {
     const folder = join(dir, 'native', id)
     const bridge = readdirSync(folder).find(f => f.includes('gmkitsm9'))
@@ -77,13 +80,20 @@ withPeer(({ dir }) => {
   run('jar', ['xf', lib, resource], { cwd: system })
   const systemPath = '-Djava.library.path=' + join(system, 'native', platformId)
   const noSystem = '-Djava.library.path=' + classes
+  const tiers = [[base, 'JNI'], [cp, 'FFM']]
+  for (const [classpath, native] of tiers) {
+    // A Java-only JAR must ignore a system library until explicitly requested.
+    const args = ['--enable-native-access=ALL-UNNAMED', systemPath, '-cp', classpath]
+    run('java', [...args, name, 'true/0/2', 'Pure-Java'])
+    run('java', [...args, '-Dgmkit.sm9.requireNative=true', name, 'true/2/2', native])
+  }
   writeFileSync(join(meta, 'sm9-native.properties'), metadata + other + '\n')
   mkdirSync(join(classes, 'native', other), { recursive: true })
   // A local build may contain just one platform. Only the foreign entry is needed here.
   const foreignContent = Buffer.from('unloaded foreign resource')
   writeFileSync(join(classes, foreign), foreignContent)
   writeFileSync(join(meta, 'sm9-native.sha256'), digest(foreignContent) + '  ' + foreign + '\n')
-  for (const [classpath, native] of [[classes, 'JNI'], [cp, 'FFM']]) {
+  for (const [classpath, native] of tiers) {
     const auto = (opts, status, label) => run('java', ['--enable-native-access=ALL-UNNAMED',
       '-Dgmkit.sm9.backend=auto', ...opts, '-cp', classpath, name, status, label])
     auto([noSystem], 'true/0/2', 'Pure-Java')

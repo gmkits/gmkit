@@ -95,8 +95,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # publish-java consumes the same native artifacts and builds its own single
-  # release candidate. For a PR, assemble one aggregate JAR for every smoke job.
+  # The optional native bundle has its own smoke matrix. The Maven Central
+  # candidate is Java-only and is tested independently in publish-java.
   aggregate:
     if: ${{ !inputs.build_only }}
     needs: native-test

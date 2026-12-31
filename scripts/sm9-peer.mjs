@@ -1,14 +1,14 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir, homedir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join, resolve, delimiter } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import { bc } from './sm9-runtime.mjs'
 import { digest, registry, audit } from './sm9-vectors.mjs'
 
 export const run = (cmd, args, options = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...options })
-export const bc = process.env.SM9_BC_JAR || join(homedir(),
-  '.m2/repository/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar')
+export { bc }
 
 export function withPeer(action) {
   const dir = mkdtempSync(join(tmpdir(), 'sm9-peer-'))

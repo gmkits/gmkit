@@ -136,11 +136,12 @@ public final class LegacyJava0101Consumer {
         if (platform == null || platform.isEmpty()) {
             throw new IllegalStateException("SM9.nativePlatform() returned empty");
         }
-        if (SM9.isAvailable()) {
-            try (SM9Signature sigCtx = new SM9Signature(true)) {
-                sigCtx.update(new byte[]{1, 2, 3});
-                sigCtx.reset(false);
-            }
+        if (!SM9.isAvailable()) {
+            throw new IllegalStateException(SM9.nativeLoadErrorMessage());
+        }
+        try (SM9Signature sigCtx = new SM9Signature(true)) {
+            sigCtx.update(new byte[]{1, 2, 3});
+            sigCtx.reset(false);
         }
     }
 }
@@ -297,6 +298,25 @@ public final class PackagedMultiReleaseConsumer {
         return (String) m.invoke(null);
     }
 
+    // Check the runtime lookup against the highest matching entry in the actual dependency JAR.
+    private static void checkLayer(String fqcn, int feature) throws Exception {
+        Class<?> cls = Class.forName(fqcn);
+        String resource = "/" + fqcn.replace('.', '/') + ".class";
+        String expected = resource;
+        for (int version = feature; version >= 9; --version) {
+            String layer = "/META-INF/versions/" + version + resource;
+            if (cls.getResource(layer) != null) {
+                expected = layer;
+                break;
+            }
+        }
+        String actual = cls.getResource(resource).toExternalForm();
+        if (!actual.endsWith("!" + expected)) {
+            throw new IllegalStateException("Expected " + expected + " on JDK " + feature + ", got " + actual);
+        }
+        System.out.println("JDK " + feature + " loaded " + expected);
+    }
+
     public static void main(String[] args) throws Exception {
         String spec = System.getProperty("java.specification.version", "1.8");
         if (spec.startsWith("1.")) spec = spec.substring(2);
@@ -347,12 +367,16 @@ public final class PackagedMultiReleaseConsumer {
         if (!MlDsa.verify(MlDsaVariant.ML_DSA_65, dsaKp.publicKey(), msg, sig)) {
             throw new IllegalStateException("ML-DSA-65 failed");
         }
-        if (SM9.isAvailable()) {
-            try (SM9SignMasterKey msk = SM9.generateSignMasterKey();
-                 SM9SignKey sk = msk.extractKey("mr-probe@gmkit.cn")) {
-                if (!SM9.verify(msk, "mr-probe@gmkit.cn", msg, SM9.sign(sk, msg))) {
-                    throw new IllegalStateException("SM9 roundtrip failed");
-                }
+        checkLayer("cn.gmkit.sm9.SM9RuntimeSelector", feature);
+        checkLayer("org.bouncycastle.util.Pack", feature);
+        checkLayer("org.bouncycastle.math.ec.sm9.SM9Pairing", feature);
+        if (!SM9.isAvailable() || !SM9.nativeVersion().contains("Pure-Java") || !SM9.nativeVersion().contains("BC")) {
+            throw new IllegalStateException("Expected Java BC backend, got " + SM9.nativeVersion() + " " + SM9.nativeLoadErrorMessage());
+        }
+        try (SM9SignMasterKey msk = SM9.generateSignMasterKey();
+             SM9SignKey sk = msk.extractKey("mr-probe@gmkit.cn")) {
+            if (!SM9.verify(msk, "mr-probe@gmkit.cn", msg, SM9.sign(sk, msg))) {
+                throw new IllegalStateException("SM9 roundtrip failed");
             }
         }
     }
