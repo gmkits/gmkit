@@ -42,3 +42,8 @@ mod der;
 mod points;
 
 pub use points::{kem_from_der, kem_to_der, transcode_g1, transcode_g2};
+
+mod keys;
+mod signature;
+pub use keys::{EncMaster, EncUser, SignMaster, SignUser};
+pub use signature::SignContext;

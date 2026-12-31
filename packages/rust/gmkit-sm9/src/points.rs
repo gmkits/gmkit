@@ -11,7 +11,9 @@ pub(crate) fn g1(raw: &[u8]) -> Result<G1> {
     }
     .map_err(|_| Error::InvalidInput)?;
     // A field parser may reduce a non-canonical integer. Require exact round trip.
-    if point.is_zero() || encode_g1(point, raw.len() == 33) != raw {
+    if point.is_zero()
+        || zeroize::Zeroizing::new(encode_g1(point, raw.len() == 33)).as_slice() != raw
+    {
         return Err(Error::InvalidInput);
     }
     Ok(point)
@@ -25,7 +27,9 @@ pub(crate) fn g2(raw: &[u8]) -> Result<G2> {
         _ => return Err(Error::InvalidInput),
     }
     .map_err(|_| Error::InvalidInput)?;
-    if point.is_zero() || encode_g2(point, raw.len() == 65) != raw {
+    if point.is_zero()
+        || zeroize::Zeroizing::new(encode_g2(point, raw.len() == 65)).as_slice() != raw
+    {
         return Err(Error::InvalidInput);
     }
     Ok(point)

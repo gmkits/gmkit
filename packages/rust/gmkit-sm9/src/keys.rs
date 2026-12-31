@@ -1,0 +1,154 @@
+use crate::{Error, Result};
+use sm3::{Digest, Sm3};
+use sm9_core::{Fr, G1, G2, Group};
+use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
+
+pub(crate) const HID_ENC: u8 = 3;
+pub(crate) const HID_SIGN: u8 = 1;
+
+pub(crate) fn scalar(bytes: &[u8]) -> Result<Fr> {
+    if bytes.len() != 32 {
+        return Err(Error::InvalidKey);
+    }
+    let x = Fr::from_slice(bytes).ok_or(Error::InvalidKey)?;
+    if x.is_zero() || !bool::from(Zeroizing::new(x.to_slice()).ct_eq(bytes)) {
+        return Err(Error::InvalidKey);
+    }
+    Ok(x)
+}
+
+pub(crate) fn random_scalar() -> Result<Fr> {
+    // Rejection sampling avoids both modulo bias and zero.
+    let mut bytes = Zeroizing::new([0u8; 32]);
+    loop {
+        getrandom::fill(bytes.as_mut()).map_err(|_| Error::Randomness)?;
+        if let Ok(x) = scalar(bytes.as_ref()) {
+            return Ok(x);
+        }
+    }
+}
+
+/// GB/T 38635.2 H1/H2. Both reduce exactly the first 40 digest bytes.
+pub(crate) fn hash_scalar(state: Sm3) -> Result<Fr> {
+    let mut buf = Zeroizing::new([0u8; 40]);
+    let (first, last) = buf.split_at_mut(32);
+    let a = state.clone().chain_update(1u32.to_be_bytes()).finalize();
+    let b = state.chain_update(2u32.to_be_bytes()).finalize();
+    first.copy_from_slice(&a);
+    last.copy_from_slice(b.get(..8).ok_or(Error::InvalidInput)?);
+    Fr::from_hash(buf.as_ref()).ok_or(Error::InvalidKey)
+}
+
+pub(crate) fn h1(id: &[u8], hid: u8) -> Result<Fr> {
+    if id.is_empty() {
+        return Err(Error::InvalidInput);
+    }
+    hash_scalar(
+        Sm3::new()
+            .chain_update([1])
+            .chain_update(id)
+            .chain_update([hid]),
+    )
+}
+
+fn extract_scalar(secret: &Option<Zeroizing<[u8; 32]>>, id: &[u8], hid: u8) -> Result<Fr> {
+    let k = scalar(secret.as_ref().ok_or(Error::InvalidKey)?.as_ref())?;
+    Ok(k * (h1(id, hid)? + k).inverse().ok_or(Error::InvalidKey)?)
+}
+
+/// Public-only masters can verify but cannot issue private keys.
+pub struct SignMaster {
+    pub(crate) secret: Option<Zeroizing<[u8; 32]>>,
+    pub(crate) public: G2,
+}
+
+pub struct SignUser {
+    pub(crate) private: Zeroizing<[u8; 65]>,
+    pub(crate) public: G2,
+}
+
+impl SignMaster {
+    pub fn generate() -> Result<Self> {
+        Ok(Self::from_scalar(random_scalar()?))
+    }
+
+    pub(crate) fn from_scalar(k: Fr) -> Self {
+        Self {
+            secret: Some(Zeroizing::new(k.to_slice())),
+            public: G2::one() * k,
+        }
+    }
+
+    pub fn extract(&self, id: &[u8]) -> Result<SignUser> {
+        let d = G1::one() * extract_scalar(&self.secret, id, HID_SIGN)?;
+        Ok(SignUser {
+            private: Zeroizing::new(d.to_uncompressed()),
+            public: self.public,
+        })
+    }
+}
+
+/// Public-only masters can encrypt and encapsulate but cannot issue private keys.
+pub struct EncMaster {
+    pub(crate) secret: Option<Zeroizing<[u8; 32]>>,
+    pub(crate) public: G1,
+}
+
+pub struct EncUser {
+    pub(crate) private: Zeroizing<[u8; 129]>,
+    pub(crate) public: G1,
+}
+
+impl EncMaster {
+    pub fn generate() -> Result<Self> {
+        Ok(Self::from_scalar(random_scalar()?))
+    }
+
+    pub(crate) fn from_scalar(k: Fr) -> Self {
+        Self {
+            secret: Some(Zeroizing::new(k.to_slice())),
+            public: G1::one() * k,
+        }
+    }
+
+    pub fn extract(&self, id: &[u8]) -> Result<EncUser> {
+        self.extract_for(id, HID_ENC)
+    }
+
+    fn extract_for(&self, id: &[u8], hid: u8) -> Result<EncUser> {
+        let d = G2::one() * extract_scalar(&self.secret, id, hid)?;
+        Ok(EncUser {
+            private: Zeroizing::new(d.to_uncompressed()),
+            public: self.public,
+        })
+    }
+}
+
+impl EncUser {
+    /// Check whether this imported user key belongs to an identity under the embedded master.
+    pub fn matches_identity(&self, id: &[u8]) -> Result<bool> {
+        let q = G1::one() * h1(id, HID_ENC)? + self.public;
+        if q.is_zero() {
+            return Ok(false);
+        }
+        let d = crate::points::g2(self.private.as_ref())?;
+        Ok(sm9_core::fast_pairing(q, d) == sm9_core::fast_pairing(self.public, G2::one()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn private_binding() -> Result<()> {
+        let master = EncMaster::generate()?;
+        let bob = master.extract(b"Bob")?;
+        assert!(bob.matches_identity(b"Bob")?);
+        assert!(!bob.matches_identity(b"Alice")?);
+        assert!(master.extract(b"").is_err());
+        assert!(scalar(&[0; 32]).is_err());
+        assert!(scalar(&[255; 32]).is_err());
+        Ok(())
+    }
+}
