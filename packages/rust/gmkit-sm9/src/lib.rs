@@ -1,0 +1,39 @@
+//! Portable GMKit SM9 primitives. No filesystem or native loading in this crate.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+
+use std::fmt;
+
+/// Single failure for invalid ciphertexts, wrong credentials and malformed keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    InvalidInput,
+    InvalidKey,
+    Authentication,
+    Randomness,
+    State,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidInput => "invalid SM9 argument",
+            Self::InvalidKey => "invalid or unavailable SM9 key",
+            Self::Authentication => "invalid SM9 protected data",
+            Self::Randomness => "SM9 random source unavailable",
+            Self::State => "unexpected SM9 session state",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
+pub const MAX_DERIVED_KEY_BYTES: usize = 1024;
+pub const MAX_SINGLE_IBE_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_SINGLE_IBE_CIPHERTEXT_BYTES: usize = MAX_SINGLE_IBE_PLAINTEXT_BYTES + 149;

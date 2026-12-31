@@ -1,0 +1,23 @@
+[package]
+name = "gmkit-sm9"
+description = "GMKit SM9 portable implementation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64ct = { version = "1.8", features = ["alloc"] }
+cbc = { version = "0.2", features = ["zeroize"] }
+ecb = { version = "0.2", features = ["zeroize"] }
+getrandom = "0.4"
+hmac = { version = "0.13", features = ["zeroize"] }
+pbkdf2 = "0.13"
+sm3 = { version = "0.5", features = ["zeroize"] }
+sm4 = { version = "0.6", features = ["zeroize"] }
+sm9_core = "0.5.1"
+subtle = "2.6"
+zeroize.workspace = true
+
+[dev-dependencies]
+hex-literal = "1"
