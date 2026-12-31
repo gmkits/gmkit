@@ -181,6 +181,18 @@ final class SM9PureMath {
             return new Fp12(value.powSecure(exponent));
         }
 
+        // 仅供主公钥确定的公开配对值使用。首次使用走通用路径，避免为一次性密钥
+        // 建立约 24 KiB 的表。并发首次调用只可能多执行通用路径，不影响结果。
+        private volatile boolean used;
+
+        Fp12 powPublicBase(BigInteger exponent) {
+            if (!used) {
+                used = true;
+                return pow(exponent);
+            }
+            return new Fp12(value.powSecureFixedBase(exponent));
+        }
+
         byte[] toBytes() {
             return SM9Pairing.toBytes(value);
         }

@@ -557,7 +557,7 @@ final class SM9PureBackend implements SM9Backend {
         BigInteger l;
         while (true) {
             BigInteger r = randomScalar();
-            byte[] wBytes = g.pow(r).toBytes();
+            byte[] wBytes = g.powPublicBase(r).toBytes();
             try {
                 h = hash2FromCtx(ctxState.sm3, wBytes);
             } finally {
@@ -614,7 +614,7 @@ final class SM9PureBackend implements SM9Backend {
             }
 
             Fp12 g = mpkState.pairingG();
-            Fp12 t = g.pow(h);
+            Fp12 t = g.powPublicBase(h);
             BigInteger h1 = hash1(idUtf8, HID_SIGN);
             G2Point p = SM9PureMath.P2.mul(h1).addFull(mpkState.ppubs);
             if (p.isInfinity()) {
@@ -988,7 +988,7 @@ final class SM9PureBackend implements SM9Backend {
         while (true) {
             BigInteger r = randomScalar();
             G1Point c = q.mul(r);
-            byte[] key = derive(c, g.pow(r), id, len, checkedLen);
+            byte[] key = derive(c, g.powPublicBase(r), id, len, checkedLen);
             if (key != null) {
                 return new Encapsulation(c.toOctets(compressed), key);
             }

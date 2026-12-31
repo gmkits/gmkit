@@ -39,6 +39,14 @@ class SM9BcMathTest {
     }
 
     @Test
+    void repeatedPowersOfThePublicPairingPreserveResults() {
+        Fp12 g = SM9PureMath.pairing(P2.mul(A), P1);
+        for (BigInteger e : new BigInteger[] {B, A, BigInteger.ONE, SM9PureMath.N_MINUS_ONE, B}) {
+            assertArrayEquals(g.pow(e).toBytes(), g.powPublicBase(e).toBytes());
+        }
+    }
+
+    @Test
     void nontrivialMultiplesAndTargetGroupProduct() throws NoSuchAlgorithmException {
         G1Point p = P1.mul(A);
         G2Point q = P2.mul(B);
