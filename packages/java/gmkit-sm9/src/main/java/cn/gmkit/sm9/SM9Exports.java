@@ -3,6 +3,7 @@ package cn.gmkit.sm9;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -95,8 +96,9 @@ final class SM9Exports {
             throw new IOException("Invalid Mach-O range");
         }
         ByteBuffer view = bytes.duplicate();
-        view.position(start);
-        view.limit(start + size);
+        // Bind the Buffer setters available in Java 8 even when compiled on newer JDKs.
+        Buffer bounds = view;
+        bounds.position(start).limit(start + size);
         return view.slice().order(ByteOrder.LITTLE_ENDIAN);
     }
 
@@ -210,12 +212,13 @@ final class SM9Exports {
         if (trie == null) return names.contains(name);
         String target = "_" + name;
         ByteBuffer cursor = trie.duplicate();
+        Buffer bounds = cursor;
         Set<Integer> visited = new HashSet<Integer>();
         int matched = 0;
         while (visited.add(cursor.position())) {
             int size = Math.toIntExact(uleb(cursor));
             ByteBuffer terminal = region(cursor, cursor.position(), size);
-            cursor.position(cursor.position() + size);
+            bounds.position(cursor.position() + size);
             int edges = cursor.get() & 0xff;
             int next = -1;
             int length = 0;
@@ -244,7 +247,7 @@ final class SM9Exports {
                 return !terminal.hasRemaining();
             }
             if (next < 0) return false;
-            cursor.position(next);
+            bounds.position(next);
             matched += length;
         }
         throw new IOException("Cyclic Mach-O export trie");

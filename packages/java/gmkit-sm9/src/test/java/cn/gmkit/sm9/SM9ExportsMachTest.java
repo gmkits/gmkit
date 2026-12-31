@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -80,7 +81,7 @@ class SM9ExportsMachTest {
         int size = command == EXPORTS ? 16 : 48;
         ByteBuffer b = header(cpu, 1, size, 32 + size + trie.length);
         b.putInt(command).putInt(size);
-        b.position(32 + size - 8);
+        ((Buffer) b).position(32 + size - 8);
         b.putInt(32 + size).putInt(trie.length).put(trie);
         return b.array();
     }
@@ -95,10 +96,10 @@ class SM9ExportsMachTest {
         b.putInt(2).putInt(24).putInt(table).putInt(names.size()).putInt(strings).putInt(end - strings);
         if (exports != null) {
             b.putInt(EXPORTS).putInt(16).putInt(end).putInt(exports.length);
-            b.position(end);
+            ((Buffer) b).position(end);
             b.put(exports);
         }
-        b.position(strings + 1);
+        ((Buffer) b).position(strings + 1);
         for (String name : names) {
             b.putInt(table, b.position() - strings);
             b.put(table + 4, (byte) 0x0f);
