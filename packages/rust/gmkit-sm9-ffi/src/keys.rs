@@ -21,9 +21,12 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
+    fn is_public(self) -> bool {
+        matches!(self, Self::SignPublic | Self::EncPublic)
+    }
+
     pub(crate) fn check_password(self, password: &[u8]) -> Option<()> {
-        let public = matches!(self, Self::SignPublic | Self::EncPublic);
-        (password.is_empty() == public && !password.contains(&0)).then_some(())
+        (password.is_empty() == self.is_public() && !password.contains(&0)).then_some(())
     }
 
     pub(crate) fn import(self, password: &[u8], pem: &[u8]) -> Option<i64> {
@@ -60,7 +63,7 @@ impl Kind {
     }
 
     pub(crate) fn write(self, h: i64, password: &[u8], path: &[u8]) -> Option<i32> {
-        files::write(path, &self.export(h, password)?)?;
+        files::write(path, &self.export(h, password)?, !self.is_public())?;
         Some(1)
     }
 }

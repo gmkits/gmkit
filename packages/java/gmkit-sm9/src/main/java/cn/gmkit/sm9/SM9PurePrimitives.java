@@ -1,20 +1,32 @@
 package cn.gmkit.sm9;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.SeekableByteChannel;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -991,14 +1003,28 @@ final class SM9PurePrimitives {
 
     static int writePemFile(byte[] fileUtf8, byte[] pemBytes, boolean privateWrite) {
         Path path = toCheckedPath(fileUtf8);
-        if (path == null || pemBytes == null) {
+        if (path == null || pemBytes == null || pemBytes.length == 0 || pemBytes.length > MAX_PEM_FILE_BYTES) {
             return 0;
         }
         try {
+            try {
+                if (!Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                        .isRegularFile()) {
+                    return 0;
+                }
+            } catch (NoSuchFileException absent) {
+                // A new destination is allowed. Neither path below follows a final symlink.
+            }
             if (privateWrite) {
-                writePrivateOwnerOnlyFile(path, pemBytes);
+                writePrivateOwnerOnlyFile(path.toAbsolutePath(), pemBytes);
             } else {
-                Files.write(path, pemBytes);
+                // Preserve the permissions of existing files, including writable
+                // file mounts. New public files use ordinary creation permissions.
+                try (FileChannel out = FileChannel.open(path, StandardOpenOption.CREATE,
+                        StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                    out.truncate(0);
+                    writeFully(out, pemBytes);
+                }
             }
             return 1;
         } catch (IOException | RuntimeException ex) {
@@ -1006,29 +1032,64 @@ final class SM9PurePrimitives {
         }
     }
 
+    private static void writeFully(FileChannel out, byte[] bytes) throws IOException {
+        ByteBuffer buf = ByteBuffer.wrap(bytes);
+        while (buf.hasRemaining()) {
+            out.write(buf);
+        }
+        out.force(true);
+    }
+
+    // On ACL filesystems, deny access at creation. The new file owner can
+    // grant itself access without relying on a user-supplied account name.
+    private static final class EmptyAcl implements FileAttribute<List<AclEntry>> {
+        @Override public String name() { return "acl:acl"; }
+        @Override public List<AclEntry> value() { return Collections.emptyList(); }
+    }
+
+    private static void restrictAcl(Path temporary) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(
+            temporary, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IOException("Owner-only ACLs unavailable");
+        }
+        UserPrincipal owner = view.getOwner();
+        AclEntry entry = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+            .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
+        view.setAcl(Collections.singletonList(entry));
+        List<AclEntry> acl = view.getAcl();
+        if (acl.size() != 1 || acl.get(0).type() != AclEntryType.ALLOW
+                || !owner.equals(acl.get(0).principal())) {
+            throw new IOException("Failed to restrict private PEM to its owner");
+        }
+    }
+
     private static void writePrivateOwnerOnlyFile(Path path, byte[] bytes) throws IOException {
-        Set<PosixFilePermission> perms = EnumSet.of(
-            PosixFilePermission.OWNER_READ,
-            PosixFilePermission.OWNER_WRITE);
+        Path dir = path.getParent();
+        boolean posix = Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class);
+        Set<PosixFilePermission> permissions = EnumSet.of(
+            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+        FileAttribute<?> initial = posix ? PosixFilePermissions.asFileAttribute(permissions) : new EmptyAcl();
+        Path temporary = Files.createTempFile(dir, ".gmkit-", ".tmp", initial);
+        boolean moved = false;
         try {
-            // 在支持 POSIX 属性的文件系统上以 0600 权限原子创建/截断，消除先 0644 创建再 chmod 的竞争窗口。
-            try (SeekableByteChannel ch = Files.newByteChannel(
-                    path,
-                    EnumSet.of(StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE),
-                    PosixFilePermissions.asFileAttribute(perms))) {
-                Files.setPosixFilePermissions(path, perms);
-                ByteBuffer buf = ByteBuffer.wrap(bytes);
-                while (buf.hasRemaining()) {
-                    ch.write(buf);
-                }
+            if (posix) {
+                Files.getFileAttributeView(temporary, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                    .setPermissions(permissions);
+            } else {
+                restrictAcl(temporary);
             }
-        } catch (UnsupportedOperationException ignored) {
-            Files.write(path, bytes);
-            File f = path.toFile();
-            f.setReadable(false, false);
-            f.setWritable(false, false);
-            f.setReadable(true, true);
-            f.setWritable(true, true);
+            try (FileChannel out = FileChannel.open(temporary, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                writeFully(out, bytes);
+            }
+            // Never truncate a private destination in place or fall back to
+            // writing without owner-only permissions.
+            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            moved = true;
+        } finally {
+            if (!moved) {
+                Files.deleteIfExists(temporary);
+            }
         }
     }
 

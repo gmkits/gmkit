@@ -319,7 +319,9 @@ version = "0.11.0"
 dependencies = [
  "gmkit-sm9",
  "jni-sys",
+ "libc",
  "tempfile",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
