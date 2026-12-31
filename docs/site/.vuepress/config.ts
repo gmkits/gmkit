@@ -47,6 +47,7 @@ export default defineUserConfig({
         children: [
           { text: '开始使用', link: '/guide/' },
           { text: '1.0 架构与路线图', link: '/guide/v1-roadmap' },
+          { text: '主流密码库横向对比', link: '/guide/comparison' },
           { text: '算法选择与协议设计', link: '/guide/about-guomi' },
           { text: '安全边界', link: '/guide/security' },
         ],
@@ -122,6 +123,7 @@ export default defineUserConfig({
           text: '设计与上线',
           children: [
             '/guide/v1-roadmap',
+            '/guide/comparison',
             '/guide/about-guomi',
             '/guide/security',
             '/guide/crypto-research-2026-12',

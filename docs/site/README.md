@@ -11,6 +11,9 @@ actions:
   - text: 1.0 架构与演进路线图
     link: /guide/v1-roadmap.html
     type: primary
+  - text: 主流密码库横向对比
+    link: /guide/comparison.html
+    type: secondary
   - text: 按任务查手册
     link: /manual/
     type: secondary
@@ -92,8 +95,8 @@ GMKit 当前发布包尚未完成独立第三方安全审计。固定向量和�
   </a>
   <a class="doc-path-card" href="/integrations/">
     <span class="doc-path-label">Ecosystem</span>
-    <strong>外部生态集成</strong>
-    <small>查看 Hutool、Go、Python、Rust 与浏览器 Web Crypto 联调验证代码。</small>
+    <strong>外部生态集成与横向对比</strong>
+    <small>查看 Hutool、Bouncy Castle、Noble 等横向对比及 Go、Python、Rust 联调代码。</small>
   </a>
   <a class="doc-path-card" href="/manual/migration.html">
     <span class="doc-path-label">Migration</span>
