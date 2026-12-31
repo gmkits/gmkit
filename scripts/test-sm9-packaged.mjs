@@ -21,8 +21,8 @@ await access(bc)
 await access(join(classes, 'cn/gmkit/sm9/SM9PackagedRuntimeSmoke.class'))
 await access(join(classes, 'cn/gmkit/sm9/SM9PublicVectorsTest.class'))
 
-function run(args) {
-  const result = spawnSync('java', [...args, '-cp', classpath, smoke], {
+function run(args, main = ['-cp', classpath, smoke]) {
+  const result = spawnSync('java', [...args, ...main], {
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
   })
   if (result.error) throw result.error
@@ -36,6 +36,21 @@ if (values['java-only']) {
   // Use JDK 8-compatible jar options. Standard candidates must work without any JVM flags.
   const entries = execFileSync('jar', ['tf', candidate], { encoding: 'utf8' }).split(/\r?\n/u)
   checkJavaOnly(entries, jars[0])
+  const consumer = 'cn.gmkit.sm9.consumer.SM9ConsumerSmoke'
+  run([], ['-cp', [candidate, classes].join(delimiter), consumer, 'missing'])
+  if (process.env.SM9_OLD_BC_JAR) {
+    await access(process.env.SM9_OLD_BC_JAR)
+    run([], ['-cp', [candidate, classes, process.env.SM9_OLD_BC_JAR].join(delimiter), consumer, 'missing'])
+  }
+  const version = spawnSync('java', ['-version'], { encoding: 'utf8' })
+  if (version.status !== 0) throw new Error('Cannot identify Java runtime')
+  if (/version "1\.8\./u.test(version.stderr + version.stdout)) {
+    run([], ['-cp', classpath, consumer, 'classpath'])
+  } else {
+    // Only the consumer is on the classpath. BC must resolve through the module descriptor.
+    run(['--module-path', [candidate, bc].join(delimiter), '--add-modules', 'cn.gmkit.sm9'],
+      ['-cp', classes, consumer, 'module-path'])
+  }
 } else {
   for (const backend of ['JNI', 'FFM']) {
     run(['--enable-native-access=ALL-UNNAMED', '-Dgmkit.sm9.backend=' + backend.toLowerCase(),
