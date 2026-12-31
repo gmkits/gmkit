@@ -17,8 +17,33 @@ const contributorInfo = [
 export default defineUserConfig({
   lang: 'zh-CN',
   title: 'GMKit',
-  description: 'GMKit Java、TypeScript、协议边界与扩展包文档',
+  description: 'GMKit — 国密、256 位现代密码与 NIST 后量子混合加密 Java / TypeScript 工具库文档',
   base: '/',
+
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+    ['link', { rel: 'alternate icon', href: '/favicon.ico' }],
+    [
+      'link',
+      {
+        rel: 'preload',
+        href: '/fonts/inter-latin-var.woff2',
+        as: 'font',
+        type: 'font/woff2',
+        crossorigin: '',
+      },
+    ],
+    [
+      'link',
+      {
+        rel: 'preload',
+        href: '/fonts/jetbrains-mono-latin-var.woff2',
+        as: 'font',
+        type: 'font/woff2',
+        crossorigin: '',
+      },
+    ],
+  ],
 
   bundler: viteBundler({
     viteOptions: {
@@ -36,6 +61,7 @@ export default defineUserConfig({
   plugins: [],
   theme: hopeTheme({
     hostname: 'https://gmkit.cn',
+    logo: '/logo.svg',
 
     repo: 'gmkits/gmkit',
     docsDir: 'docs/site',
@@ -355,8 +381,9 @@ export default defineUserConfig({
       tabs: true,
     },
     lastUpdated: true,
+    copyright: false,
     footer:
-      '<a href="https://bz.gmkit.cn" target="_blank" rel="noopener noreferrer">密码标准文档库</a> · <a href="https://api.oldletter.cn" target="_blank" rel="noopener noreferrer">尺素工作台 &amp; API</a> · <a href="https://oldletter.cn" target="_blank" rel="noopener noreferrer">沐木技术博客</a><br>Apache-2.0 Licensed | Copyright © 2026 mumu | <a class="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">备案号：京ICP备2023009505号-2</a>',
+      '<a href="https://bz.gmkit.cn" target="_blank" rel="noopener noreferrer">密码标准文档库</a> &nbsp;/&nbsp; <a href="https://api.oldletter.cn" target="_blank" rel="noopener noreferrer">尺素工作台 &amp; API</a> &nbsp;/&nbsp; <a href="https://oldletter.cn" target="_blank" rel="noopener noreferrer">沐木技术博客</a><br>Apache-2.0 Licensed | Copyright © 2026 mumu | <a class="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">备案号：京ICP备2023009505号-2</a>',
     displayFooter: true,
     author: { name: 'mumu', email: 'yulin.1996@foxmail.com' },
     metaLocales: { editLink: '在 GitHub 上编辑此页' },

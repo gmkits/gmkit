@@ -50,7 +50,7 @@ GMKit Java 当前版本为 `0.10.3`，由主包 `cn.gmkit:gmkit`（含国密、2
 </dependency>
 ```
 
-`gmkit-sm9` 通过 JNI 调用随聚合 JAR 分发的 GmSSL 本地动态库。应用启动时必须检查 `SM9.isAvailable()`；平台、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
+`gmkit-sm9` 采用 Multi-Release JAR 分发，按运行环境自动调度五平台本地库（JDK 8~21 JNI / JDK 22+ 开启原生访问时的 Panama FFM）或内置零警告纯 Java 引擎。应用启动时应检查 `SM9.isAvailable()` 与 `SM9.nativeVersion()`；平台、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
 
 <ApiTable label="Java 制品选择" min-width="62rem">
 

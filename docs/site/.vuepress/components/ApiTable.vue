@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
-const props = withDefaults(defineProps<{
-  label: string;
-  minWidth?: string;
-}>(), {
-  minWidth: '44rem',
-});
+const props = withDefaults(
+  defineProps<{
+    label: string;
+    minWidth?: string;
+  }>(),
+  {
+    minWidth: '44rem',
+  },
+);
 
 const viewport = ref<HTMLElement>();
 const overflowed = ref(false);
@@ -60,7 +63,7 @@ onBeforeUnmount(() => observer?.disconnect());
       <slot />
     </div>
     <figcaption v-if="overflowed" class="api-table__hint">
-      表格可横向滚动
+      ← 支持横向滑动或方向键浏览完整列 →
     </figcaption>
   </figure>
 </template>

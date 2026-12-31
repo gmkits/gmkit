@@ -23,7 +23,7 @@ tag:
 SM2 适合数字签名、小体积密钥材料加密和协议级密钥交换。文件、图片或大段业务数据应由 SM4-GCM/CCM 处理，再用 SM2 保护随机会话密钥。
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.10.2` 说明。字符串消息统一按 UTF-8 编码；Hex、Base64 和原始字节的区别会在各接口下单独标明。
+以下签名和默认值按 `gmkitx 0.10.3` 说明。字符串消息统一按 UTF-8 编码；Hex、Base64 和原始字节的区别会在各接口下单独标明。
 :::
 
 ::: tip 先完成一条可运行链路
@@ -694,7 +694,7 @@ if (!missingPrivateKeyRejected) {
 
 `SignOptions.skipZComputation?: boolean` 和 `VerifyOptions.skipZComputation?: boolean` 也已弃用，默认值均为 `false`。设为 `true` 时计算 `e = SM3(M)`，不会计算标准 SM2 的 Z 值；这不是性能选项，也不是预计算摘要接口。此类签名不能由标准 Bouncy Castle `SM2Signer` 验证。
 
-TypeScript 0.10.2 没有公开的预计算 `e` 签名接口。替代方案和互操作风险见[旧系统迁移](/manual/migration.html#sm2-no-z)。
+TypeScript 0.10.3 没有公开的预计算 `e` 签名接口。替代方案和互操作风险见[旧系统迁移](/manual/migration.html#sm2-no-z)。
 
 </details>
 

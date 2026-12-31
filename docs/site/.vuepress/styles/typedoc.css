@@ -1,6 +1,39 @@
-/* TypeDoc 独立于 VuePress；长签名可换行，表格只在自身容器内滚动。 */
-body, h1, h2, h3, h4, h5, h6, code {
-  letter-spacing: 0;
+/* TypeDoc 独立于 VuePress；共享本地可变字体与青松绿品牌配色，确保签名换行且表格仅在局部滚动。 */
+@font-face {
+  font-family: "InterVar";
+  src: url("/fonts/inter-latin-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrainsMonoVar";
+  src: url("/fonts/jetbrains-mono-latin-var.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --light-color-link: #0f6b61;
+  --dark-color-link: #2dd4bf;
+}
+
+body {
+  font-family:
+    "InterVar", "Inter", -apple-system, BlinkMacSystemFont,
+    "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
+    "Microsoft YaHei UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+.tsd-signature {
+  font-family:
+    "JetBrainsMonoVar", "JetBrains Mono", "SF Mono", SFMono-Regular,
+    ui-monospace, Menlo, Monaco, Consolas, monospace;
 }
 
 .col-content {
@@ -11,8 +44,11 @@ body, h1, h2, h3, h4, h5, h6, code {
   display: block;
   max-width: 100%;
   overflow-x: auto;
+  font-variant-numeric: tabular-nums;
 }
 
-.tsd-signature, .tsd-typography a, .tsd-typography :not(pre) > code {
+.tsd-signature,
+.tsd-typography a,
+.tsd-typography :not(pre) > code {
   overflow-wrap: anywhere;
 }

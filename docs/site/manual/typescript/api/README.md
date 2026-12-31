@@ -249,7 +249,7 @@ if (!env.hasTextEncoder || !env.hasTextDecoder) {
 | 原始二进制 | `Uint8Array` | 不要经过字符串中转 |
 | 输出编码 | 没有跨算法统一默认值 | 每个函数页列出确切默认值；跨系统调用显式传格式 |
 | 文本解密 | 返回 `string` | 二进制使用 `sm2DecryptBytes`、`sm4DecryptBytes`、`zucDecryptBytes` |
-| SM2 验签不接受 | 返回 `false` | 0.10.2 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
+| SM2 验签不接受 | 返回 `false` | 0.10.3 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
 | AEAD 认证失败 | 抛出 `Error` | 不返回未认证明文 |
 | 其他参数错误 | 抛出 `Error` | 不使用 `null` 作为通用失败值 |
 

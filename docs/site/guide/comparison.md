@@ -47,7 +47,7 @@ tag:
 | **SM3 / HMAC-SM3** | 支持一次性与多编码摘要、`HMAC-SM3`、`HKDF-SM3`、`PBKDF2-SM3` | 支持 `SmUtil.sm3` 与 `HMac(HmacAlgorithm.HmacSM3)` | 提供 `SM3Digest`、`HMac`、`HKDFBytesGenerator` 原语 |
 | **SM4 工作模式** | 统一覆盖 `ECB`/`CBC`/`CTR`/`CFB`/`OFB`/`GCM`/`CCM` 七种模式与 AEAD AAD/Tag 校验 | 常用对称模式可通过 `SmUtil.sm4` 与 `SymmetricCrypto` 构造；AEAD Tag 分离/合并与跨端对齐需手工处理 | 提供全部底层分组模式与 `GCMBlockCipher`/`CCMBlockCipher` |
 | **ZUC（祖冲之）与 3GPP 空口算法** | 内置 `ZUC-128` 流加密、字/字节密钥流、非整字节尾比特掩码 `128-EEA3` 与 `128-EIA3` MAC | `ZUC` 仅覆盖基础流加密包装，未针对非整字节比特流 `EEA3`/`EIA3` 提供跨语言锁定门面 | 提供 `Zuc128Engine` 与 `Zuc128Mac` 原语，需熟悉比特长度与 IV 拼装细节 |
-| **SM9 标识密码（GM/T 0044-2025）** | **开箱即用**：独立可选包 `cn.gmkit:gmkit-sm9` 单 JAR 内置 Linux/macOS/Windows 五平台 JNI/GmSSL 库，带 SHA-256 校验与读写锁句柄保护 | **不支持** | **不支持** |
+| **SM9 标识密码（GM/T 0044-2025）** | **开箱即用**：独立可选包 `cn.gmkit:gmkit-sm9` 单 Multi-Release JAR 内置五平台本地库（JDK 8~21 JNI / JDK 22+ Panama FFM）与零警告纯 Java 双引擎，带 SHA-256 校验与读写锁句柄保护 | **不支持** | **不支持** |
 | **256 位现代 AEAD** | `cn.gmkit.aead`：`AES-128/256-GCM`（委托 JVM JCA 硬件加速）、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`（24B Nonce） | 支持 JCA/BC 对称封装（如 AES-GCM），不含开箱即用的 `XChaCha20-Poly1305` Bytes-First 门面 | 支持全部底层 AEAD 原语 |
 | **现代哈希与口令硬化 KDF** | `cn.gmkit.hash` / `cn.gmkit.kdf`：`SHA-2`、`SHA-3`/`SHAKE`、`HKDF`（5 种哈希）、`PBKDF2`、`Argon2id`（v0x13 含 `secret` 胡椒密钥） | 支持常见摘要与 `PBKDF2`；`Argon2id` 与 `HKDF-SM3` 需直接调 BC 原语 | 提供 `Argon2BytesGenerator`、`SHAKEDigest` 等底层原语 |
 | **NIST 后量子密码（PQC）** | `cn.gmkit.pqc`：FIPS 203 `ML-KEM-768/1024`、FIPS 204 `ML-DSA-65/87`（支持 `context` 域分隔）及 `X25519`（拒绝全零低阶点） | **不支持** | `1.87` 已内置 `MLKEM*` / `MLDSA*` 底层参数与生成器（GMKit Java 底层即封装于此） |

@@ -4,23 +4,23 @@ description: 说明 Java SM9 的采用前提、身份与密钥角色、平台限
 icon: key
 order: 5
 category: [算法]
-tag: [SM9, Java, JNI, GmSSL]
+tag: [SM9, Java, FFM, JNI, GmSSL]
 ---
 
 # SM9 标识密码算法
 
-SM9 使用身份字符串参与密钥派生和密码运算。对应现行标准为 `GB/T 38635.1~2-2020`、`GM/T 0044.1~4-2025`（替代已废止的 `GM/T 0044.1~4-2016`）以及参数定义标准 `GM/T 0044.5-2016`。GMKit 当前只通过 Java 制品 `cn.gmkit:gmkit-sm9:0.10.2` 提供签名、验签、基于身份的加密（IBE）、PEM 和流式签名；底层由 JNI 调用随 JAR 分发的 GmSSL 本地动态库。`gmkitx` 不提供 SM9、WASM 占位或浏览器降级实现。
+SM9 使用身份字符串参与密钥派生和密码运算。对应现行标准为 `GB/T 38635.1~2-2020`、`GM/T 0044.1~4-2025`（替代已废止的 `GM/T 0044.1~4-2016`）以及参数定义标准 `GM/T 0044.5-2016`。GMKit 当前通过独立 Java 多版本制品 `cn.gmkit:gmkit-sm9:0.10.3` 提供签名、验签、基于身份的加密（IBE）、PEM 和流式签名：在受支持五平台上，JDK 8~21 默认走 JNI 调用内置 GmSSL 本地库，JDK 22+ 开启原生访问时走 Project Panama FFM，未开启原生访问或处于其他 OS/CPU 架构时自动路由至内置零依赖零警告纯 Java `GM/T 0044-2025` 引擎（签名、密文与 PEM 双向互通）。`gmkitx` 当前不提供 SM9、WASM 占位或浏览器降级实现。
 
 <div class="doc-path-grid doc-path-grid-compact">
   <a class="doc-path-card" href="/manual/java/api/sm9.html">
-    <span class="doc-path-label">Java · gmkit-sm9</span>
+    <span class="doc-path-label">Java / gmkit-sm9</span>
     <strong>SM9 API 说明书</strong>
-    <small>依赖、平台诊断、句柄、签名、IBE、PEM、文件路径、限制和可执行案例。</small>
+    <small>依赖、后端诊断、句柄、签名、IBE、PEM、文件路径、限制和可执行案例。</small>
   </a>
   <a class="doc-path-card" href="#验证证据">
-    <span class="doc-path-label">GmSSL v3.1.1</span>
+    <span class="doc-path-label">GmSSL v3.1.1 + Pure-Java</span>
     <strong>标准对标证据</strong>
-    <small>固定派生向量、Java/JNI 行为和五平台聚合 JAR 分三层验收。</small>
+    <small>固定派生向量、FFM / JNI / 纯 Java 双向互通与五平台聚合 JAR 分层验收。</small>
   </a>
 </div>
 
@@ -33,7 +33,7 @@ SM9 使用身份字符串参与密钥派生和密码运算。对应现行标准�
 | 对端协议 | 对端实现、身份字节、签名/密文/PEM 格式 | 不保证未测试实现自动互操作 |
 | KGC | 主私钥生成、隔离、备份、轮换和审计 | 不提供 KGC 服务或 HSM 托管 |
 | 身份体系 | 登记、派生、分发、注销和重新签发 | 不提供身份目录与吊销协议 |
-| 部署平台 | OS/CPU、JAR 内 runtime、临时目录和加载策略 | 不提供纯 Java 回退 |
+| 部署平台 | OS/CPU、JVM 版本、原生访问参数或纯 Java 性能预算 | 需业务方根据吞吐评估启用本地库还是纯 Java 引擎 |
 | 合规与运营 | 适用标准、准入要求、灾备和密钥职责分离 | 文档与测试不构成认证结论 |
 
 </ApiTable>
@@ -99,7 +99,7 @@ IBE 的 255 字节上限适合保护短会话材料，不适合直接处理文�
 
 </ApiTable>
 
-其他 OS/CPU 组合返回不支持错误，不会自动改用纯 Java 或其他算法。正式环境应在启动阶段检查可用性、平台标识和加载错误；测试环境要求 SM9 时，`isAvailable() == false` 必须使测试失败，不能计为成功跳过。
+其他 OS/CPU 组合（以及 JDK 22+ 未传 `--enable-native-access` 的默认运行态）会自动路由至内置零依赖纯 Java `GM/T 0044-2025` 引擎，全程零控制台受限警告，且与 GmSSL 原生后端的 PEM、DER 签名与 IBE 密文双向互通；若高吞吐生产环境强制要求必须走原生库，可配置 `-Dgmkit.sm9.requireNative=true`（并在 JDK 22+ 传入 `--enable-native-access=ALL-UNNAMED` 启用 Panama FFM）。正式环境应在启动阶段记录 `SM9.isAvailable()`、`SM9.nativePlatform()` 与 `SM9.nativeVersion()`；在要求原生加速的测试通道中，`isAvailable() == false` 必须使测试失败，不能计为成功跳过。
 
 ## 句柄与 PEM 边界
 

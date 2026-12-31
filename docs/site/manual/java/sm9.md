@@ -1,6 +1,6 @@
 ---
 title: Java SM9 使用手册
-description: 使用 GMKit Java 0.10.2 检查平台，管理 KGC、身份密钥、签名、IBE、PEM 和本地句柄。
+description: 使用 GMKit Java 0.10.3 检查平台，管理 KGC、身份密钥、签名、IBE、PEM 和本地句柄。
 pageInfo: false
 contributors: false
 editLink: false
@@ -11,13 +11,13 @@ tag: [SM9, IBE, PEM]
 
 # Java SM9 使用手册
 
-SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.2`，依赖随 JAR 分发的本地动态库。0.10.2 提供签名/验签和基于身份的加密（IBE），不提供 SM9 密钥交换。
+SM9 位于独立多版本制品 `cn.gmkit:gmkit-sm9:0.10.3`，内置五平台本地动态库（JDK 8~21 JNI / JDK 22+ Panama FFM）与零依赖零警告纯 Java 双引擎。`0.10.3` 提供签名/验签和基于身份的加密（IBE），不提供 SM9 密钥交换。
 
 在采用 SM9 前，先确认对端实现、密钥生成中心（KGC）职责、主密钥保管、身份编码、支持平台和合规要求。不能只因为 API 可调用就省略协议设计。
 
 ## 支持平台与启动检查
 
-0.10.2 构建流水线覆盖：
+0.10.3 构建流水线覆盖：
 
 <ApiTable label="SM9 本地动态库平台" min-width="62rem">
 
@@ -36,7 +36,7 @@ SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.2`，依赖随 JAR 分发的本�
 应用启动时按顺序记录：
 
 1. `SM9.nativePlatform()`：当前运行环境映射的平台标识，不支持时为 `unsupported`。
-2. `SM9.nativeVersion()`：JNI bridge 版本标识。
+2. `SM9.nativeVersion()`：当前激活后端（FFM、JNI 或纯 Java）的版本标识。
 3. `SM9.isAvailable()`：依赖库和 bridge 是否已成功加载。
 4. `SM9.nativeLoadErrorMessage()`：不可用时的诊断；可用时为 `null`。
 
@@ -88,7 +88,7 @@ SM9 位于独立制品 `cn.gmkit:gmkit-sm9:0.10.2`，依赖随 JAR 分发的本�
 3. 使用 SM9 IBE 保护短 SM4 会话 key。
 4. 接收方以身份私钥恢复会话 key，再完成 GCM 认证解密。
 
-GMKit 0.10.2 没有公开 SM9 + SM4 组合载荷类型；应用必须定义带 schema 版本的协议。
+GMKit 0.10.3 没有公开 SM9 + SM4 组合载荷类型；应用必须定义带 schema 版本的协议。
 
 ## PEM
 

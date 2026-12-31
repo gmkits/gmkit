@@ -19,12 +19,12 @@ tag:
 
 <div class="doc-path-grid">
   <a class="doc-path-card" href="/api/typescript/">
-    <span class="doc-path-label">npm · gmkitx</span>
+    <span class="doc-path-label">npm / gmkitx</span>
     <strong>TypeScript API 说明书</strong>
     <small><ApiPackageSummary package-id="typescript" />覆盖浏览器与 Node.js 的参数、状态、默认值和失败断言。</small>
   </a>
   <a class="doc-path-card" href="/api/java/">
-    <span class="doc-path-label">Maven · cn.gmkit</span>
+    <span class="doc-path-label">Maven / cn.gmkit</span>
     <strong>Java API 说明书</strong>
     <small><ApiPackageSummary package-id="java" />覆盖重载、Builder、Provider、异常和资源关闭。</small>
   </a>
@@ -60,7 +60,7 @@ tag:
 
 ## 阅读示例的约定
 
-- TypeScript 示例均从 `gmkitx` 根入口导入，不使用 `src/*`、`dist/*` 等深度路径。
+- TypeScript 示例均从 `gmkitx` 根入口或公开子路径（如 `gmkitx/gm`、`gmkitx/hybrid`）导入，不使用 `src/*`、`dist/*` 等深度路径。
 - Java 示例只使用发布 JAR 中的 public 类型，不使用 package-private 实现。
 - 示例中的 Hex 默认不带 `0x`；字符串消息默认使用 UTF-8。
 - 普通案例使用同一笔订单、身份和 AAD；国标或第三方固定向量保留标准原文。

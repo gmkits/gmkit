@@ -24,7 +24,7 @@ tag:
 | [SM3](/algorithms/SM3) | `cn.gmkit.sm3` | `gmkitx/gm` | 256 位国密杂凑与 HMAC-SM3 |
 | [SM4](/algorithms/SM4) | `cn.gmkit.sm4` | `gmkitx/gm` | 128 位分组密码：GCM、CCM、CBC、CTR、CFB、OFB、ECB |
 | [ZUC](/algorithms/ZUC) | `cn.gmkit.zuc` | `gmkitx/gm` | ZUC-128、3GPP 128-EEA3 消息加密、128-EIA3 完整性认证 |
-| [SM9](/algorithms/SM9.html) | `cn.gmkit:gmkit-sm9` | 不提供 | 五平台内置 JNI/GmSSL 标识签名与标识加密（`GM/T 0044.1~4-2025`） |
+| [SM9](/algorithms/SM9.html) | `cn.gmkit:gmkit-sm9` | 不提供 | 五平台本地库（JNI / JDK 22+ FFM）与零警告纯 Java 双引擎标识签名与标识加密（`GM/T 0044.1~4-2025`） |
 | [SHA-2](/algorithms/SHA) | `cn.gmkit.hash.Sha2` | `gmkitx` (`sha`) | FIPS 180-4 SHA-256 / SHA-384 / SHA-512 与对应 HMAC |
 | [256 位 AEAD](/algorithms/AEAD) | `cn.gmkit.aead` | `gmkitx/aead` | `AES-128/256-GCM`、`ChaCha20-Poly1305`（12B Nonce）、`XChaCha20-Poly1305`（24B Nonce） |
 | [SHA-3 与 KDF](/algorithms/KDF) | `cn.gmkit.{hash,kdf}` | `gmkitx/kdf` | `SHA3-256/384/512`、`SHAKE128/256`、`HKDF`（含 SM3）、`PBKDF2`、`Argon2id` |

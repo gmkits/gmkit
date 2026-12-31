@@ -22,7 +22,7 @@ onMounted(async () => {
   try {
     const response = await fetch('/api/manifest.json', { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const manifest = await response.json() as { packages?: PackageEntry[] };
+    const manifest = (await response.json()) as { packages?: PackageEntry[] };
     packages.value = manifest.packages ?? [];
   } catch (cause) {
     error.value = `暂时无法读取 API 统计：${cause instanceof Error ? cause.message : String(cause)}`;
@@ -57,16 +57,24 @@ function summary(entry: PackageEntry) {
 .api-package-summary {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
+  gap: 0.35rem 0.6rem;
+  margin-right: 0.35rem;
 }
 
 .api-package-summary__item {
-  color: var(--vp-c-text-mute);
-  font-size: 0.78rem;
+  display: inline-block;
+  padding: 0.06rem 0.42rem;
+  border-radius: 5px;
+  border: 1px solid var(--gmkit-border, rgba(15, 23, 42, 0.12));
+  background: var(--gmkit-surface-alt, rgba(15, 23, 42, 0.03));
+  color: var(--gmkit-ink-secondary, var(--vp-c-text-mute));
+  font-family: var(--gmkit-font-mono, monospace);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .api-package-summary__error {
-  color: var(--vp-c-danger);
-  font-size: 0.78rem;
+  color: var(--vp-c-danger, #dc2626);
+  font-size: 0.76rem;
 }
 </style>

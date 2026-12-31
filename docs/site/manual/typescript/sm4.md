@@ -1,6 +1,6 @@
 ---
 title: TypeScript SM4 使用手册
-description: 使用 gmkitx 0.10.2 完成 SM4-GCM 认证加密、CCM、二进制处理和篡改验证。
+description: 使用 gmkitx 0.10.3 完成 SM4-GCM 认证加密、CCM、二进制处理和篡改验证。
 pageInfo: false
 contributors: false
 editLink: false
@@ -54,7 +54,7 @@ Node 示例每次运行从系统随机源取一把新 key，只加密两条消�
 
 </ApiTable>
 
-传入完整 `SM4CipherResult` 解密时，0.10.2 按对象的 `format` 解码 ciphertext 和 tag。示例仍写出 `inputFormat`/`tagFormat`，使把字段拆开传输后的协议要求也清楚。
+传入完整 `SM4CipherResult` 解密时，0.10.3 按对象的 `format` 解码 ciphertext 和 tag。示例仍写出 `inputFormat`/`tagFormat`，使把字段拆开传输后的协议要求也清楚。
 
 ## 认证失败怎么处理
 

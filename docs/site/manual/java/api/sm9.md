@@ -18,7 +18,7 @@ tag:
 
 # Java SM9 API
 
-`cn.gmkit:gmkit-sm9` 通过 JNI 调用随 JAR 分发的 GmSSL 本地动态库（native），支持签名/验签、基于身份的加解密、PEM 导入导出和流式签名上下文；不支持 SM9 密钥交换。
+`cn.gmkit:gmkit-sm9` 采用 Multi-Release JAR 分发，按运行环境自动调度五平台 GmSSL 本地动态库（JDK 8~21 JNI / JDK 22+ Panama FFM）或内置零依赖零警告纯 Java 引擎，支持签名/验签、基于身份的加解密、PEM 导入导出和流式签名上下文；不支持 SM9 密钥交换。
 
 SM9 把身份字符串直接纳入密钥派生，适合已有 KGC、身份登记和主公钥分发体系的协议。采用前应确认对端实现、五个目标平台、身份规范化规则、KGC 隔离方式和合规要求；如果系统只有普通公私钥与证书体系，不能仅凭 API 可用就把它替换成 SM9。
 
@@ -34,11 +34,11 @@ SM9 位于独立制品，不包含在 `cn.gmkit:gmkit` 主包中：
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.2</version>
+  <version>0.10.3</version>
 </dependency>
 ```
 
-运行时要求 Java 8 或更高版本。聚合 JAR 内置以下五个平台的 JNI bridge 与 GmSSL 动态库；其他操作系统或 CPU 组合会报告 `unsupported`：
+运行时要求 Java 8 或更高版本。聚合 JAR 内置以下五个平台的本地动态库（JNI / FFM）；其他操作系统或 CPU 组合（以及 JDK 22+ 未开启 `--enable-native-access` 的默认状态）自动路由至内置纯 Java 引擎（若显式设置 `-Dgmkit.sm9.requireNative=true` 则强制校验本地库）：
 
 <ApiTable label="SM9 内置平台" min-width="52rem">
 
