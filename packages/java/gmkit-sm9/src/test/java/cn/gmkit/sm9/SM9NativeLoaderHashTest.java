@@ -42,19 +42,18 @@ class SM9NativeLoaderHashTest {
 
     @Test
     void rejectsUnlistedResource() throws Exception {
-        runFixture(entry(bridgeResource()), false, "native resource is not listed");
+        runFixture(entry(dependencyResource()), false, "native resource is not listed");
     }
 
     @Test
-    void rejectsTamperedBridgeBeforeLoadingDependency() throws Exception {
-        // 依赖摘要正确但不是动态库；若先加载它，将收到链接错误而非桥接库摘要错误。
+    void rejectsTamperedBridgeBeforeLoading() throws Exception {
         runFixture(entry(dependencyResource()) + entry(bridgeResource()), true, bridgeResource());
     }
 
     @Test
-    void matchingHashesReachNativeLinker() throws Exception {
+    void matchingHashesReachExportValidation() throws Exception {
         runFixture(entry(dependencyResource()) + entry(bridgeResource()), false,
-                "LOADER_CAUSE=java.lang.UnsatisfiedLinkError");
+                "Invalid SM9 library exports");
     }
 
     private String dependencyResource() {
@@ -83,7 +82,7 @@ class SM9NativeLoaderHashTest {
         Path jar = directory.resolve("fixture.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
             for (Class<?> type : new Class<?>[] {SM9NativeLoaderHashProbe.class, SM9NativeLoader.class, SM9Messages.class,
-                    SM9Exception.class, SM9UnsupportedPlatformException.class}) {
+                    SM9Exports.class, SM9Exception.class, SM9UnsupportedPlatformException.class}) {
                 String name = type.getName().replace('.', '/') + ".class";
                 output.putNextEntry(new JarEntry(name));
                 try (InputStream input = type.getClassLoader().getResourceAsStream(name)) {
@@ -93,7 +92,8 @@ class SM9NativeLoaderHashTest {
                 }
                 output.closeEntry();
             }
-            writeEntry(output, dependencyResource(), CONTENT);
+            writeEntry(output, "META-INF/gmkit/sm9-native.properties",
+                    "bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\n".getBytes(StandardCharsets.UTF_8));
             writeEntry(output, bridgeResource(), tamper ? new byte[] {0x01} : CONTENT);
             if (manifest != null) {
                 writeEntry(output, "META-INF/gmkit/sm9-native.sha256", manifest.getBytes(StandardCharsets.UTF_8));
@@ -113,7 +113,7 @@ class SM9NativeLoaderHashTest {
             String diagnostic = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
             assertEquals(0, child.exitValue(), diagnostic);
             assertTrue(diagnostic.contains(expected), diagnostic);
-            assertTrue(diagnostic.contains("SYSTEM_FAILURE_PRESERVED"), diagnostic);
+            assertTrue(diagnostic.contains("BUNDLE_ONLY"), diagnostic);
             if (tamper) assertTrue(diagnostic.contains("SHA-256"), diagnostic);
         } finally {
             child.destroyForcibly();
@@ -136,11 +136,10 @@ final class SM9NativeLoaderHashProbe {
             expected.printStackTrace(System.out);
             System.out.println("LOADER_CAUSE=" + (expected.getCause() == null
                     ? "none" : expected.getCause().getClass().getName()));
-            if (expected.getSuppressed().length != 1
-                    || !(expected.getSuppressed()[0] instanceof UnsatisfiedLinkError)) {
-                throw new AssertionError("System library failure was lost", expected);
+            if (expected.getSuppressed().length != 0) {
+                throw new AssertionError("Bundled load unexpectedly probed system paths", expected);
             }
-            System.out.println("SYSTEM_FAILURE_PRESERVED");
+            System.out.println("BUNDLE_ONLY");
         }
     }
 }

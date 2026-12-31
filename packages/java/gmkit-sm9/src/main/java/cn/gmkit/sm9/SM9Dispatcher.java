@@ -28,11 +28,22 @@ final class SM9Dispatcher {
             platformError = ex;
         }
         PLATFORM = platform;
-        BACKEND = SM9RuntimeSelector.select(platformError);
+        SM9Backend selected = SM9RuntimeSelector.select(platformError);
+        try {
+            if (selected.isAvailable() && Boolean.getBoolean("gmkit.sm9.requireAbiv2")
+                    && selected.capabilityLevel() < 2) {
+                selected = unavailableBackend(selected.version(), new SM9Exception("SM9 v2 required"), null);
+            }
+        } catch (SecurityException ex) {
+            selected = unavailableBackend(selected.version(), ex, null);
+        }
+        BACKEND = selected;
     }
 
     private SM9Dispatcher() {
     }
+
+    static SM9Backend backend() { return BACKEND; }
 
     static boolean isAvailable() {
         return BACKEND.isAvailable();

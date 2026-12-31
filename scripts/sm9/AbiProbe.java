@@ -1,0 +1,26 @@
+package cn.gmkit.sm9;
+
+import java.nio.file.Paths;
+
+/** A fresh JVM for every combination. Never let another test preload a native module. */
+public final class AbiProbe {
+    public static void main(String[] args) {
+        if ("exports".equals(args[0])) {
+            SM9Exports.check(Paths.get(args[1]), false);
+            return;
+        }
+        SM9Backend backend = SM9Dispatcher.backend();
+        String result = SM9.isAvailable() + "/" + backend.nativeAbiVersion() + "/" + backend.capabilityLevel();
+        if (!args[0].equals(result) || !SM9.nativeVersion().contains(args[1])) {
+            throw new AssertionError(result + " " + SM9.nativeVersion() + " " + SM9.nativeLoadErrorMessage());
+        }
+        if (!SM9.isAvailable() && SM9.nativeLoadErrorMessage() == null) throw new AssertionError("no diagnostic");
+        if (args.length > 2) {
+            if ("late".equals(args[2])) {
+                try { SM9.generateSignMasterKey(); } catch (SM9Exception expected) { return; }
+                throw new AssertionError("missing JNI entry succeeded");
+            }
+            if (!SM9.nativeLoadErrorMessage().contains(args[2])) throw new AssertionError(SM9.nativeLoadErrorMessage());
+        }
+    }
+}

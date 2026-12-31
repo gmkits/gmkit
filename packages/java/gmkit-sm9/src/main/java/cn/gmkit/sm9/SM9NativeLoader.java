@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * SM9 native 库加载器，负责按操作系统 / CPU 架构定位、校验（SHA-256）并加载 GmSSL 桥接库。
+ * SM9 native 库加载器，负责按操作系统 / CPU 架构定位、校验（SHA-256）并加载 SM9 动态库。
  *
  * <h2>加载策略</h2>
  * <ul>
@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  * {@code windows-x86_64}。
  *
  * <h2>依赖链</h2>
- * 桥接库 {@code gmkitsm9} 依赖 GmSSL 的 {@code gmssl} 动态库，因此必须先加载 {@code gmssl}：
+ * 内置 v2 只包含 gmkitsm9。外部 v1 桥接库依赖 GmSSL 的 {@code gmssl} 动态库，因此必须先加载 {@code gmssl}：
  * <ul>
  *     <li>Linux：{@code libgmssl.so.3} -> {@code libgmkitsm9.so}</li>
  *     <li>macOS：{@code libgmssl.3.dylib} -> {@code libgmkitsm9.dylib}</li>
@@ -59,6 +59,25 @@ final class SM9NativeLoader {
     private static final String HASH_MANIFEST = "META-INF/gmkit/sm9-native.sha256";
 
     private static boolean loaded;
+    private static boolean loadedBundle;
+
+    static synchronized boolean loadedBundle() { return loadedBundle; }
+
+    private static boolean declaredBundle() {
+        try (InputStream in = openResource("META-INF/gmkit/sm9-native.properties")) {
+            if (in == null) return false;
+            java.util.Properties props = new java.util.Properties();
+            props.load(in);
+            if (!"2".equals(props.getProperty("bundle.format"))
+                    || !"2".equals(props.getProperty("abi.version"))
+                    || !"gmkit-sm9-rs".equals(props.getProperty("engine"))) {
+                throw new SM9Exception("Unsupported SM9 bundle or ABI");
+            }
+            return true;
+        } catch (IOException ex) {
+            throw new SM9Exception("Invalid SM9 bundle", ex);
+        }
+    }
 
     private static Path[] extractedBundledFfmPaths;
 
@@ -191,13 +210,19 @@ final class SM9NativeLoader {
             return;
         }
 
+        if (declaredBundle()) {
+            loadFromResources();
+            loaded = true;
+            return;
+        }
+
         // 2. 系统已安装（java.library.path）。
         Throwable systemLoadError;
         try {
             System.loadLibrary(BRIDGE_LIB_NAME);
             loaded = true;
             return;
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
+        } catch (UnsatisfiedLinkError | RuntimeException ex) {
             systemLoadError = ex;
             // 回退到 JAR 内置资源。
         }
@@ -219,6 +244,7 @@ final class SM9NativeLoader {
         } catch (RuntimeException ex) {
             throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
         }
+        SM9Exports.check(bridge, false);
         Path dir = bridge.toAbsolutePath().getParent();
         Throwable dependencyError = null;
         if (dir != null) {
@@ -227,7 +253,7 @@ final class SM9NativeLoader {
         }
         try {
             System.load(bridge.toAbsolutePath().toString());
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
+        } catch (UnsatisfiedLinkError | RuntimeException ex) {
             SM9Exception failure = new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
             addSuppressed(failure, dependencyError);
             throw failure;
@@ -240,15 +266,17 @@ final class SM9NativeLoader {
         Path bridgeFile = pair[1];
         boolean success = false;
         try {
+            SM9Exports.check(bridgeFile, true);
             Throwable dependencyError = tryLoadFromFile(dependencyFile);
             if (dependencyError != null) {
                 throw new SM9Exception(SM9Messages.nativeUnavailable(dependencyError), dependencyError);
             }
             try {
                 System.load(bridgeFile.toAbsolutePath().toString());
-            } catch (UnsatisfiedLinkError | SecurityException ex) {
+            } catch (UnsatisfiedLinkError | RuntimeException ex) {
                 throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
             }
+            loadedBundle = true;
             success = true;
         } finally {
             if (!success) {
@@ -262,9 +290,8 @@ final class SM9NativeLoader {
 
     private static Path[] extractVerifiedBundledPair(String tempPrefix) {
         String platform = detectPlatform();
-        String dependency = dependencyLibFileName();
+        boolean declared = declaredBundle();
         String bridge = bridgeLibFileName();
-        String depResource = RESOURCE_ROOT + "/" + platform + "/" + dependency;
         String bridgeResource = RESOURCE_ROOT + "/" + platform + "/" + bridge;
 
         Path tempDir = createRestrictedTempDirectory(tempPrefix);
@@ -273,27 +300,19 @@ final class SM9NativeLoader {
         boolean success = false;
         try {
             // 区分“未打包 native 的本地开发类目录”与“已携带 native 但缺失 SHA-256 清单的篡改包”。
-            if (!hasResource(HASH_MANIFEST) && !hasResource(depResource) && !hasResource(bridgeResource)) {
+            if (!declared && !hasResource(HASH_MANIFEST) && !hasResource(bridgeResource)) {
                 throw new SM9UnsupportedPlatformException(
                     SM9Messages.nativeUnavailable(new IllegalStateException(
                         "JAR 未内置当前平台 native 资源 / bundled native resources not present for " + platform)));
             }
 
-            // 两个文件全部通过 SHA-256 完整性检查后再返回/加载，避免桥接库已损坏时先执行依赖库代码。
             Map<String, String> hashes = loadHashManifest();
-            dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
+            if (!declared) throw new SM9Exception("Missing SM9 bundle metadata");
             bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
-            if (dependencyFile == null || bridgeFile == null) {
-                throw new SM9UnsupportedPlatformException(
-                    SM9Messages.nativeUnavailable(new IllegalStateException(
-                        "缺少 native 资源 / missing native resource: "
-                            + RESOURCE_ROOT + "/" + platform + "/"
-                            + (dependencyFile == null ? dependency : bridge))));
-            }
-            restrictExtractedLibraryPermissions(dependencyFile);
+            if (bridgeFile == null) throw new SM9Exception("Missing SM9 resource: " + bridgeResource);
             restrictExtractedLibraryPermissions(bridgeFile);
             success = true;
-            return new Path[]{dependencyFile.toAbsolutePath(), bridgeFile.toAbsolutePath()};
+            return new Path[]{null, bridgeFile.toAbsolutePath()};
         } finally {
             if (!success) {
                 deleteQuietly(bridgeFile);
@@ -418,7 +437,7 @@ final class SM9NativeLoader {
         try {
             System.load(file.toAbsolutePath().toString());
             return null;
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
+        } catch (UnsatisfiedLinkError | RuntimeException ex) {
             // 返回原因给上层；不能静默丢失依赖加载失败的诊断信息。
             return ex;
         }

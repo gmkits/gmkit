@@ -7,6 +7,24 @@ interface SM9Backend {
 
     String version();
 
+    default int nativeAbiVersion() { return 0; }
+
+    default int capabilityLevel() {
+        return !isAvailable() ? 0 : isNative() ? nativeAbiVersion() : 2;
+    }
+
+    default long sm9Open(int op, long handle, int flags, byte[] a, byte[] b) {
+        throw new SM9Exception("SM9 v2 required");
+    }
+
+    default byte[] sm9Call(int op, long handle, int flags, byte[] a, byte[] b) {
+        throw new SM9Exception("SM9 v2 required");
+    }
+
+    default void sm9Close(long handle) {
+        throw new SM9Exception("SM9 v2 required");
+    }
+
     boolean isAvailable();
 
     boolean isNative();
