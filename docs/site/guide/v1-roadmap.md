@@ -22,7 +22,7 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 | 里程碑 | 核心交付内容 | 兼容性边界 |
 |:--|:--|:--|
 | **`0.10.3`（当前基线）** | 开放 TS 多子路径 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 与 Java 子包 `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`；交付 `AES-256-GCM`、`ChaCha20/XChaCha20-Poly1305`、`SHA-3/SHAKE`、`HKDF/PBKDF2/Argon2id`、`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519` 与 `GMH1` 混合加密；接入 Node 24+ 与 WebCrypto 原生优先适配层；Java 全面落地 `bcprov-jdk18on:1.87` 与 `Multi-Release JAR`（`JDK 9 / 11 / 22 FFM / 25 JCA PQC`）及 `Module.isNativeAccessEnabled()` + 纯 Java `SM9` 零警告回退 | 新增模块直接锁定 `1.0` Bytes-First 契约；`0.10.x` 国密调用与 JDK 8 根字节码基线保持向后兼容 |
-| **`0.11.0`（下一迭代）** | 落地纯 Rust 自包含 `SM9` 引擎（单 `cdylib` 替代 `libgmssl` + `libgmkitsm9` 双库，同时服务 JDK 22+ FFM 与 JDK 8~21 JNI，计划在 0.11.1 同源编译 `.wasm` 开放 TS `gmkitx/sm9`）；补齐 `P-384/P-521`、`Ed25519/Ed448/X448`、`RSA-OAEP/PSS`、通用 `PKCS#8`/`SPKI` PEM 与流式对称接口 | 增量扩展，不破坏 `0.10.3` 已交付接口，继续保留 JDK 8 根字节码兼容 |
+| **Java `0.11.0`** | SM9 单库 JNI / FFM 与 Pure-Java 对齐，提供 KEM、密钥交换、四种 IBE 方案、压缩点与内存 PEM。TypeScript 保持 `0.10.3`。 | 保留无选项入口、外部 v1 库兼容和 JDK 8 根字节码 |
 | **`1.0.0`（正式稳定版）** | 移除无算法前缀旧别名、`export default`、启发式 `autoDecodeString`/`decodeAuto`；默认 `RNGPolicy` 切换为 `'strict'`；`SM4` 移除隐式默认 `ECB`；未认证块模式与 `SHA-1`、`no-Z` 迁入显式 `legacy` 命名空间；SM2 空 `userId: ''` 对齐 `GM/T 0009-2023`（`ENTL = 0`） | 主版本破坏性切分，此后锁定 `1.x` 语义化兼容承诺 |
 
 </ApiTable>
@@ -79,7 +79,7 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 
 ### 纯 Rust `SM9` Java 后端收敛（`0.11.0`）
 
-- **单库自包含替代双 C 动态库**：以纯 Rust crate `packages/rust/gmkit-sm9` 实现 `GM/T 0044.1~4-2025` 与 `GM/T 0044.5-2016`（`GB/T 38635.1~2-2020`）BN256 塔式扩域与 R-ate 双线性对及 `PBES2(PBKDF2-HMAC-SM3, SM4-CBC)` 加密 PEM 兼容层；每个平台由原先 `libgmssl` + `libgmkitsm9` 两个动态库收敛为 **1 个无需外部 GmSSL的 `cdylib`**，同时导出 C-ABI（供 JDK 22+ FFM 调用）与 JNI 符号（供 JDK 8~21 调用）。
+- **单动态库**。Rust 核心位于 `packages/rust/gmkit-sm9`。每个平台的 `gmkitsm9` 同时导出 FFM 所需的 C 接口和 JNI 符号。历史 `GM/T 0044.5-2016` 样例只用于回归测试。
 - **0.11.1 规划 · 同源编译 WebAssembly 开放 `gmkitx/sm9`**：同一份 Rust 核心同步编译为 `wasm32-unknown-unknown` 轻量 `.wasm`，在 TypeScript 侧新增按需加载子路径 `gmkitx/sm9`，实现前后端 `SM9` 标识密码互通。
 
 ## 新项目 `1.0-ready` 接入对照

@@ -1,7 +1,7 @@
 ---
 home: true
 title: GMKit 开发文档
-description: GMKit 0.10.3 的 Java 与 TypeScript 安装指南、国密算法、认证加密、密钥派生、后量子密码和跨语言互操作示例。
+description: GMKit Java 0.11.0 与 TypeScript 0.10.3 安装指南、国密算法、认证加密、密钥派生、后量子密码和跨语言互操作示例。
 ---
 
 <script setup>

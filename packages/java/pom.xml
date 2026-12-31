@@ -6,7 +6,7 @@
 
     <groupId>cn.gmkit</groupId>
     <artifactId>gmkit-parent</artifactId>
-    <version>0.10.3</version>
+    <version>0.11.0</version>
     <packaging>pom</packaging>
 
     <name>GMKit Java</name>

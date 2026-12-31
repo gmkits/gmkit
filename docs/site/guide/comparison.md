@@ -14,7 +14,7 @@ tag:
 
 # 主流密码库横向对比
 
-工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（`0.10.3`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
+工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（Java `0.11.0`、TypeScript `0.10.3`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
 
 ::: info 对照口径说明
 本页仅基于各开源项目的公开版本特性、依赖结构与本仓库实测互操作范围进行归纳（Java 侧基于 `hutool-crypto 5.8.43` 与 `bcprov-jdk18on 1.87` 实测 fixture），不构成第三方产品的安全评估结论。
@@ -41,13 +41,13 @@ tag:
 
 <ApiTable label="Java 密码库能力矩阵" min-width="76rem">
 
-| 能力维度 | GMKit Java (`0.10.3`) | Hutool Crypto (`5.8.x`) | Bouncy Castle (`1.87`) |
+| 能力维度 | GMKit Java (`0.11.0`) | Hutool Crypto (`5.8.x`) | Bouncy Castle (`1.87`) |
 |:--|:--|:--|:--|
 | **SM2 加解密 / 签名 / 密钥交换** | 支持 `C1C3C2`/`C1C2C3`、`RAW`/`DER`、显式 `userId`、带 `S1`/`S2` 确认的两轮密钥交换 | 支持加解密与签名验签门面；密钥交换与跨端字段约定需结合底层 BC 自行封装 | 提供完整 `SM2Engine`、`SM2Signer`、`SM2KeyExchange` 底层原语，需业务层自行编排参数 |
 | **SM3 / HMAC-SM3** | 支持一次性与多编码摘要、`HMAC-SM3`、`HKDF-SM3`、`PBKDF2-SM3` | 支持 `SmUtil.sm3` 与 `HMac(HmacAlgorithm.HmacSM3)` | 提供 `SM3Digest`、`HMac`、`HKDFBytesGenerator` 原语 |
 | **SM4 工作模式** | 统一覆盖 `ECB`/`CBC`/`CTR`/`CFB`/`OFB`/`GCM`/`CCM` 七种模式与 AEAD AAD/Tag 校验 | 常用对称模式可通过 `SmUtil.sm4` 与 `SymmetricCrypto` 构造；AEAD Tag 分离/合并与跨端对齐需手工处理 | 提供全部底层分组模式与 `GCMBlockCipher`/`CCMBlockCipher` |
 | **ZUC（祖冲之）与 3GPP 空口算法** | 内置 `ZUC-128` 流加密、字/字节密钥流、非整字节尾比特掩码 `128-EEA3` 与 `128-EIA3` MAC | `ZUC` 仅覆盖基础流加密包装，未针对非整字节比特流 `EEA3`/`EIA3` 提供跨语言锁定门面 | 提供 `Zuc128Engine` 与 `Zuc128Mac` 原语，需熟悉比特长度与 IV 拼装细节 |
-| **SM9 标识密码（GM/T 0044-2025）** | **开箱即用**：独立可选包 `cn.gmkit:gmkit-sm9` 单 Multi-Release JAR 内置五平台本地库（JDK 8~21 JNI / JDK 22+ Panama FFM）与零警告纯 Java 双引擎，带 SHA-256 校验与读写锁句柄保护 | **不支持** | **不支持** |
+| **SM9 标识密码（GM/T 0044-2025）** | 独立包 `cn.gmkit:gmkit-sm9` 提供签名、IBE、密钥封装和密钥交换。五平台 Rust 动态库支持 JNI 和 FFM，另有纯 Java 实现 | **不支持** | **不支持** |
 | **256 位现代 AEAD** | `cn.gmkit.aead`：`AES-128/256-GCM`（委托 JVM JCA 硬件加速）、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`（24B Nonce） | 支持 JCA/BC 对称封装（如 AES-GCM），不含开箱即用的 `XChaCha20-Poly1305` Bytes-First 门面 | 支持全部底层 AEAD 原语 |
 | **现代哈希与口令硬化 KDF** | `cn.gmkit.hash` / `cn.gmkit.kdf`：`SHA-2`、`SHA-3`/`SHAKE`、`HKDF`（5 种哈希）、`PBKDF2`、`Argon2id`（v0x13 含 `secret` 胡椒密钥） | 支持常见摘要与 `PBKDF2`；`Argon2id` 与 `HKDF-SM3` 需直接调 BC 原语 | 提供 `Argon2BytesGenerator`、`SHAKEDigest` 等底层原语 |
 | **NIST 后量子密码（PQC）** | `cn.gmkit.pqc`：FIPS 203 `ML-KEM-768/1024`、FIPS 204 `ML-DSA-65/87`（支持 `context` 域分隔）及 `X25519`（拒绝全零低阶点） | **不支持** | `1.87` 已内置 `MLKEM*` / `MLDSA*` 底层参数与生成器（GMKit Java 底层即封装于此） |
@@ -64,7 +64,7 @@ tag:
 3. **前后端统一线格式**：以往“后端 Hutool + 前端 `sm-crypto`”是最常见的联调排障重灾区（公钥是否带 `04`、密文是否带 ASN.1 头、签名是 `r||s` 还是 `DER`、默认 `C1C2C3` 还是 `C1C3C2`）。GMKit 在同一仓库内维护 Java 与 TypeScript 两端实现，一套 `GMH1` 信封或 `SM2`/`SM4-GCM` 参数无需二次适配即可跨进程互通。
 
 ::: tip 存量 Hutool 项目共存建议
-如果现有 Java 系统已大量使用 Hutool 处理常规工具类、RSA 或 X.509 证书，**无需卸载 Hutool**。只需在 `dependencyManagement` 中统一 Bouncy Castle 产物族（避免 `bcprov-jdk15on`、`bcprov-jdk15to18`、`bcprov-jdk18on` 混用），即可在跨语言国密、SM9 或后量子混合加密模块中按需引入 `cn.gmkit:gmkit`。对接验证代码见 [Java 与 Hutool 对接指南](/integrations/java-hutool.html)。
+如果现有 Java 系统已大量使用 Hutool 处理常规工具类、RSA 或 X.509 证书，**无需卸载 Hutool**。只需在 `dependencyManagement` 中统一 Bouncy Castle 产物族（避免 `bcprov-jdk15on`、`bcprov-jdk15to18`、`bcprov-jdk18on` 混用），即可按需引入 `cn.gmkit:gmkit`。SM9 需单独引入 `cn.gmkit:gmkit-sm9`。对接验证代码见 [Java 与 Hutool 对接指南](/integrations/java-hutool.html)。
 :::
 
 ## TypeScript / Web 生态横向对比（`gmkitx` vs `sm-crypto` vs `@noble/*`）

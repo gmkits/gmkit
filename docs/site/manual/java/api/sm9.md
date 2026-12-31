@@ -34,7 +34,7 @@ SM9 位于独立制品，不包含在 `cn.gmkit:gmkit` 主包中：
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 

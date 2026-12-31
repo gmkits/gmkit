@@ -24,7 +24,7 @@ tag:
 | [SM3](/algorithms/SM3.html) | [cn.gmkit.sm3](/manual/java/api/sm3.html) | [gmkitx/gm](/manual/typescript/api/sm3.html) | 256 位摘要和 HMAC-SM3 |
 | [SM4](/algorithms/SM4.html) | [cn.gmkit.sm4](/manual/java/api/sm4.html) | [gmkitx/gm](/manual/typescript/api/sm4.html) | GCM、CCM、CBC、CTR、CFB、OFB 和 ECB |
 | [ZUC](/algorithms/ZUC.html) | [cn.gmkit.zuc](/manual/java/api/zuc.html) | [gmkitx/gm](/manual/typescript/api/zuc.html) | ZUC-128、128-EEA3 加密和 128-EIA3 完整性保护 |
-| [SM9](/algorithms/SM9.html) | [gmkit-sm9 独立包](/manual/java/api/sm9.html) | 暂不提供 | 标识签名、验签、IBE 和 PEM，IBE 单次明文为 1–255 字节 |
+| [SM9](/algorithms/SM9.html) | [gmkit-sm9 独立包](/manual/java/api/sm9.html) | 暂不提供 | 标识签名、IBE、密钥封装、密钥交换和 PEM。IBE 旧入口上限 255 字节，选项式入口上限 16 MiB |
 | [SHA-2](/algorithms/SHA.html) | [Sha2](/manual/java/api/hash.html) | [gmkitx](/manual/typescript/api/sha.html) | SHA-256、SHA-384、SHA-512 和对应 HMAC |
 | [认证加密](/algorithms/AEAD.html) | [cn.gmkit.aead](/manual/java/api/aead.html) | [gmkitx/aead](/manual/typescript/api/aead.html) | AES-128/256-GCM、ChaCha20-Poly1305、XChaCha20-Poly1305 |
 | [SHA-3 与 SHAKE](/algorithms/KDF.html) | [Sha3](/manual/java/api/hash.html) | [gmkitx/kdf](/manual/typescript/api/kdf.html) | SHA3-256/384/512、HMAC-SHA3、SHAKE128/256 |

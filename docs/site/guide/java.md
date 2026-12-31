@@ -1,6 +1,6 @@
 ---
 title: Java 快速入门
-description: 安装 GMKit 0.10.3，检查 Java 8、Bouncy Castle Provider、安全上下文和 SM3 固定向量。
+description: 安装 GMKit 0.11.0，检查 Java 8、Bouncy Castle Provider、安全上下文和 SM3 固定向量。
 pageInfo: false
 contributors: false
 editLink: false
@@ -25,11 +25,11 @@ tag:
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-Gradle 项目可在 `dependencies` 中加入 `implementation("cn.gmkit:gmkit:0.10.3")`。
+Gradle 项目可在 `dependencies` 中加入 `implementation("cn.gmkit:gmkit:0.11.0")`。
 
 ## 2. 运行最小验证
 
@@ -79,7 +79,7 @@ mvn -f packages/java/pom.xml -B -ntp \
   <a class="doc-path-card" href="/manual/java/sm9.html">
     <span class="doc-path-label">独立制品</span>
     <strong>评估并接入 SM9</strong>
-    <small>先检查平台，再处理 KGC、身份私钥、PEM、IBE 和资源关闭。</small>
+    <small>检查后端，按需使用标识签名、IBE、密钥封装、密钥交换和 PEM。</small>
   </a>
 </div>
 
@@ -98,11 +98,13 @@ mvn -f packages/java/pom.xml -B -ntp \
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-启动时通过 `SM9.isAvailable()` 和 `SM9.nativeVersion()` 检查运行状态及后端。使用 try-with-resources 关闭密钥和签名上下文。平台选择、标识签名与 IBE 输入长度见 [SM9 API](/manual/java/api/sm9.html)。
+Gradle 项目可加入 `implementation("cn.gmkit:gmkit-sm9:0.11.0")`。
+
+启动时通过 `SM9.isAvailable()` 和 `SM9.nativeVersion()` 检查后端。使用密钥封装、密钥交换、选项式 IBE 或内存 PEM 前，确认 `SM9.capabilityLevel() == 2`。用 try-with-resources 关闭密钥、签名上下文和交换会话。详见 [SM9 使用手册](/manual/java/sm9.html) 和 [SM9 API](/manual/java/api/sm9.html)。
 
 ::: warning 上线边界
 当前发布包尚未完成独立第三方安全审计。固定向量和示例测试不能替代 Provider 策略、密钥管理、协议评审、密码产品认证或目标环境安全评估。

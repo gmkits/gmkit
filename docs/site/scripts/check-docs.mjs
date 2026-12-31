@@ -416,16 +416,19 @@ const requiredOutcomePages = [
 ];
 const exampleRunner = await readFile(path.join(docsRoot, 'scripts', 'test-examples.mjs'), 'utf8');
 const nativeWorkflow = await readFile(path.join(repoRoot, '.github', 'workflows', 'sm9-native.yml'), 'utf8');
-const nativeScript = await readFile(path.join(repoRoot, 'scripts', 'sm9-native.ps1'), 'utf8');
+const nativeScript = await readFile(path.join(repoRoot, 'scripts', 'build-sm9-native.mjs'), 'utf8');
 const nativeExampleSources = new Set([
   '../../packages/java/gmkit-sm9/src/test/java/cn/gmkit/sm9/SM9ManualExamplesTest.java',
   '../../packages/java/gmkit-sm9/src/test/java/cn/gmkit/sm9/SM9KeyPemTest.java',
   '../../packages/java/gmkit-sm9/src/test/java/cn/gmkit/sm9/ManualJavaSm9UserGuideTest.java',
 ]);
 // 只允许已登记的 SM9 测试绑定 native lane，不能靠随意添加 evidence 绕过示例执行检查。
-const nativeLaneConfigured = nativeWorkflow.includes('sm9-native.ps1')
-  && nativeWorkflow.includes('Test = $true')
-  && nativeScript.includes('gmkit.sm9.requireNative=true');
+const nativeTestBlock = nativeScript.match(/if\s*\(values\.test\)\s*\{([\s\S]+?)\n\}/u)?.[1] ?? '';
+const nativeMavenArgs = nativeTestBlock.match(/maven\(\[([^\]]+)\]\)/u)?.[1] ?? '';
+const nativeLaneConfigured = /node\s+(?:\.\/)?scripts\/build-sm9-native\.mjs[^\n]*\s--test\b/u.test(nativeWorkflow)
+  && nativeMavenArgs.includes('-Dgmkit.sm9.requireNative=true')
+  && nativeMavenArgs.includes('-Dgmkit.sm9.backend=jni')
+  && /['"]test['"]/u.test(nativeMavenArgs);
 
 const userManualCoveragePath = path.join(docsRoot, 'manual', 'manual-coverage.json');
 const userManualCoverage = JSON.parse(await readFile(userManualCoveragePath, 'utf8'));

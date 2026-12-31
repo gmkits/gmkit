@@ -12,7 +12,7 @@ GMKit Java 主包 `cn.gmkit:gmkit` 为标准 `Multi-Release JAR`（根字节码�
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
@@ -22,7 +22,7 @@ GMKit Java 主包 `cn.gmkit:gmkit` 为标准 `Multi-Release JAR`（根字节码�
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
@@ -36,7 +36,7 @@ GMKit Java 主包 `cn.gmkit:gmkit` 为标准 `Multi-Release JAR`（根字节码�
 | `cn.gmkit.kdf` | `Hkdf`, `HkdfHash`, `Pbkdf2`, `Argon2id`, `Argon2idOptions` | 支持 `SM3` / `SHA-2` / `SHA3-256` 的 HKDF/PBKDF2 与 RFC 9106 Argon2id |
 | `cn.gmkit.pqc` | `MlKem`, `MlKemVariant`, `MlDsa`, `MlDsaVariant`, `X25519`, `ByteKeyPair` | NIST FIPS 203/204 后量子 KEM/签名与 RFC 7748 X25519 |
 | `cn.gmkit.hybrid` | `HybridKem`, `HybridKemSuite`, `HybridSeal`, `HybridSealSuite` | `SM2-MLKEM768` / `X25519-MLKEM768` 混合 KEM 与跨语言 `GMH1` 混合信封 |
-| `cn.gmkit.sm9`（`gmkit-sm9`） | `SM9`, `SM9SignMasterKey`, `SM9EncMasterKey` | 内置 Linux/macOS/Windows 五平台 GmSSL JNI 运行时 |
+| `cn.gmkit.sm9`（`gmkit-sm9`） | `SM9`, `SM9SignMasterKey`, `SM9EncMasterKey` | 标识签名、IBE、KEM、密钥交换与文件或内存 PEM。五平台 Rust 动态库提供 JNI/FFM，另有纯 Java 实现 |
 
 ## 快速验证
 

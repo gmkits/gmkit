@@ -35,7 +35,7 @@
         "cn.gmkit:gmkit",
         "cn.gmkit:gmkit-sm9"
       ],
-      "version": "0.10.3",
+      "version": "0.11.0",
       "tagPrefix": "java-v",
       "guide": "/guide/java.html",
       "manual": "/manual/java/",
@@ -49,6 +49,7 @@
         "SM4",
         "ZUC",
         "SM9",
+        "SM9 KEM / KEX / IBE / PEM",
         "SHA-2 / SHA-3 / SHAKE",
         "AES-256-GCM / ChaCha20 / XChaCha20",
         "HKDF / PBKDF2 / Argon2id",

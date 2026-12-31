@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.11.0 - 候选版本
+
+- `gmkit-sm9` 新增 `SM9.kemEncapsulate`、`SM9.kemDecapsulate` 与 `SM9.keyExchange`。密钥长度按字节指定，范围为 1–1024。双向确认模式下，双方各自验证对端确认值后才能读取密钥。
+- 带选项的 IBE 支持 XOR、SM4-ECB、零 IV CBC 和前置 IV CBC。单次明文上限 16 MiB，默认使用标准 SM3 认证。无选项入口保留 1–255 字节和旧版 HMAC 写入格式，v2 后端同时读取该范围内的标准与旧版未压缩 XOR 密文。
+- 新增压缩点、内存 PEM 和 `SM9.capabilityLevel()`。Rust 单动态库提供 JNI、FFM 接口，纯 Java 后端提供相同功能。使用外部 `0.10.3` 原生库时只支持旧功能。
+- 主包和独立 SM9 包保持 Java 8 基线，未增加 Java 运行时依赖。
+
 ## 0.10.3 - 2026-12-31
 
 - **新增五大 `1.0` Bytes-First 密码子包（零新增第三方依赖，保持 Java 8 兼容）**：
