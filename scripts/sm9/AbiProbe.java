@@ -18,6 +18,21 @@ public final class AbiProbe {
         if (!SM9.isAvailable() && (SM9.nativeVersion().contains("GmSSL")
                 || SM9.nativeVersion().contains("ABI "))) throw new AssertionError(SM9.nativeVersion());
         if (args.length == 2 && backend.nativeAbiVersion() == 1) {
+            try (SM9SignMasterKey master = SM9.generateSignMasterKey();
+                 SM9SignKey key = master.extractKey("Alice");
+                 SM9Signature signer = new SM9Signature(true)) {
+                byte[] message = {1, 2, 3};
+                signer.update(message);
+                try {
+                    signer.sign(key, true);
+                    throw new AssertionError("v1 accepted compression");
+                } catch (SM9Exception expected) {
+                    if (!SM9.verify(master, "Alice", message, signer.sign(key, false))
+                            || !SM9.verify(master, "Alice", message, SM9.sign(key, message, false))) {
+                        throw new AssertionError("v1 uncompressed signature failed");
+                    }
+                }
+            }
             try (SM9EncMasterKey master = SM9.generateEncMasterKey();
                  SM9EncKey bob = master.extractKey("Bob")) {
                 byte[] msg = {1, 2, 3};

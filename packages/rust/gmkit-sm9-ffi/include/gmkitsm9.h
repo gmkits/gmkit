@@ -117,6 +117,11 @@ int32_t gmkit_sm9_decrypt(
  * call 12/13: KEM a=id, b=empty/raw C. flags=key length (1..1024), plus
  * 65536 for compressed encapsulation. Outputs are raw C || key and key.
  *
+ * call 14: finish a streaming signature with a compressed point (72 bytes).
+ * handle=signing context, a=8-byte big-endian signing key handle, b=empty,
+ * flags=0. Use the v1 init/update/free functions for this context. Only
+ * a real finish consumes the message. Size probes are repeatable.
+ *
  * open 20: KEX a=self id, b=peer id. flags=key length (1..1024) plus
  * 65536 for compressed R, 131072 for responder, 262144 for confirmation.
  * Release this session with close. All KEX call flags must be zero.

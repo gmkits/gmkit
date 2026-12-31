@@ -554,19 +554,27 @@ final class SM9PureBackend implements SM9Backend {
 
     @Override
     public byte[] signFinish(long ctx, long signKey) {
+        return signFinish(ctx, signKey, false);
+    }
+
+    private byte[] signFinish(long ctx, long signKey, boolean compressed) {
         SignCtxState ctxState = signCtxs.get(Long.valueOf(ctx));
         SignKeyState keyState = signKeys.get(Long.valueOf(signKey));
         if (ctxState == null || !ctxState.initialized || keyState == null || keyState.ds == null) {
             return null;
         }
+        ctxState.initialized = false;
         Fp12 g = keyState.pairingG();
         BigInteger h;
         BigInteger l;
         while (true) {
             BigInteger r = randomScalar();
             byte[] wBytes = g.pow(r).toBytes();
-            h = hash2FromCtx(ctxState.sm3, wBytes);
-            Arrays.fill(wBytes, (byte) 0);
+            try {
+                h = hash2FromCtx(ctxState.sm3, wBytes);
+            } finally {
+                Arrays.fill(wBytes, (byte) 0);
+            }
             l = r.subtract(h).mod(SM9PureMath.N);
             if (l.signum() != 0) {
                 break;
@@ -575,7 +583,7 @@ final class SM9PureBackend implements SM9Backend {
         G1Point s = keyState.ds.mul(l);
         return SM9PurePrimitives.derSeq(
             SM9PurePrimitives.derOctetString(SM9PureMath.toBytes32(h)),
-            SM9PurePrimitives.derBitOctets(s.toUncompressedOctets()));
+            SM9PurePrimitives.derBitOctets(s.toOctets(compressed)));
     }
 
     @Override
@@ -925,6 +933,10 @@ final class SM9PureBackend implements SM9Backend {
         }
         if (a.length == 0) {
             return null;
+        }
+        if (op == 14) {
+            if (flags != 0 || a.length != Long.BYTES || b.length != 0) return null;
+            return signFinish(handle, java.nio.ByteBuffer.wrap(a).getLong(), true);
         }
         if (op == 10 || op == 11) {
             SM9PureIbe options = SM9PureIbe.options(flags, op == 10);

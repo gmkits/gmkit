@@ -271,3 +271,33 @@ fn bad_ffi_arguments_retire_actual_exchanges_but_never_queries() {
     ENC_USERS.remove(user);
     ENC_MASTERS.remove(h);
 }
+
+#[test]
+fn compressed_signing_queries_only_peek_and_the_real_call_consumes() {
+    use super::keys::SIGN_USERS;
+    use super::sign::{self, Mode};
+    let master = gmkit_sm9::SignMaster::generate().unwrap();
+    let key = SIGN_USERS
+        .insert(master.extract(b"Alice").unwrap())
+        .unwrap();
+    let user = key.to_be_bytes();
+    let ctx = sign::new().unwrap();
+    assert_eq!(query(14, ctx, 0, &user, &[]), 0);
+    sign::init(ctx, Mode::Sign).unwrap();
+    sign::update(ctx, Mode::Sign, b"one").unwrap();
+    assert_eq!(query(14, ctx, 0, &user, &[]), 72);
+    assert_eq!(query(14, ctx, 0, &user, &[]), 72);
+    assert!(call(14, ctx, 1, &user, &[]).is_none());
+    assert!(call(14, ctx, 0, &user[..7], &[]).is_none());
+    assert!(call(14, ctx, 0, &ctx.to_be_bytes(), &[]).is_none());
+    sign::update(ctx, Mode::Sign, b"two").unwrap();
+    let bytes = call(14, ctx, 0, &user, &[]).unwrap();
+    assert_eq!(bytes.len(), 72);
+    let mut verifier = gmkit_sm9::SignContext::new();
+    verifier.update(b"onetwo").unwrap();
+    assert!(verifier.verify(&master, b"Alice", &bytes).unwrap());
+    assert!(call(14, ctx, 0, &user, &[]).is_none());
+    assert_eq!(query(14, ctx, 0, &user, &[]), 0);
+    sign::free(ctx);
+    SIGN_USERS.remove(key);
+}

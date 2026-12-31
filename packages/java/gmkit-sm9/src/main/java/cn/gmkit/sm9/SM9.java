@@ -121,12 +121,7 @@ public final class SM9 {
      * @throws SM9Exception 参数为空、native 不可用或签名失败时抛出
      */
     public static byte[] sign(SM9SignKey signKey, byte[] data) {
-        SM9Checks.requireNonNull(signKey, "signKey");
-        SM9Checks.requireNonNull(data, "data");
-        try (SM9Signature signer = new SM9Signature(true)) {
-            signer.update(data);
-            return signer.sign(signKey);
-        }
+        return sign(signKey, data, false);
     }
 
     /**
@@ -208,21 +203,11 @@ public final class SM9 {
      * @throws SM9Exception 参数无效、后端不支持或签名失败
      */
     public static byte[] sign(SM9SignKey signKey, byte[] data, boolean compressed) {
-        SM9V2.backend();
-        byte[] signature = sign(signKey, data);
-        if (!compressed) return signature;
-        try {
-            SM9PurePrimitives.DerReader top = new SM9PurePrimitives.DerReader(signature, 0, signature.length);
-            SM9PurePrimitives.DerReader seq = top.readSequence();
-            byte[] h = seq.readOctetString(32);
-            SM9PureMath.G1Point point = SM9PureMath.G1Point.fromOctets(seq.readBitOctets());
-            if (point == null || h.length != 32 || !seq.isAtEnd() || !top.isAtEnd()) {
-                throw new SM9Exception("Invalid SM9 signature");
-            }
-            return SM9PurePrimitives.derSeq(SM9PurePrimitives.derOctetString(h),
-                SM9PurePrimitives.derBitOctets(point.toOctets(true)));
-        } catch (java.io.IOException ex) {
-            throw new SM9Exception("Invalid SM9 signature", ex);
+        SM9Checks.requireNonNull(signKey, "signKey");
+        SM9Checks.requireNonNull(data, "data");
+        try (SM9Signature signer = new SM9Signature(true)) {
+            signer.update(data);
+            return signer.sign(signKey, compressed);
         }
     }
 

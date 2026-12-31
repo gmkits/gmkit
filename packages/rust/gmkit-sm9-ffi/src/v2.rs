@@ -203,6 +203,16 @@ fn dispatch(op: i32, h: i64, flags: i32, a: &[u8], b: &[u8], query: bool) -> Opt
             let key = ENC_USERS.get(h)?;
             respond(query, len, || key.decapsulate(a, b, len).ok())
         }
+        14 if flags == 0 && b.is_empty() => {
+            let key = i64::from_be_bytes(a.try_into().ok()?);
+            if query {
+                SIGN_USERS.get(key)?;
+                crate::sign::check_signing(h)?;
+            }
+            respond(query, 72, || {
+                crate::sign::compressed(h, key).map(Zeroizing::new)
+            })
+        }
         _ => None,
     }
 }

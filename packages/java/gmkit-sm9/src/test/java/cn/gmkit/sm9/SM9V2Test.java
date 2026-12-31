@@ -38,6 +38,26 @@ class SM9V2Test {
     }
 
     @Test
+    void streamingSignatureUsesRequestedPointFormatAndAllowsAnUnlabelledKey() {
+        try (SM9SignMasterKey master = SM9.generateSignMasterKey();
+             SM9SignKey user = master.extractKey("Alice");
+             SM9SignKey copy = SM9SignKey.fromEncryptedPem("pass", user.toEncryptedPem("pass"), null);
+             SM9Signature signer = new SM9Signature(true)) {
+            assertNull(copy.getId());
+            for (boolean compressed : new boolean[]{true, false}) {
+                signer.update(MSG, 0, 2).update(MSG, 2, MSG.length - 2);
+                assertThrows(SM9Exception.class, () -> signer.sign(null, compressed));
+                byte[] signature = signer.sign(copy, compressed);
+                assertEquals(compressed ? 72 : 104, signature.length);
+                assertTrue(SM9.verify(master, "Alice", MSG, signature));
+                assertThrows(SM9Exception.class, () -> signer.sign(copy, compressed));
+                signer.reset(true);
+            }
+            assertThrows(SM9Exception.class, () -> SM9SignKey.fromEncryptedPem("pass", user.toEncryptedPem("pass"), " "));
+        }
+    }
+
+    @Test
     void kemSeparatesWireBytesAndLocalArchive() {
         try (SM9EncMasterKey master = SM9.generateEncMasterKey(); SM9EncKey bob = master.extractKey("Bob")) {
             for (boolean compressed : new boolean[]{false, true}) {

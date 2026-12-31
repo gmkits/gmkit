@@ -126,6 +126,15 @@ public final class SM9PackagedRuntimeSmoke {
 
     private static void verifyV2() {
         byte[] message = "sm9-0.11".getBytes(StandardCharsets.UTF_8);
+        try (SM9SignMasterKey master = SM9.generateSignMasterKey();
+             SM9SignKey user = master.extractKey("Bob");
+             SM9SignKey copy = SM9SignKey.fromEncryptedPem("password", user.toEncryptedPem("password"), null);
+             SM9Signature signer = new SM9Signature(true)) {
+            byte[] compressed = signer.update(message, 0, 1).update(message, 1, message.length - 1).sign(copy, true);
+            if (copy.getId() != null || compressed.length != 72 || !SM9.verify(master, "Bob", message, compressed)) {
+                throw new IllegalStateException("SM9 compressed streaming signature mismatch");
+            }
+        }
         try (SM9EncMasterKey master = SM9.generateEncMasterKey();
              SM9EncKey alice = master.extractKey("Alice");
              SM9EncKey bob = master.extractKey("Bob");

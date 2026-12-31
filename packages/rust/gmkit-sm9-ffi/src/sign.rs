@@ -57,6 +57,18 @@ pub(crate) fn sign(h: i64, key: i64) -> Option<Vec<u8>> {
     finish(h, Mode::Sign)?.sign(&user).ok()
 }
 
+/// Check the signing context without consuming the message or sampling.
+pub(crate) fn check_signing(h: i64) -> Option<()> {
+    let entry = CONTEXTS.get(h)?;
+    let active = entry.lock().ok()?;
+    (active.as_ref()?.0 == Mode::Sign).then_some(())
+}
+
+pub(crate) fn compressed(h: i64, key: i64) -> Option<Vec<u8>> {
+    let user = SIGN_USERS.get(key)?;
+    finish(h, Mode::Sign)?.sign_compressed(&user).ok()
+}
+
 pub(crate) fn verify(h: i64, sig: &[u8], master: i64, id: &[u8]) -> Option<i32> {
     if sig.is_empty() || id.is_empty() {
         return None;
