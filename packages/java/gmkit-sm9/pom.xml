@@ -12,13 +12,12 @@
 
     <artifactId>gmkit-sm9</artifactId>
     <name>GMKit SM9</name>
-    <description>GMKit SM9 标识密码模块（Multi-Release JAR）：支持 JDK 8~21 五平台 JNI、JDK 22+ Project Panama FFM C-ABI 与零警告 Pure-Java 三通道运行时</description>
+    <description>GMKit SM9 标识密码模块（Multi-Release JAR）：JDK 8+ 使用 Bouncy Castle，支持可选 JNI 和 JDK 22+ Panama FFM 后端</description>
 
     <dependencies>
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcprov-jdk18on</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
