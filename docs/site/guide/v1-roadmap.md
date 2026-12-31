@@ -68,17 +68,18 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 
 | JAR 层级 | 激活运行时 | 关键 JEP | 主包 `cn.gmkit:gmkit` 加速策略 | `cn.gmkit:gmkit-sm9` 桥接与零警告策略 |
 |:--|:--|:--|:--|:--|
-| 根目录 `/` | **JDK 8~21** | Java SE 8 (`major=52`) | JCA `AES/GCM/NoPadding`、`SHA-2` + `bcprov-jdk18on` | **JDK 8~21** 走 **JNI**（该区间 JVM 无原生受限警告） |
-| `META-INF/versions/9/` | **JDK 9+** | JEP 238 / JEP 261 | 显式 `module-info.class`、JCA 原生 `SHA3-*` | 显式 `module-info.class` |
-| `META-INF/versions/11/` | **JDK 11+** | JEP 324 / JEP 329 | `X25519` 委托 JCA `KeyAgreement`；`ChaCha20-Poly1305` 委托 JCA `Cipher` | 复用 JDK 9 模块层 |
-| `META-INF/versions/22/` | **JDK 22+** | **JEP 454（FFM 正式转正）** | 复用 JDK 11 JCA 层 | **切换至 Panama FFM（`java.lang.foreign`）**：检测 `Module.isNativeAccessEnabled()`，已授权时走 FFM 直连 `gmkit_sm9_*` C-ABI，未传 `--enable-native-access` 裸跑时自动走内置纯 Java `SM9` 引擎（与 GmSSL PEM/签名/密文逐字节互通），**消除 `WARNING: A restricted method...` 控制台告警** |
+| 根目录 `/` | **JDK 8~21** | Java SE 8 (`major=52`) | JCA `AES/GCM/NoPadding`、`SHA-2` + `bcprov-jdk18on`（含裸 32B `X25519` 无 DER 快速路径） | **JDK 8~21** 优先走 **JNI**（无内置原生库架构自动回退纯 Java） |
+| `META-INF/versions/9/` | **JDK 9+** | JEP 238 / JEP 261 | 显式 `module-info.class` | 显式 `module-info.class` |
+| `META-INF/versions/11/` | **JDK 11+** | JEP 329 | `ChaCha20-Poly1305` 委托 JCA `Cipher`（受限 JCA 自动回退 BC） | 复用 JDK 9 模块层 |
+| `META-INF/versions/21/` | **JDK 21 LTS+** | HotSpot SHA-3 Intrinsics | `SHA3-256/384/512` 委托具备硬件指令内联的 JCA `MessageDigest` | 复用 JDK 9 模块层 |
+| `META-INF/versions/22/` | **JDK 22+** | **JEP 454（FFM 正式转正）** | 复用 JDK 21 JCA 层 | **切换至 Panama FFM（`java.lang.foreign`）**：检测 `Module.isNativeAccessEnabled()`，已授权时走 FFM 直连 `gmkit_sm9_*` C-ABI（SHA-256 篡改校验 fail-closed），未传 `--enable-native-access` 裸跑时自动走内置纯 Java `SM9` 引擎（与 GmSSL PEM/签名/密文逐字节互通），**消除 `WARNING: A restricted method...` 控制台告警** |
 | `META-INF/versions/25/` | **JDK 25 LTS+** | JEP 496 / 497 / 510 | `MlKem`、`MlDsa`、`Hkdf(SHA-2)`、`HmacSHA3-*` 直接委托 JDK 25 标准 JCA `KEM` / `Signature` / `KDF` / `Mac` | 复用 JDK 22 FFM 与零警告权限感知层 |
 
 </ApiTable>
 
 ### 纯 Rust `SM9` 一源三端收敛（`0.11.0`）
 
-- **单库自包含替代双 C 动态库**：以纯 Rust crate `crates/gmkit-sm9-rs` 实现 `GM/T 0044.1~5-2025` BN256 塔式扩域与 R-ate 双线性对及 `PBES2(PBKDF2-HMAC-SM3, SM4-CBC)` 加密 PEM 兼容层；每个平台由原先 `libgmssl` + `libgmkitsm9` 两个动态库收敛为 **1 个无外部依赖的 `cdylib`**，同时导出 C-ABI（供 JDK 22+ FFM 调用）与 JNI 符号（供 JDK 8~21 调用）。
+- **单库自包含替代双 C 动态库**：以纯 Rust crate `crates/gmkit-sm9-rs` 实现 `GM/T 0044.1~4-2025` 与 `GM/T 0044.5-2016`（`GB/T 38635.1~2-2020`）BN256 塔式扩域与 R-ate 双线性对及 `PBES2(PBKDF2-HMAC-SM3, SM4-CBC)` 加密 PEM 兼容层；每个平台由原先 `libgmssl` + `libgmkitsm9` 两个动态库收敛为 **1 个无外部依赖的 `cdylib`**，同时导出 C-ABI（供 JDK 22+ FFM 调用）与 JNI 符号（供 JDK 8~21 调用）。
 - **同源编译 WebAssembly 开放 `gmkitx/sm9`**：同一份 Rust 核心同步编译为 `wasm32-unknown-unknown` 轻量 `.wasm`，在 TypeScript 侧新增按需加载子路径 `gmkitx/sm9`，实现前后端 `SM9` 标识密码互通。
 
 ## 新项目 `1.0-ready` 接入对照

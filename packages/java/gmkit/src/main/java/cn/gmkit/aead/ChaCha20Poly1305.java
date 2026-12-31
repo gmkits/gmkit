@@ -7,6 +7,9 @@ import cn.gmkit.core.Messages;
 
 /**
  * RFC 8439 ChaCha20-Poly1305 认证加密工具类（256 位密钥 + 96 位 Nonce + 128 位认证标签）。
+ * <p>
+ * 通过 Multi-Release JAR 在 JDK 11+ 优先委托 JVM 原生 {@code ChaCha20-Poly1305} {@link javax.crypto.Cipher}（JEP 329），
+ * 在 Java 8 或受限 JCA 环境下自动回退至 BouncyCastle 实现。
  */
 public final class ChaCha20Poly1305 {
 
@@ -49,9 +52,9 @@ public final class ChaCha20Poly1305 {
      *
      * @param key       32 字节密钥
      * @param nonce     12 字节不重复 Nonce
-     * @param plaintext 待加密明文字节
+     * @param plaintext 待加密明文字节（允许为空数组）
      * @return 合并密文字节数组
-     * @throws GmkitException 参数为空或长度非法时抛出
+     * @throws GmkitException 必填参数为 {@code null} 或密钥/Nonce 长度非法时抛出
      */
     public static byte[] seal(byte[] key, byte[] nonce, byte[] plaintext) {
         return seal(key, nonce, plaintext, null);
@@ -62,10 +65,10 @@ public final class ChaCha20Poly1305 {
      *
      * @param key       32 字节密钥
      * @param nonce     12 字节不重复 Nonce
-     * @param plaintext 待加密明文字节
-     * @param aad       可选附加认证数据
+     * @param plaintext 待加密明文字节（允许为空数组）
+     * @param aad       可选附加认证数据（可为 {@code null} 或空数组）
      * @return 合并密文字节数组
-     * @throws GmkitException 参数为空或长度非法时抛出
+     * @throws GmkitException 必填参数为 {@code null} 或密钥/Nonce 长度非法时抛出
      */
     public static byte[] seal(byte[] key, byte[] nonce, byte[] plaintext, byte[] aad) {
         Bytes.requireLength(key, KEY_LENGTH, "ChaCha20-Poly1305 key");

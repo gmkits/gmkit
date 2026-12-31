@@ -3,7 +3,8 @@ package cn.gmkit.sm9;
 import java.math.BigInteger;
 
 /**
- * GM/T 0044.1-2025（BN256）纯 Java 塔式扩域（Fp -> Fp2 -> Fp4 -> Fp12）、G1/G2 曲线群与 R-ate 双线性对实现。
+ * GM/T 0044.1~4-2025 与 GM/T 0044.5-2016（GB/T 38635.1~2-2020 附录 A BN256 曲线参数）
+ * 纯 Java 塔式扩域（Fp -> Fp2 -> Fp4 -> Fp12）、G1/G2 曲线群与 R-ate 双线性对实现。
  * <p>
  * 扩域表示、Frobenius 常数、Miller 循环与字节序与 GmSSL 3.1.1（d655c06）逐位对齐。
  */
@@ -11,23 +12,19 @@ final class SM9PureMath {
 
     static final BigInteger ZERO = BigInteger.ZERO;
     static final BigInteger ONE = BigInteger.ONE;
-    static final BigInteger TWO = BigInteger.valueOf(2L);
     static final BigInteger THREE = BigInteger.valueOf(3L);
     static final BigInteger FIVE = BigInteger.valueOf(5L);
     static final BigInteger NINE = BigInteger.valueOf(9L);
 
-    /** BN256 基域素数 p。 */
+    /** BN256 基域素数 p（GM/T 0044.5-2016 / GB/T 38635.2-2020 附录 A）。 */
     static final BigInteger P = new BigInteger(
         "b640000002a3a6f1d603ab4ff58ec74521f2934b1a7aeedbe56f9b27e351457d", 16);
 
-    /** BN256 素数阶 n。 */
+    /** BN256 素数阶 n（GM/T 0044.5-2016 / GB/T 38635.2-2020 附录 A）。 */
     static final BigInteger N = new BigInteger(
         "b640000002a3a6f1d603ab4ff58ec74449f2934b18ea8beee56ee19cd69ecf25", 16);
 
     static final BigInteger N_MINUS_ONE = N.subtract(ONE);
-
-    /** (p + 1) / 2 mod p，用于 Fp 除 2。 */
-    private static final BigInteger INV_TWO = P.add(ONE).shiftRight(1);
 
     private static final BigInteger ALPHA1 = new BigInteger(
         "3f23ea58e5720bdb843c6cfa9c08674947c5c86e0ddd04eda91d8354377b698b", 16);
@@ -186,22 +183,21 @@ final class SM9PureMath {
         }
 
         Fp2 mul(Fp2 b) {
+            // Karatsuba（3 次 Fp 乘法）：u^2 = -2
             BigInteger t0 = fpMul(a0, b.a0);
             BigInteger t1 = fpMul(a1, b.a1);
             BigInteger r0 = fpSub(t0, fpDbl(t1));
-            BigInteger r1 = fpAdd(fpMul(a0, b.b1()), fpMul(a1, b.a0));
+            BigInteger r1 = fpSub(fpSub(fpMul(fpAdd(a0, a1), fpAdd(b.a0, b.a1)), t0), t1);
             return new Fp2(r0, r1);
         }
 
-        private BigInteger b1() {
-            return a1;
-        }
-
         Fp2 mulU(Fp2 b) {
-            // (a * b) * u，其中 u^2 = -2
-            BigInteger sum = fpAdd(fpMul(a0, b.a1), fpMul(a1, b.a0));
-            BigInteger r0 = fpNeg(fpDbl(sum));
-            BigInteger r1 = fpSub(fpMul(a0, b.a0), fpDbl(fpMul(a1, b.a1)));
+            // (a * b) * u，其中 u^2 = -2（Karatsuba 3 次 Fp 乘法）
+            BigInteger t0 = fpMul(a0, b.a0);
+            BigInteger t1 = fpMul(a1, b.a1);
+            BigInteger cross = fpSub(fpSub(fpMul(fpAdd(a0, a1), fpAdd(b.a0, b.a1)), t0), t1);
+            BigInteger r0 = fpNeg(fpDbl(cross));
+            BigInteger r1 = fpSub(t0, fpDbl(t1));
             return new Fp2(r0, r1);
         }
 
@@ -210,14 +206,17 @@ final class SM9PureMath {
         }
 
         Fp2 sqr() {
-            BigInteger r0 = fpSub(fpSqr(a0), fpDbl(fpSqr(a1)));
-            BigInteger r1 = fpDbl(fpMul(a0, a1));
+            // 2 次 Fp 乘法：(a0 + a1)*(a0 - 2*a1) + a0*a1 = a0^2 - 2*a1^2
+            BigInteger ab = fpMul(a0, a1);
+            BigInteger r0 = fpAdd(fpMul(fpAdd(a0, a1), fpSub(a0, fpDbl(a1))), ab);
+            BigInteger r1 = fpDbl(ab);
             return new Fp2(r0, r1);
         }
 
         Fp2 sqrU() {
-            BigInteger r0 = fpNeg(fpDbl(fpDbl(fpMul(a0, a1))));
-            BigInteger r1 = fpSub(fpSqr(a0), fpDbl(fpSqr(a1)));
+            BigInteger ab = fpMul(a0, a1);
+            BigInteger r0 = fpNeg(fpDbl(fpDbl(ab)));
+            BigInteger r1 = fpAdd(fpMul(fpAdd(a0, a1), fpSub(a0, fpDbl(a1))), ab);
             return new Fp2(r0, r1);
         }
 
@@ -353,6 +352,10 @@ final class SM9PureMath {
             this.c0 = c0;
             this.c1 = c1;
             this.c2 = c2;
+        }
+
+        boolean isZero() {
+            return c0.isZero() && c1.isZero() && c2.isZero();
         }
 
         Fp12 mul(Fp12 b) {
@@ -519,15 +522,38 @@ final class SM9PureMath {
         }
 
         G1Point mul(BigInteger k) {
+            if (isInfinity() || k.signum() == 0) {
+                return INFINITY;
+            }
+            // 先将基点一次性归一化为仿射坐标（Z = 1），消除循环内每次混合加法的 modInverse 开销。
+            G1Point base;
+            if (Z.equals(ONE)) {
+                base = this;
+            } else {
+                BigInteger[] xy = toAffine();
+                base = new G1Point(xy[0], xy[1], ONE);
+            }
             G1Point q = INFINITY;
             int bits = k.bitLength();
             for (int i = bits - 1; i >= 0; i--) {
                 q = q.dbl();
                 if (k.testBit(i)) {
-                    q = q.add(this);
+                    q = q.add(base);
                 }
             }
             return q;
+        }
+
+        boolean equalsAffine(G1Point other) {
+            if (other == null) {
+                return false;
+            }
+            if (isInfinity() || other.isInfinity()) {
+                return isInfinity() && other.isInfinity();
+            }
+            BigInteger[] a = toAffine();
+            BigInteger[] b = other.toAffine();
+            return a[0].equals(b[0]) && a[1].equals(b[1]);
         }
 
         byte[] toUncompressedOctets() {
@@ -630,11 +656,8 @@ final class SM9PureMath {
             t2 = t2.mul(q.Z).mul(Y);
             Fp2 t6 = t1.add(t2);
             t1 = t1.sub(t2);
-            if (t1.isZero() && t3.isZero()) {
-                return dbl();
-            }
-            if (t1.isZero() && t6.isZero()) {
-                return INFINITY;
+            if (t3.isZero()) {
+                return t1.isZero() ? dbl() : INFINITY;
             }
             t6 = t1.sqr();
             Fp2 t7 = t3.mul(Z).mul(q.Z);
@@ -651,15 +674,37 @@ final class SM9PureMath {
         }
 
         G2Point mul(BigInteger k) {
+            if (isInfinity() || k.signum() == 0) {
+                return INFINITY;
+            }
+            G2Point base;
+            if (Z.isOne()) {
+                base = this;
+            } else {
+                Fp2[] xy = toAffine();
+                base = new G2Point(xy[0], xy[1], Fp2.ONE);
+            }
             G2Point q = INFINITY;
             int bits = k.bitLength();
             for (int i = bits - 1; i >= 0; i--) {
                 q = q.dbl();
                 if (k.testBit(i)) {
-                    q = q.addFull(this);
+                    q = q.addFull(base);
                 }
             }
             return q;
+        }
+
+        boolean equalsAffine(G2Point other) {
+            if (other == null) {
+                return false;
+            }
+            if (isInfinity() || other.isInfinity()) {
+                return isInfinity() && other.isInfinity();
+            }
+            Fp2[] a = toAffine();
+            Fp2[] b = other.toAffine();
+            return a[0].equ(b[0]) && a[1].equ(b[1]);
         }
 
         G2Point pi1() {
@@ -695,7 +740,11 @@ final class SM9PureMath {
                 return null;
             }
             G2Point p = new G2Point(x, y, Fp2.ONE);
-            return p.isOnCurve() ? p : null;
+            // BN256 扭曲线 E'(Fp2) 具有大余因子 h2 = 2p - N，必须按 GM/T 0044.1 校验阶 N 子群成员关系 [N]P == O。
+            if (!p.isOnCurve() || !p.mul(N).isInfinity()) {
+                return null;
+            }
+            return p;
         }
     }
 
@@ -766,6 +815,9 @@ final class SM9PureMath {
      * @return 扩域元素 {@code Fp12}
      */
     static Fp12 pairing(G2Point q, G1Point p) {
+        if (q == null || p == null || q.isInfinity() || p.isInfinity()) {
+            return Fp12.ONE;
+        }
         BigInteger[] pxy = p.toAffine();
         BigInteger xQ = pxy[0];
         BigInteger yQ = pxy[1];
@@ -809,6 +861,9 @@ final class SM9PureMath {
         fNum = fNum.mul(line2[0]);
         fDen = fDen.mul(line2[1]);
 
+        if (fDen.isZero()) {
+            return Fp12.ONE;
+        }
         return finalExponent(fNum.mul(fDen.inv()));
     }
 }

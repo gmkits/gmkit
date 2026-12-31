@@ -8,7 +8,9 @@ import java.util.Arrays;
  */
 final class SM9Dispatcher {
 
+    /** 对齐 GmSSL SM9_MAX_PLAINTEXT_SIZE：单次 IBE 加密允许的最大明文字节数（255B）。 */
     static final int SM9_MAX_PLAINTEXT_SIZE = 255;
+    /** 对齐 GmSSL SM9_MAX_CIPHERTEXT_SIZE：255B 明文对应的 ASN.1 DER 密文最大编码字节数（367B）。 */
     static final int SM9_MAX_CIPHERTEXT_SIZE = 367;
 
     private static final SM9Backend BACKEND;
@@ -36,12 +38,62 @@ final class SM9Dispatcher {
         return BACKEND.isAvailable();
     }
 
-    static boolean isNativeBackend() {
-        return BACKEND.isNative();
-    }
-
     static String version() {
         return BACKEND.version();
+    }
+
+    static SM9Backend unavailableBackend(String reportedVersion, Throwable rootError, Throwable platformError) {
+        if (platformError != null && rootError != null && platformError != rootError) {
+            rootError.addSuppressed(platformError);
+        }
+        return new UnavailableBackend(
+            reportedVersion != null ? reportedVersion : SM9JniBackend.VERSION,
+            rootError != null ? rootError : platformError);
+    }
+
+    private static final class UnavailableBackend implements SM9Backend {
+        private final String reportedVersion;
+        private final Throwable rootError;
+
+        UnavailableBackend(String reportedVersion, Throwable rootError) {
+            this.reportedVersion = reportedVersion;
+            this.rootError = rootError;
+        }
+
+        @Override public String version() { return reportedVersion; }
+        @Override public boolean isAvailable() { return false; }
+        @Override public boolean isNative() { return false; }
+        @Override public Throwable loadError() { return rootError; }
+        @Override public long signMasterKeyGenerate() { return 0L; }
+        @Override public void signMasterKeyFree(long masterKey) {}
+        @Override public int signMasterKeyInfoEncryptToPem(long masterKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
+        @Override public long signMasterKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
+        @Override public int signMasterPublicKeyToPem(long masterKey, byte[] fileUtf8) { return 0; }
+        @Override public long signMasterPublicKeyFromPem(byte[] fileUtf8) { return 0L; }
+        @Override public long signMasterKeyExtractKey(long masterKey, byte[] idUtf8) { return 0L; }
+        @Override public void signKeyFree(long signKey) {}
+        @Override public int signKeyInfoEncryptToPem(long signKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
+        @Override public long signKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
+        @Override public long signCtxNew() { return 0L; }
+        @Override public void signCtxFree(long ctx) {}
+        @Override public int signInit(long ctx) { return 0; }
+        @Override public int signUpdate(long ctx, byte[] data, int offset, int length) { return 0; }
+        @Override public byte[] signFinish(long ctx, long signKey) { return null; }
+        @Override public int verifyInit(long ctx) { return 0; }
+        @Override public int verifyUpdate(long ctx, byte[] data, int offset, int length) { return 0; }
+        @Override public int verifyFinish(long ctx, byte[] signature, long masterPublicKey, byte[] idUtf8) { return 0; }
+        @Override public long encMasterKeyGenerate() { return 0L; }
+        @Override public void encMasterKeyFree(long masterKey) {}
+        @Override public int encMasterKeyInfoEncryptToPem(long masterKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
+        @Override public long encMasterKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
+        @Override public int encMasterPublicKeyToPem(long masterKey, byte[] fileUtf8) { return 0; }
+        @Override public long encMasterPublicKeyFromPem(byte[] fileUtf8) { return 0L; }
+        @Override public long encMasterKeyExtractKey(long masterKey, byte[] idUtf8) { return 0L; }
+        @Override public void encKeyFree(long encKey) {}
+        @Override public int encKeyInfoEncryptToPem(long encKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
+        @Override public long encKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
+        @Override public byte[] encrypt(long masterPublicKey, byte[] idUtf8, byte[] plaintext) { return null; }
+        @Override public byte[] decrypt(long encKey, byte[] idUtf8, byte[] ciphertext) { return null; }
     }
 
     static String platform() {

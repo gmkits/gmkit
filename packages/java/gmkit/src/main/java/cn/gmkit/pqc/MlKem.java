@@ -11,10 +11,14 @@ import org.bouncycastle.crypto.kems.MLKEMGenerator;
 import org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters;
 import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters;
 
+import javax.security.auth.DestroyFailedException;
+import java.util.Arrays;
+
 /**
  * NIST FIPS 203 ML-KEM（{@code ML-KEM-768} / {@code ML-KEM-1024}）后量子密钥封装工具类。
  * <p>
  * 公钥、展开私钥与封装密文格式严格遵循 FIPS 203 标准原始字节编码，与 TypeScript {@code gmkitx/pqc} 字节级互通。
+ * 通过 Multi-Release JAR 在 JDK 25+ 优先委托 JEP 496 原生 {@code javax.crypto.KEM}，在 JDK 8~24 或受限 JCA 环境下自动使用 BouncyCastle 实现。
  */
 public final class MlKem {
 
@@ -34,8 +38,12 @@ public final class MlKem {
     public static ByteKeyPair keygen(MlKemVariant variant) {
         Checks.requireNonNull(variant, "ML-KEM variant");
         byte[] seed = new byte[variant.seedLength()];
-        GmSecurityContexts.defaults().secureRandom().nextBytes(seed);
-        return keygen(variant, seed);
+        try {
+            GmSecurityContexts.defaults().secureRandom().nextBytes(seed);
+            return keygen(variant, seed);
+        } finally {
+            Arrays.fill(seed, (byte) 0);
+        }
     }
 
     /**
@@ -44,20 +52,34 @@ public final class MlKem {
      * @param variant 参数集
      * @param seed    64 字节确定性种子
      * @return 原始字节编码的 {@link ByteKeyPair}
-     * @throws GmkitException 参数为空或种子长度不是 64 字节时抛出
+     * @throws GmkitException {@code variant} 或 {@code seed} 为 {@code null}，或种子长度不是 64 字节时抛出
      */
     public static ByteKeyPair keygen(MlKemVariant variant, byte[] seed) {
         Checks.requireNonNull(variant, "ML-KEM variant");
         Bytes.requireLength(seed, variant.seedLength(), variant.name() + " seed");
+        MLKEMPrivateKeyParameters priv = null;
+        MLKEMPrivateKeyParameters expanded = null;
+        byte[] sk = null;
         try {
-            MLKEMPrivateKeyParameters priv = new MLKEMPrivateKeyParameters(variant.bcParams(), seed);
-            byte[] sk = priv.getParametersWithFormat(MLKEMPrivateKeyParameters.EXPANDED_KEY).getEncoded();
+            priv = new MLKEMPrivateKeyParameters(variant.bcParams(), seed);
+            expanded = priv.getParametersWithFormat(MLKEMPrivateKeyParameters.EXPANDED_KEY);
+            sk = expanded.getEncoded();
             byte[] pk = priv.getPublicKey();
             return new ByteKeyPair(pk, sk);
         } catch (Exception ex) {
             throw new GmkitException(Messages.bilingual(
                 variant.name() + " 密钥对生成失败",
                 variant.name() + " key generation failed"), ex);
+        } finally {
+            if (sk != null) {
+                Arrays.fill(sk, (byte) 0);
+            }
+            if (expanded != null && expanded != priv) {
+                expanded.destroy();
+            }
+            if (priv != null) {
+                priv.destroy();
+            }
         }
     }
 
@@ -67,7 +89,7 @@ public final class MlKem {
      * @param variant   参数集
      * @param publicKey 接收方原始公钥字节（ML-KEM-768 为 1184B，ML-KEM-1024 为 1568B）
      * @return 包含封装密文与 32 字节共享密钥的 {@link KemEncapsulation}
-     * @throws GmkitException 公钥长度非法或编码不符合 FIPS 203 模数范围检查时抛出
+     * @throws GmkitException 参数为 {@code null}、公钥长度非法或编码不符合 FIPS 203 模数范围检查时抛出
      */
     public static KemEncapsulation encapsulate(MlKemVariant variant, byte[] publicKey) {
         Checks.requireNonNull(variant, "ML-KEM variant");
@@ -77,8 +99,12 @@ public final class MlKem {
             return jcaEnc;
         }
         byte[] rand = new byte[ENCAPSULATE_SEED_LENGTH];
-        GmSecurityContexts.defaults().secureRandom().nextBytes(rand);
-        return encapsulate(variant, publicKey, rand);
+        try {
+            GmSecurityContexts.defaults().secureRandom().nextBytes(rand);
+            return encapsulate(variant, publicKey, rand);
+        } finally {
+            Arrays.fill(rand, (byte) 0);
+        }
     }
 
     /**
@@ -88,23 +114,35 @@ public final class MlKem {
      * @param publicKey 接收方原始公钥字节
      * @param seed      32 字节封装随机输入
      * @return 包含封装密文与 32 字节共享密钥的 {@link KemEncapsulation}
-     * @throws GmkitException 公钥或种子长度非法时抛出
+     * @throws GmkitException 参数为 {@code null}、公钥或种子长度非法，或公钥编码不符合 FIPS 203 模数范围检查时抛出
      */
     public static KemEncapsulation encapsulate(MlKemVariant variant, byte[] publicKey, byte[] seed) {
         Checks.requireNonNull(variant, "ML-KEM variant");
         Bytes.requireLength(publicKey, variant.publicKeyLength(), variant.name() + " publicKey");
         Bytes.requireLength(seed, ENCAPSULATE_SEED_LENGTH, variant.name() + " encapsulate seed");
+        SecretWithEncapsulation swe = null;
+        byte[] ss = null;
         try {
             MLKEMPublicKeyParameters pub = new MLKEMPublicKeyParameters(variant.bcParams(), publicKey);
-            SecretWithEncapsulation swe = MLKEMGenerator.internalGenerateEncapsulated(pub, seed);
+            swe = MLKEMGenerator.internalGenerateEncapsulated(pub, seed);
             byte[] ct = Bytes.clone(swe.getEncapsulation());
-            byte[] ss = Bytes.clone(swe.getSecret());
-            swe.destroy();
+            ss = Bytes.clone(swe.getSecret());
             return new KemEncapsulation(ct, ss);
         } catch (Exception ex) {
             throw new GmkitException(Messages.bilingual(
                 variant.name() + " 密钥封装失败，请检查公钥编码合法性",
                 variant.name() + " encapsulation failed"), ex);
+        } finally {
+            if (ss != null) {
+                Arrays.fill(ss, (byte) 0);
+            }
+            if (swe != null) {
+                try {
+                    swe.destroy();
+                } catch (DestroyFailedException ignored) {
+                    // 忽略不可销毁实现
+                }
+            }
         }
     }
 
@@ -115,7 +153,7 @@ public final class MlKem {
      * @param secretKey  接收方展开私钥字节（ML-KEM-768 为 2400B，ML-KEM-1024 为 3168B）
      * @param ciphertext 封装密文字节（ML-KEM-768 为 1088B，ML-KEM-1024 为 1568B）
      * @return 32 字节共享密钥
-     * @throws GmkitException 私钥或密文长度不符合参数集定义时抛出
+     * @throws GmkitException 参数为 {@code null}、私钥/密文长度不符，或展开私钥未通过 FIPS 203 §7.3 公钥哈希一致性校验时抛出
      */
     public static byte[] decapsulate(MlKemVariant variant, byte[] secretKey, byte[] ciphertext) {
         Checks.requireNonNull(variant, "ML-KEM variant");
@@ -125,14 +163,19 @@ public final class MlKem {
         if (jcaSecret != null) {
             return jcaSecret;
         }
+        MLKEMPrivateKeyParameters priv = null;
         try {
-            MLKEMPrivateKeyParameters priv = new MLKEMPrivateKeyParameters(variant.bcParams(), secretKey);
+            priv = new MLKEMPrivateKeyParameters(variant.bcParams(), secretKey);
             MLKEMExtractor extractor = new MLKEMExtractor(priv);
             return extractor.extractSecret(ciphertext);
         } catch (Exception ex) {
             throw new GmkitException(Messages.bilingual(
                 variant.name() + " 解封装失败",
                 variant.name() + " decapsulation failed"), ex);
+        } finally {
+            if (priv != null) {
+                priv.destroy();
+            }
         }
     }
 }

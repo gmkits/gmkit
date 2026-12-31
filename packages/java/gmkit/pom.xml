@@ -81,6 +81,29 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>animal-sniffer-maven-plugin</artifactId>
             </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>verify-packaged-mr-jar</id>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <!-- 隔离 JaCoCo 0.8.12 agent，防止其尝试插桩 META-INF/versions/25 (major=69) 字节码 -->
+                            <argLine></argLine>
+                            <includes>
+                                <include>**/MultiReleaseRoutingTest.java</include>
+                            </includes>
+                            <systemPropertyVariables>
+                                <gmkit.test.expectPackagedMr>true</gmkit.test.expectPackagedMr>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 
@@ -96,20 +119,6 @@
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-compiler-plugin</artifactId>
                         <executions>
-                            <execution>
-                                <id>compile-java9-classes</id>
-                                <phase>prepare-package</phase>
-                                <goals>
-                                    <goal>compile</goal>
-                                </goals>
-                                <configuration>
-                                    <release>9</release>
-                                    <compileSourceRoots>
-                                        <compileSourceRoot>${project.basedir}/src/main/java9</compileSourceRoot>
-                                    </compileSourceRoots>
-                                    <multiReleaseOutput>true</multiReleaseOutput>
-                                </configuration>
-                            </execution>
                             <execution>
                                 <id>compile-java9-module-info</id>
                                 <phase>prepare-package</phase>
@@ -166,6 +175,37 @@
         </profile>
 
         <profile>
+            <id>mr-java21</id>
+            <activation>
+                <jdk>[21,)</jdk>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>compile-java21</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>compile</goal>
+                                </goals>
+                                <configuration>
+                                    <release>21</release>
+                                    <compileSourceRoots>
+                                        <compileSourceRoot>${project.basedir}/src/main/java21</compileSourceRoot>
+                                    </compileSourceRoots>
+                                    <multiReleaseOutput>true</multiReleaseOutput>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <profile>
             <id>mr-java25</id>
             <activation>
                 <jdk>[25,)</jdk>
@@ -202,13 +242,62 @@
                 <plugins>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-source-plugin</artifactId>
+                        <artifactId>maven-resources-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>stage-mr-sources</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>copy-resources</goal>
+                                </goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.directory}/sources-staging</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java</directory>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java9-module</directory>
+                                            <targetPath>META-INF/versions/9</targetPath>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java11</directory>
+                                            <targetPath>META-INF/versions/11</targetPath>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java21</directory>
+                                            <targetPath>META-INF/versions/21</targetPath>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java25</directory>
+                                            <targetPath>META-INF/versions/25</targetPath>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/..</directory>
+                                            <includes>
+                                                <include>LICENSE</include>
+                                            </includes>
+                                            <targetPath>META-INF</targetPath>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
                         <executions>
                             <execution>
                                 <id>attach-sources</id>
+                                <phase>package</phase>
                                 <goals>
-                                    <goal>jar-no-fork</goal>
+                                    <goal>jar</goal>
                                 </goals>
+                                <configuration>
+                                    <classifier>sources</classifier>
+                                    <classesDirectory>${project.build.directory}/sources-staging</classesDirectory>
+                                </configuration>
                             </execution>
                         </executions>
                     </plugin>

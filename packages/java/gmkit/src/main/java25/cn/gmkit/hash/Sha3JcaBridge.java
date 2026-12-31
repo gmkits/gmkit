@@ -11,7 +11,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
 /**
- * JDK 25+ Multi-Release SHA-3 / HMAC-SHA3 桥接实现：同时委托 JVM JCA 原生 {@link MessageDigest} 与 {@link Mac}。
+ * JDK 25+ Multi-Release SHA-3 / HMAC-SHA3 桥接实现：同时委托 JVM JCA 原生 {@link MessageDigest} 与 {@link Mac}，
+ * 若受限 JCA Provider 不可用或抛出 {@link java.security.ProviderException} 则自动回退 BouncyCastle。
  */
 final class Sha3JcaBridge {
 
@@ -20,6 +21,11 @@ final class Sha3JcaBridge {
     private Sha3JcaBridge() {
     }
 
+    /**
+     * 返回当前激活的 Multi-Release 后端标识（供打包 JAR 运行时诊断与集成测试校验）。
+     *
+     * @return 当前激活的后端标识字符串
+     */
     static String activeBackend() {
         return "JCA-JDK25";
     }
@@ -27,7 +33,7 @@ final class Sha3JcaBridge {
     static byte[] sha3(String jcaName, int bitLength, byte[] data) {
         try {
             return MessageDigest.getInstance(jcaName).digest(data);
-        } catch (NoSuchAlgorithmException ignored) {
+        } catch (NoSuchAlgorithmException | RuntimeException ignored) {
             SHA3Digest digest = new SHA3Digest(bitLength);
             digest.update(data, 0, data.length);
             byte[] out = new byte[digest.getDigestSize()];
@@ -44,7 +50,7 @@ final class Sha3JcaBridge {
             byte[] effectiveKey = key.length == 0 ? ZERO_BYTE_KEY : key;
             mac.init(new SecretKeySpec(effectiveKey, macAlg));
             return mac.doFinal(data);
-        } catch (GeneralSecurityException ignored) {
+        } catch (GeneralSecurityException | RuntimeException ignored) {
             HMac hmac = new HMac(new SHA3Digest(bitLength));
             hmac.init(new KeyParameter(key));
             hmac.update(data, 0, data.length);

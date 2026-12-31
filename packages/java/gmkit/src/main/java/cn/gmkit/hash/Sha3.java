@@ -9,8 +9,8 @@ import org.bouncycastle.crypto.digests.SHAKEDigest;
 /**
  * FIPS 202 SHA-3（SHA3-256 / SHA3-384 / SHA3-512）、可扩展输出函数（SHAKE128 / SHAKE256）与 HMAC-SHA3 工具类。
  * <p>
- * 通过 Multi-Release JAR 在 JDK 9+ 委托 JVM 原生 {@code SHA3-*} {@link java.security.MessageDigest}、
- * 在 JDK 25+ 委托原生 {@code HmacSHA3-*} {@link javax.crypto.Mac}，在 Java 8 自动使用 BouncyCastle 实现。
+ * 通过 Multi-Release JAR 在具备硬件指令内联的 JDK 21+ 委托 JVM 原生 {@code SHA3-*} {@link java.security.MessageDigest}、
+ * 在 JDK 25+ 委托原生 {@code HmacSHA3-*} {@link javax.crypto.Mac}；在 JDK 8~20 或受限 JCA 环境下自动使用 BouncyCastle 实现。
  */
 public final class Sha3 {
 
@@ -89,7 +89,7 @@ public final class Sha3 {
      * @param data         输入原始字节
      * @param outputLength 输出字节数（范围 {@code 1..65536}）
      * @return 指定长度的 SHAKE128 输出字节
-     * @throws GmkitException {@code data} 为空或 {@code outputLength} 越界时抛出
+     * @throws GmkitException {@code data} 为 {@code null} 或 {@code outputLength} 越界时抛出
      */
     public static byte[] shake128(byte[] data, int outputLength) {
         return shake(128, data, outputLength);
@@ -101,7 +101,7 @@ public final class Sha3 {
      * @param data         输入原始字节
      * @param outputLength 输出字节数（范围 {@code 1..65536}）
      * @return 指定长度的 SHAKE256 输出字节
-     * @throws GmkitException {@code data} 为空或 {@code outputLength} 越界时抛出
+     * @throws GmkitException {@code data} 为 {@code null} 或 {@code outputLength} 越界时抛出
      */
     public static byte[] shake256(byte[] data, int outputLength) {
         return shake(256, data, outputLength);

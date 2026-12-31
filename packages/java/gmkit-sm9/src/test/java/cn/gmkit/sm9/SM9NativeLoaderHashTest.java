@@ -82,7 +82,7 @@ class SM9NativeLoaderHashTest {
     private void runFixture(String manifest, boolean tamper, String expected) throws Exception {
         Path jar = directory.resolve("fixture.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
-            for (Class<?> type : new Class<?>[] {Probe.class, SM9NativeLoader.class, SM9Messages.class,
+            for (Class<?> type : new Class<?>[] {SM9NativeLoaderHashProbe.class, SM9NativeLoader.class, SM9Messages.class,
                     SM9Exception.class, SM9UnsupportedPlatformException.class}) {
                 String name = type.getName().replace('.', '/') + ".class";
                 output.putNextEntry(new JarEntry(name));
@@ -102,7 +102,7 @@ class SM9NativeLoaderHashTest {
         Path log = directory.resolve("child.log");
         String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
         ProcessBuilder builder = new ProcessBuilder(java, "-Djava.library.path=" + directory,
-                "-cp", jar.toString(), Probe.class.getName());
+                "-cp", jar.toString(), SM9NativeLoaderHashProbe.class.getName());
         // 隔离外部 Java 参数，防止本机 runtime 或 agent 使损坏资源用例意外成功。
         for (String key : new String[] {"JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"}) {
             builder.environment().remove(key);
@@ -125,22 +125,22 @@ class SM9NativeLoaderHashTest {
         output.write(bytes);
         output.closeEntry();
     }
+}
 
-    public static final class Probe {
-        public static void main(String[] args) {
-            try {
-                SM9NativeLoader.load();
-                throw new AssertionError("Fixture must never load successfully");
-            } catch (SM9Exception expected) {
-                expected.printStackTrace(System.out);
-                System.out.println("LOADER_CAUSE=" + (expected.getCause() == null
-                        ? "none" : expected.getCause().getClass().getName()));
-                if (expected.getSuppressed().length != 1
-                        || !(expected.getSuppressed()[0] instanceof UnsatisfiedLinkError)) {
-                    throw new AssertionError("System library failure was lost", expected);
-                }
-                System.out.println("SYSTEM_FAILURE_PRESERVED");
+final class SM9NativeLoaderHashProbe {
+    public static void main(String[] args) {
+        try {
+            SM9NativeLoader.load();
+            throw new AssertionError("Fixture must never load successfully");
+        } catch (SM9Exception expected) {
+            expected.printStackTrace(System.out);
+            System.out.println("LOADER_CAUSE=" + (expected.getCause() == null
+                    ? "none" : expected.getCause().getClass().getName()));
+            if (expected.getSuppressed().length != 1
+                    || !(expected.getSuppressed()[0] instanceof UnsatisfiedLinkError)) {
+                throw new AssertionError("System library failure was lost", expected);
             }
+            System.out.println("SYSTEM_FAILURE_PRESERVED");
         }
     }
 }

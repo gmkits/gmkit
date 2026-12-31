@@ -163,15 +163,49 @@ static FILE *open_utf8_file(const uint8_t *path_bytes, int64_t path_len, const c
 	return fp;
 }
 
+#define GMKIT_SM9_PBKDF2_MAX_ITER 1000000
+
+static const uint8_t GMKIT_SM9_ORDER_BYTES[32] = {
+	0xb6,0x40,0x00,0x00,0x02,0xa3,0xa6,0xf1,0xd6,0x03,0xab,0x4f,0xf5,0x8e,0xc7,0x44,
+	0x49,0xf2,0x93,0x4b,0x18,0xea,0x8b,0xee,0xe5,0x6e,0xe1,0x9c,0xd6,0x9e,0xcf,0x25
+};
+
+/* BN256 扭曲线 E'(Fp2) 余因子大于 1，外部导入的 G2 点必须验证 [N]P == O。 */
+static int twist_point_in_g2(const SM9_TWIST_POINT *P)
+{
+	sm9_bn_t order_bn;
+	SM9_TWIST_POINT chk;
+	if (P == NULL || sm9_twist_point_is_at_infinity(P) == 1) {
+		return 0;
+	}
+	sm9_bn_from_bytes(order_bn, GMKIT_SM9_ORDER_BYTES);
+	sm9_twist_point_mul(&chk, order_bn, P);
+	return sm9_twist_point_is_at_infinity(&chk) == 1 ? 1 : 0;
+}
+
+/* 在调用上游 sm9_*_key_info_decrypt_from_pem 前预检 PBKDF2 迭代上限并回卷文件指针，防止超大 iter DoS。 */
+static int check_encrypted_pem_pbkdf2_bound(FILE *fp, const char *pem_name)
+{
+	uint8_t encrypted[SM9_MAX_ENCED_PRIVATE_KEY_INFO_SIZE];
+	const uint8_t *cp = encrypted;
+	const uint8_t *salt, *iv, *ciphertext;
+	size_t len = 0, saltlen = 0, ivlen = 0, ciphertextlen = 0;
+	int iter = 0, keylen = 0, prf = 0, cipher = 0;
+
+	if (pem_read(fp, pem_name, encrypted, &len, sizeof(encrypted)) != 1
+		|| pkcs8_enced_private_key_info_from_der(&salt, &saltlen, &iter, &keylen, &prf,
+			&cipher, &iv, &ivlen, &ciphertext, &ciphertextlen, &cp, &len) != 1
+		|| len != 0 || iter <= 0 || iter > GMKIT_SM9_PBKDF2_MAX_ITER) {
+		return 0;
+	}
+	return fseek(fp, 0L, SEEK_SET) == 0 ? 1 : 0;
+}
+
 /* 固定 GmSSL d655c06 的 sm9_key.c 要求 INTEGER 解码后恰好 32 字节，但 DER 会省略前导零。
  * 保留原 PEM/PBES2 格式和密码原语，仅在这里将合法主密钥标量左补零到 32 字节。
  * 上游加密主密钥解码失败时还会误返回 1，因此两种主密钥导入统一走此检查路径。 */
 static int master_key_info_decrypt_from_pem(void *master, int sign, const char *pass, FILE *fp)
 {
-	static const uint8_t order[32] = {
-		0xb6,0x40,0x00,0x00,0x02,0xa3,0xa6,0xf1,0xd6,0x03,0xab,0x4f,0xf5,0x8e,0xc7,0x44,
-		0x49,0xf2,0x93,0x4b,0x18,0xea,0x8b,0xee,0xe5,0x6e,0xe1,0x9c,0xd6,0x9e,0xcf,0x25
-	};
 	uint8_t encrypted[SM9_MAX_ENCED_PRIVATE_KEY_INFO_SIZE];
 	uint8_t info[SM9_MAX_PRIVATE_KEY_INFO_SIZE];
 	uint8_t key[SM4_KEY_SIZE];
@@ -188,7 +222,8 @@ static int master_key_info_decrypt_from_pem(void *master, int sign, const char *
 			encrypted, &len, sizeof(encrypted)) != 1
 		|| pkcs8_enced_private_key_info_from_der(&salt, &saltlen, &iter, &keylen, &prf,
 			&cipher, &iv, &ivlen, &ciphertext, &ciphertextlen, &cp, &len) != 1
-		|| len != 0 || iter <= 0 || (keylen != -1 && keylen != SM4_KEY_SIZE)
+		|| len != 0 || iter <= 0 || iter > GMKIT_SM9_PBKDF2_MAX_ITER
+		|| (keylen != -1 && keylen != SM4_KEY_SIZE)
 		|| (prf != -1 && prf != OID_hmac_sm3) || cipher != OID_sm4_cbc
 		|| ivlen != SM4_BLOCK_SIZE || ciphertextlen == 0 || ciphertextlen % SM4_BLOCK_SIZE != 0
 		|| ciphertextlen > sizeof(info)) {
@@ -220,21 +255,36 @@ static int master_key_info_decrypt_from_pem(void *master, int sign, const char *
 	}
 	memcpy(scalar + sizeof(scalar) - integerlen, integer, integerlen);
 	/* sm9_fn_from_bytes 只转换字节，不校验范围；零值已在上面拒绝，这里要求标量小于群阶。 */
-	if (memcmp(scalar, order, sizeof(scalar)) >= 0) {
+	if (memcmp(scalar, GMKIT_SM9_ORDER_BYTES, sizeof(scalar)) >= 0) {
 		goto end;
 	}
 	if (sign) {
 		SM9_SIGN_MASTER_KEY *msk = (SM9_SIGN_MASTER_KEY *)master;
+		SM9_TWIST_POINT expected_pub;
 		if (sm9_fn_from_bytes(msk->ks, scalar) != 1
-			|| sm9_twist_point_from_uncompressed_octets(&msk->Ppubs, point) != 1) {
+			|| sm9_twist_point_from_uncompressed_octets(&msk->Ppubs, point) != 1
+			|| twist_point_in_g2(&msk->Ppubs) != 1) {
 			goto end;
 		}
+		sm9_twist_point_mul_generator(&expected_pub, msk->ks);
+		if (sm9_twist_point_equ(&expected_pub, &msk->Ppubs) != 1) {
+			secure_clear(&expected_pub, sizeof(expected_pub));
+			goto end;
+		}
+		secure_clear(&expected_pub, sizeof(expected_pub));
 	} else {
 		SM9_ENC_MASTER_KEY *msk = (SM9_ENC_MASTER_KEY *)master;
+		SM9_POINT expected_pub;
 		if (sm9_fn_from_bytes(msk->ke, scalar) != 1
 			|| sm9_point_from_uncompressed_octets(&msk->Ppube, point) != 1) {
 			goto end;
 		}
+		sm9_point_mul_generator(&expected_pub, msk->ke);
+		if (sm9_point_equ(&expected_pub, &msk->Ppube) != 1) {
+			secure_clear(&expected_pub, sizeof(expected_pub));
+			goto end;
+		}
+		secure_clear(&expected_pub, sizeof(expected_pub));
 	}
 	ret = 1;
 end:
@@ -244,7 +294,6 @@ end:
 	secure_clear(&sm4_key, sizeof(sm4_key));
 	if (ret != 1) {
 		secure_clear(master, sign ? sizeof(SM9_SIGN_MASTER_KEY) : sizeof(SM9_ENC_MASTER_KEY));
-		error_print();
 	}
 	return ret;
 }
@@ -371,7 +420,7 @@ GMKIT_SM9_API int64_t gmkit_sm9_sign_master_public_key_from_pem(
 	}
 	ret = sm9_sign_master_public_key_from_pem(mpk, fp);
 	fclose(fp);
-	if (ret != 1) {
+	if (ret != 1 || twist_point_in_g2(&mpk->Ppubs) != 1) {
 		secure_free(mpk, sizeof(SM9_SIGN_MASTER_KEY));
 		return 0;
 	}
@@ -457,10 +506,12 @@ GMKIT_SM9_API int64_t gmkit_sm9_sign_key_info_decrypt_from_pem(
 		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
-	ret = sm9_sign_key_info_decrypt_from_pem(key, pass, fp);
+	ret = check_encrypted_pem_pbkdf2_bound(fp, PEM_SM9_SIGN_PRIVATE_KEY) == 1
+		? sm9_sign_key_info_decrypt_from_pem(key, pass, fp)
+		: 0;
 	secure_free(pass, pass_length);
 	fclose(fp);
-	if (ret != 1) {
+	if (ret != 1 || twist_point_in_g2(&key->Ppubs) != 1) {
 		secure_free(key, sizeof(SM9_SIGN_KEY));
 		return 0;
 	}
@@ -771,10 +822,12 @@ GMKIT_SM9_API int64_t gmkit_sm9_enc_key_info_decrypt_from_pem(
 		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
-	ret = sm9_enc_key_info_decrypt_from_pem(key, pass, fp);
+	ret = check_encrypted_pem_pbkdf2_bound(fp, PEM_SM9_ENC_PRIVATE_KEY) == 1
+		? sm9_enc_key_info_decrypt_from_pem(key, pass, fp)
+		: 0;
 	secure_free(pass, pass_length);
 	fclose(fp);
-	if (ret != 1) {
+	if (ret != 1 || twist_point_in_g2(&key->de) != 1) {
 		secure_free(key, sizeof(SM9_ENC_KEY));
 		return 0;
 	}
@@ -1399,7 +1452,6 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9Encrypt(JNIEnv *env, jclass cls,
 {
 	jbyte *id;
 	jsize idlen;
-	jbyte *in;
 	jsize inlen;
 	uint8_t out[SM9_MAX_CIPHERTEXT_SIZE];
 	int32_t outlen = 0;
@@ -1415,21 +1467,25 @@ Java_cn_gmkit_sm9_SM9NativeBridge_sm9Encrypt(JNIEnv *env, jclass cls,
 	if (inlen <= 0 || inlen > SM9_MAX_PLAINTEXT_SIZE || idlen <= 0) {
 		return NULL;
 	}
-	in = (*env)->GetByteArrayElements(env, jin, NULL);
-	if (in == NULL) {
-		return NULL;
+	{
+		uint8_t in_buf[SM9_MAX_PLAINTEXT_SIZE];
+		(*env)->GetByteArrayRegion(env, jin, 0, inlen, (jbyte *)in_buf);
+		if ((*env)->ExceptionCheck(env)) {
+			secure_clear(in_buf, sizeof(in_buf));
+			return NULL;
+		}
+		id = (*env)->GetByteArrayElements(env, jid, NULL);
+		if (id == NULL) {
+			secure_clear(in_buf, sizeof(in_buf));
+			return NULL;
+		}
+		ret = gmkit_sm9_encrypt((int64_t)handle,
+			(const uint8_t *)id, (int64_t)idlen,
+			in_buf, (int64_t)inlen,
+			out, (int64_t)sizeof(out), &outlen);
+		(*env)->ReleaseByteArrayElements(env, jid, id, JNI_ABORT);
+		secure_clear(in_buf, sizeof(in_buf));
 	}
-	id = (*env)->GetByteArrayElements(env, jid, NULL);
-	if (id == NULL) {
-		(*env)->ReleaseByteArrayElements(env, jin, in, JNI_ABORT);
-		return NULL;
-	}
-	ret = gmkit_sm9_encrypt((int64_t)handle,
-		(const uint8_t *)id, (int64_t)idlen,
-		(const uint8_t *)in, (int64_t)inlen,
-		out, (int64_t)sizeof(out), &outlen);
-	(*env)->ReleaseByteArrayElements(env, jid, id, JNI_ABORT);
-	(*env)->ReleaseByteArrayElements(env, jin, in, JNI_ABORT);
 	if (ret != 1 || outlen <= 0) {
 		secure_clear(out, sizeof(out));
 		return NULL;

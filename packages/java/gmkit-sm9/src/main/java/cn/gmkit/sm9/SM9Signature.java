@@ -177,10 +177,10 @@ public final class SM9Signature implements AutoCloseable {
      * 进入完成阶段后，即使返回 false，也必须 reset 才可继续使用。
      * 参数或密钥句柄的前置检查失败不进入完成阶段，允许修正参数后重试。
      *
-     * @param signature       DER 编码签名字节，不允许 null 或零长度
+     * @param signature       DER 编码签名字节，不允许 {@code null} 或零长度
      * @param masterPublicKey 公开主密钥
-     * @param id              签名者用户标识，按 UTF-8 编码，不能为空白或包含 NUL
-     * @return GmSSL 验证通过返回 {@code true}；其非成功返回码统一映射为 {@code false}
+     * @param id              签名者用户标识，按标准 UTF-8 逐字节编码（允许包含内嵌 NUL，不能为空白）
+     * @return 验证通过返回 {@code true}；签名不匹配或 DER 解码失败统一返回 {@code false}
      * @throws SM9Exception 参数无效、主公钥已关闭、模式错误或上下文已完成/关闭时抛出
      */
     public boolean verify(byte[] signature, SM9SignMasterKey masterPublicKey, String id) {

@@ -30,7 +30,8 @@ final class SM9RuntimeSelector {
 
         if ("pure".equals(policy)) {
             if (requireNative) {
-                return unavailableBackend(
+                return SM9Dispatcher.unavailableBackend(
+                    SM9PureBackend.VERSION,
                     new SM9Exception("已启用 gmkit.sm9.requireNative=true，禁止强制使用 pure 后端 / "
                         + "pure backend cannot satisfy gmkit.sm9.requireNative=true"),
                     platformError);
@@ -38,13 +39,67 @@ final class SM9RuntimeSelector {
             return new SM9PureBackend();
         }
 
-        if ("auto".equals(policy) && !requireNative && platformError == null && jvmFeatureVersion() >= 22) {
-            if (!isNativeAccessEnabledReflective()) {
+        if (!"auto".equals(policy) && !"jni".equals(policy) && !"native".equals(policy) && !"ffm".equals(policy)) {
+            return SM9Dispatcher.unavailableBackend(
+                SM9JniBackend.VERSION,
+                new SM9Exception("不支持的 gmkit.sm9.backend 配置: " + policy
+                    + "（可选值：auto, pure, jni, ffm, native） / unsupported gmkit.sm9.backend: " + policy),
+                platformError);
+        }
+
+        if ("ffm".equals(policy)) {
+            return SM9Dispatcher.unavailableBackend(
+                "GmKit SM9 FFM (GmSSL 3.1.1)",
+                new SM9Exception("FFM 后端需要以打包后的 Multi-Release JAR 运行于 JDK 22+ / "
+                    + "FFM backend requires packaged Multi-Release JAR on JDK 22+"),
+                platformError);
+        }
+
+        if (platformError != null) {
+            return new SM9JniBackend(platformError);
+        }
+
+        if ("auto".equals(policy) && !requireNative && jvmFeatureVersion() >= 22) {
+            final boolean explicitPath;
+            try {
+                explicitPath = SM9NativeLoader.hasExplicitNativePath();
+            } catch (SecurityException ex) {
+                return SM9Dispatcher.unavailableBackend(SM9JniBackend.VERSION, ex, null);
+            }
+            if (!explicitPath && !isNativeAccessEnabledReflective()) {
                 return new SM9PureBackend();
             }
         }
 
-        return new SM9JniBackend(platformError);
+        SM9JniBackend jni = new SM9JniBackend(null);
+        if (jni.isAvailable() || requireNative || !"auto".equals(policy)) {
+            return jni;
+        }
+        // 在 auto 模式下，仅当平台/架构无内置原生库（SM9UnsupportedPlatformException）、无任何 SecurityException
+        // 且未显式指定 native.path 时，才回退至 Pure-Java；SHA-256 篡改校验失败或安全策略拒绝必须 fail-closed。
+        if (isPureFallbackEligible(jni.loadError())) {
+            return new SM9PureBackend();
+        }
+        return jni;
+    }
+
+    private static boolean isPureFallbackEligible(Throwable error) {
+        if (!(error instanceof SM9UnsupportedPlatformException)) {
+            return false;
+        }
+        if (error.getCause() instanceof SecurityException) {
+            return false;
+        }
+        for (Throwable sup : error.getSuppressed()) {
+            if (sup instanceof SecurityException) {
+                return false;
+            }
+        }
+        try {
+            return !SM9NativeLoader.hasExplicitNativePath();
+        } catch (SecurityException ex) {
+            return false;
+        }
     }
 
     private static String readProperty(String key, String fallback) {
@@ -82,55 +137,5 @@ final class SM9RuntimeSelector {
         } catch (Exception ignored) {
             return false;
         }
-    }
-
-    static SM9Backend unavailableBackend(final Throwable rootError, Throwable platformError) {
-        if (platformError != null && rootError != null && platformError != rootError) {
-            rootError.addSuppressed(platformError);
-        }
-        return new UnavailableBackend(rootError);
-    }
-
-    static final class UnavailableBackend implements SM9Backend {
-        private final Throwable rootError;
-
-        UnavailableBackend(Throwable rootError) {
-            this.rootError = rootError;
-        }
-
-        @Override public String version() { return SM9JniBackend.VERSION; }
-        @Override public boolean isAvailable() { return false; }
-        @Override public boolean isNative() { return false; }
-        @Override public Throwable loadError() { return rootError; }
-        @Override public long signMasterKeyGenerate() { return 0L; }
-        @Override public void signMasterKeyFree(long masterKey) {}
-        @Override public int signMasterKeyInfoEncryptToPem(long masterKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
-        @Override public long signMasterKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
-        @Override public int signMasterPublicKeyToPem(long masterKey, byte[] fileUtf8) { return 0; }
-        @Override public long signMasterPublicKeyFromPem(byte[] fileUtf8) { return 0L; }
-        @Override public long signMasterKeyExtractKey(long masterKey, byte[] idUtf8) { return 0L; }
-        @Override public void signKeyFree(long signKey) {}
-        @Override public int signKeyInfoEncryptToPem(long signKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
-        @Override public long signKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
-        @Override public long signCtxNew() { return 0L; }
-        @Override public void signCtxFree(long ctx) {}
-        @Override public int signInit(long ctx) { return 0; }
-        @Override public int signUpdate(long ctx, byte[] data, int offset, int length) { return 0; }
-        @Override public byte[] signFinish(long ctx, long signKey) { return null; }
-        @Override public int verifyInit(long ctx) { return 0; }
-        @Override public int verifyUpdate(long ctx, byte[] data, int offset, int length) { return 0; }
-        @Override public int verifyFinish(long ctx, byte[] signature, long masterPublicKey, byte[] idUtf8) { return 0; }
-        @Override public long encMasterKeyGenerate() { return 0L; }
-        @Override public void encMasterKeyFree(long masterKey) {}
-        @Override public int encMasterKeyInfoEncryptToPem(long masterKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
-        @Override public long encMasterKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
-        @Override public int encMasterPublicKeyToPem(long masterKey, byte[] fileUtf8) { return 0; }
-        @Override public long encMasterPublicKeyFromPem(byte[] fileUtf8) { return 0L; }
-        @Override public long encMasterKeyExtractKey(long masterKey, byte[] idUtf8) { return 0L; }
-        @Override public void encKeyFree(long encKey) {}
-        @Override public int encKeyInfoEncryptToPem(long encKey, byte[] passUtf8, byte[] fileUtf8) { return 0; }
-        @Override public long encKeyInfoDecryptFromPem(byte[] passUtf8, byte[] fileUtf8) { return 0L; }
-        @Override public byte[] encrypt(long masterPublicKey, byte[] idUtf8, byte[] plaintext) { return null; }
-        @Override public byte[] decrypt(long encKey, byte[] idUtf8, byte[] ciphertext) { return null; }
     }
 }

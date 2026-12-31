@@ -46,6 +46,8 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.build.outputTimestamp>2026-12-31T00:00:00Z</project.build.outputTimestamp>
+        <argLine></argLine>
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>
         <maven.compiler.parameters>true</maven.compiler.parameters>
@@ -55,6 +57,8 @@
         <maven.enforcer.version>3.5.0</maven.enforcer.version>
         <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
         <maven.surefire.plugin.version>3.2.5</maven.surefire.plugin.version>
+        <maven.failsafe.plugin.version>3.2.5</maven.failsafe.plugin.version>
+        <maven.resources.plugin.version>3.3.1</maven.resources.plugin.version>
         <maven.jar.plugin.version>3.4.2</maven.jar.plugin.version>
         <maven.source.plugin.version>3.3.1</maven.source.plugin.version>
         <maven.javadoc.plugin.version>3.7.0</maven.javadoc.plugin.version>
@@ -64,7 +68,7 @@
         <animal.sniffer.version>1.24</animal.sniffer.version>
         <flatten.maven.plugin.version>1.6.0</flatten.maven.plugin.version>
         <central.publishing.plugin.version>0.12.0</central.publishing.plugin.version>
-        <jacoco.maven.plugin.version>0.8.12</jacoco.maven.plugin.version>
+        <jacoco.maven.plugin.version>0.8.14</jacoco.maven.plugin.version>
     </properties>
 
     <dependencyManagement>
@@ -112,6 +116,9 @@
                                 <filesets>
                                     <fileset>
                                         <directory>${project.build.outputDirectory}/META-INF/versions</directory>
+                                    </fileset>
+                                    <fileset>
+                                        <directory>${project.build.directory}/sources-staging</directory>
                                     </fileset>
                                 </filesets>
                             </configuration>
@@ -162,6 +169,19 @@
                     <configuration>
                         <useModulePath>false</useModulePath>
                     </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-failsafe-plugin</artifactId>
+                    <version>${maven.failsafe.plugin.version}</version>
+                    <configuration>
+                        <useModulePath>false</useModulePath>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>${maven.resources.plugin.version}</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -360,7 +380,7 @@
                                     <rules>
                                         <requireJavaVersion>
                                             <version>[25,)</version>
-                                            <message>发布至 Maven Central 必须使用 JDK 25+ 构建，以完整生成 META-INF/versions/{9,11,22,25} 全部 Multi-Release 层。</message>
+                                            <message>发布至 Maven Central 必须使用 JDK 25+ 构建，以完整生成 META-INF/versions/{9,11,21,22,25} 全部 Multi-Release 层。</message>
                                         </requireJavaVersion>
                                     </rules>
                                 </configuration>

@@ -10,9 +10,10 @@ package cn.gmkit.sm9;
  * 当前 Java API 提供 <b>签名 / 验签</b> 与 <b>加密 / 解密（IBE）</b>，
  * <b>未提供 SM9 密钥交换入口</b>。这是本模块的封装范围，不是 SM9 标准的能力限制。
  *
- * <h2>可用性</h2>
- * 密码操作依赖 native 库；诊断方法在加载失败时仍可调用，
- * 可先通过 {@link #isAvailable()} 判断当前平台是否可用。
+ * <h2>可用性与运行时后端</h2>
+ * 模块按运行环境自动选择 JNI（JDK 8~21）、Project Panama FFM（JDK 22+ 开启原生访问）或内置零依赖 Pure-Java 后端；
+ * 诊断方法在后端不可用（例如强制 {@code requireNative=true} 但缺失原生库，或动态库完整性校验失败）时仍可安全调用，
+ * 可通过 {@link #isAvailable()}、{@link #nativeVersion()} 与 {@link #nativeLoadErrorMessage()} 查询当前状态。
  */
 public final class SM9 {
 
@@ -20,9 +21,9 @@ public final class SM9 {
     }
 
     /**
-     * 判断当前平台的 SM9 native 库是否已成功加载。
+     * 判断当前 SM9 运行时后端（JNI、FFM 或零警告 Pure-Java）是否已就绪可用。
      *
-     * @return 已加载返回 {@code true}
+     * @return 后端可用返回 {@code true}
      */
     public static boolean isAvailable() {
         return SM9Dispatcher.isAvailable();

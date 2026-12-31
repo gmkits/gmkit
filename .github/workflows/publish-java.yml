@@ -59,12 +59,12 @@ jobs:
       - run: npm ci
       - name: Verify locked Rollup native package
         run: node -e "require('rollup/parseAst').parseAst('export const value = 1'); console.log('Rollup native parser OK')"
-      - name: Java tests
-        run: mvn -f packages/java/pom.xml -B -ntp test
+      - name: Java unit and packaged Multi-Release JAR tests
+        run: mvn -f packages/java/pom.xml -B -ntp -Prelease -Dgpg.skip=true verify
+      - name: Verify Java 0.10.1 binary/source compatibility and Multi-Release bytecode
+        run: node scripts/test-java-compat-consumer.mjs
       - name: Java and TypeScript parity
         run: npm run parity
-      - name: Release artifacts
-        run: mvn -f packages/java/pom.xml -B -ntp -Prelease -Dgpg.skip=true -DskipTests verify
 
   build-native-runtimes:
     needs: verify-release
@@ -377,19 +377,28 @@ jobs:
           -pl gmkit-bom,gmkit,gmkit-sm9 -am
           "-DaltDeploymentRepository=release::file://${{ runner.temp }}/signed-maven-release"
           deploy
-      - name: Verify signed artifacts
-        run: >
-          node scripts/audit-maven-release.mjs
-          --repository "${{ runner.temp }}/signed-maven-release"
-          --version "${{ needs.verify-release.outputs.version }}"
-          --gmssl-commit "$GMSSL_COMMIT"
-          --require-signatures
-      - name: Publish to Maven Central
+      - name: Verify signed artifacts and record reproducible JAR hashes
+        shell: bash
+        run: |
+          node scripts/audit-maven-release.mjs \
+            --repository "${{ runner.temp }}/signed-maven-release" \
+            --version "${{ needs.verify-release.outputs.version }}" \
+            --gmssl-commit "$GMSSL_COMMIT" \
+            --require-signatures
+          sha256sum \
+            "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}.jar" \
+            "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}-sources.jar" \
+            "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" \
+            "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}-sources.jar" \
+            > "${{ runner.temp }}/audited-jars.sha256"
+      - name: Publish to Maven Central and verify bit-for-bit reproducible JARs
+        shell: bash
         env:
           CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: >
-          mvn -f packages/java/pom.xml -B -ntp
-          -Psm9-runtime-bundle,release,central-publish
-          -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9 -am deploy
+        run: |
+          mvn -f packages/java/pom.xml -B -ntp \
+            -Psm9-runtime-bundle,release,central-publish \
+            -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9 -am deploy
+          sha256sum -c "${{ runner.temp }}/audited-jars.sha256"

@@ -5,8 +5,8 @@ import org.bouncycastle.crypto.macs.HMac;
 import org.bouncycastle.crypto.params.KeyParameter;
 
 /**
- * Java 8 基线 SHA-3 / HMAC-SHA3 桥接实现（BouncyCastle 回退层）。
- * 在 JDK 9+ 与 JDK 25+ 运行时由 {@code META-INF/versions/9} 与 {@code META-INF/versions/25} 覆盖。
+ * Java 8~20 基线 SHA-3 / HMAC-SHA3 桥接实现（BouncyCastle 回退层）。
+ * 在 JDK 21+ 与 JDK 25+ 运行时分别由 {@code META-INF/versions/21} 与 {@code META-INF/versions/25} 覆盖。
  */
 final class Sha3JcaBridge {
 

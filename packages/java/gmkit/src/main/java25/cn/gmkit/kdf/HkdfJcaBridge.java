@@ -1,19 +1,24 @@
 package cn.gmkit.kdf;
 
 import javax.crypto.KDF;
-import javax.crypto.SecretKey;
 import javax.crypto.spec.HKDFParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.GeneralSecurityException;
 
 /**
- * JDK 25+ Multi-Release HKDF 桥接实现（JEP 510 JVM 原生 {@link KDF} API，覆盖 SHA-256/384/512）。
+ * JDK 25+ Multi-Release HKDF 桥接实现（JEP 510 JVM 原生 {@link KDF} API，覆盖 SHA-256/384/512，
+ * 若受限 Provider 抛出 {@link java.security.ProviderException} 等异常则返回 {@code null} 无缝回退 BouncyCastle）。
  */
 final class HkdfJcaBridge {
 
     private HkdfJcaBridge() {
     }
 
+    /**
+     * 返回当前激活的 Multi-Release 后端标识（供打包 JAR 运行时诊断与集成测试校验）。
+     *
+     * @return 当前激活的后端标识字符串
+     */
     static String activeBackend() {
         return "JCA-JDK25";
     }
@@ -38,11 +43,9 @@ final class HkdfJcaBridge {
         }
         try {
             KDF kdf = KDF.getInstance(alg);
-            SecretKey prk = kdf.deriveKey(
-                "Generic",
+            return kdf.deriveData(
                 HKDFParameterSpec.ofExtract().addIKM(ikm).addSalt(effectiveSalt).extractOnly());
-            return prk.getEncoded();
-        } catch (GeneralSecurityException | IllegalArgumentException ignored) {
+        } catch (GeneralSecurityException | RuntimeException ignored) {
             return null;
         }
     }
@@ -56,7 +59,7 @@ final class HkdfJcaBridge {
             KDF kdf = KDF.getInstance(alg);
             return kdf.deriveData(
                 HKDFParameterSpec.expandOnly(new SecretKeySpec(prk, "Generic"), safeInfo, length));
-        } catch (GeneralSecurityException | IllegalArgumentException ignored) {
+        } catch (GeneralSecurityException | RuntimeException ignored) {
             return null;
         }
     }
@@ -73,7 +76,7 @@ final class HkdfJcaBridge {
                     .addIKM(ikm)
                     .addSalt(effectiveSalt)
                     .thenExpand(safeInfo, length));
-        } catch (GeneralSecurityException | IllegalArgumentException ignored) {
+        } catch (GeneralSecurityException | RuntimeException ignored) {
             return null;
         }
     }

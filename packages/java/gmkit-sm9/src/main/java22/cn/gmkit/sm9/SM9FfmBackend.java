@@ -23,6 +23,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 final class SM9FfmBackend implements SM9Backend {
 
     static final String VERSION = "GmKit SM9 FFM (GmSSL 3.1.1)";
+    /** GmSSL SM9 DER 签名约 104~107 字节，预留 128 字节安全输出缓冲上限。 */
     private static final int SM9_MAX_SIGNATURE_SIZE = 128;
 
     private final boolean available;
@@ -76,17 +77,7 @@ final class SM9FfmBackend implements SM9Backend {
         MethodHandle encrypt = null, decrypt = null;
 
         try {
-            Path[] paths = SM9NativeLoader.prepareLibraryPathsForFfm();
-            Arena global = Arena.global();
-            if (paths[0] != null) {
-                SymbolLookup.libraryLookup(paths[0], global);
-            }
-            SymbolLookup lookup = SymbolLookup.libraryLookup(paths[1], global);
-            if (lookup.find("gmkit_sm9_sign_master_key_generate").isEmpty()) {
-                missingSymbols = true;
-                throw new SM9Exception("已加载的 gmkitsm9 动态库未包含 0.10.3+ FFM C-ABI 符号 / "
-                    + "loaded gmkitsm9 library lacks gmkit_sm9_* FFM C-ABI symbols");
-            }
+            SymbolLookup lookup = openVerifiedLookup();
 
             Linker linker = Linker.nativeLinker();
             FunctionDescriptor fdGen = FunctionDescriptor.of(JAVA_LONG);
@@ -147,6 +138,9 @@ final class SM9FfmBackend implements SM9Backend {
             encrypt = bind(linker, lookup, "gmkit_sm9_encrypt", fdIbe);
             decrypt = bind(linker, lookup, "gmkit_sm9_decrypt", fdIbe);
             ok = true;
+        } catch (MissingCAbiSymbolsException ex) {
+            missingSymbols = true;
+            err = ex;
         } catch (SM9Exception ex) {
             err = ex;
         } catch (RuntimeException ex) {
@@ -190,6 +184,61 @@ final class SM9FfmBackend implements SM9Backend {
         this.mhEncKeyInfoDecryptFromPem = encKeyDecPem;
         this.mhEncrypt = encrypt;
         this.mhDecrypt = decrypt;
+    }
+
+    private static final class MissingCAbiSymbolsException extends SM9Exception {
+        MissingCAbiSymbolsException(String message) {
+            super(message);
+        }
+    }
+
+    private static SymbolLookup openVerifiedLookup() {
+        // 1. 显式路径优先且失败即报错（禁止静默回退）。
+        Path[] explicit = SM9NativeLoader.resolveExplicitPathsForFfm();
+        if (explicit != null) {
+            return lookupPair(explicit);
+        }
+
+        // 2. 优先加载经过 SHA-256 校验的 JAR 内置资源，防止 PATH / java.library.path 未校验库劫持。
+        SM9UnsupportedPlatformException unbundledError;
+        try {
+            Path[] bundled = SM9NativeLoader.extractBundledPathsForFfm();
+            return lookupPair(bundled);
+        } catch (SM9UnsupportedPlatformException ex) {
+            unbundledError = ex;
+        }
+
+        // 3. JAR 未内置当前平台资源时（如本地开发/其他架构系统预装），尝试非当前工作目录的绝对 java.library.path。
+        Path[] systemPaths = SM9NativeLoader.findSystemLibraryPathsForFfm();
+        if (systemPaths == null) {
+            throw unbundledError;
+        }
+        try {
+            return lookupPair(systemPaths);
+        } catch (SM9Exception ex) {
+            ex.addSuppressed(unbundledError);
+            throw ex;
+        }
+    }
+
+    private static SymbolLookup lookupPair(Path[] paths) {
+        try {
+            Arena global = Arena.global();
+            if (paths[0] != null) {
+                SymbolLookup.libraryLookup(paths[0], global);
+            }
+            SymbolLookup lookup = SymbolLookup.libraryLookup(paths[1], global);
+            if (lookup.find("gmkit_sm9_sign_master_key_generate").isEmpty()) {
+                throw new MissingCAbiSymbolsException(
+                    "已加载的 gmkitsm9 动态库未包含 0.10.3+ FFM C-ABI 符号 / "
+                        + "loaded gmkitsm9 library lacks gmkit_sm9_* FFM C-ABI symbols");
+            }
+            return lookup;
+        } catch (SM9Exception ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
+        }
     }
 
     private static MethodHandle bind(Linker linker, SymbolLookup lookup, String name, FunctionDescriptor fd) {
@@ -247,6 +296,9 @@ final class SM9FfmBackend implements SM9Backend {
     }
 
     private static int invokeEncryptToPem(MethodHandle mh, long handle, byte[] passUtf8, byte[] fileUtf8) {
+        if (passUtf8 == null || passUtf8.length == 0 || fileUtf8 == null || fileUtf8.length == 0) {
+            return 0;
+        }
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment passSeg = arena.allocateFrom(JAVA_BYTE, passUtf8);
             MemorySegment fileSeg = arena.allocateFrom(JAVA_BYTE, fileUtf8);
@@ -262,6 +314,9 @@ final class SM9FfmBackend implements SM9Backend {
     }
 
     private static long invokeDecryptFromPem(MethodHandle mh, byte[] passUtf8, byte[] fileUtf8) {
+        if (passUtf8 == null || passUtf8.length == 0 || fileUtf8 == null || fileUtf8.length == 0) {
+            return 0L;
+        }
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment passSeg = arena.allocateFrom(JAVA_BYTE, passUtf8);
             MemorySegment fileSeg = arena.allocateFrom(JAVA_BYTE, fileUtf8);
@@ -277,6 +332,9 @@ final class SM9FfmBackend implements SM9Backend {
     }
 
     private static int invokePubToPem(MethodHandle mh, long handle, byte[] fileUtf8) {
+        if (fileUtf8 == null || fileUtf8.length == 0) {
+            return 0;
+        }
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment fileSeg = arena.allocateFrom(JAVA_BYTE, fileUtf8);
             return (int) mh.invokeExact(handle, fileSeg, (long) fileUtf8.length);
@@ -286,6 +344,9 @@ final class SM9FfmBackend implements SM9Backend {
     }
 
     private static long invokePubFromPem(MethodHandle mh, byte[] fileUtf8) {
+        if (fileUtf8 == null || fileUtf8.length == 0) {
+            return 0L;
+        }
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment fileSeg = arena.allocateFrom(JAVA_BYTE, fileUtf8);
             return (long) mh.invokeExact(fileSeg, (long) fileUtf8.length);

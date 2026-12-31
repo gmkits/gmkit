@@ -1,13 +1,16 @@
 package cn.gmkit.sm9;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
@@ -62,7 +65,14 @@ final class SM9PurePrimitives {
     static final String PEM_ENC_PRIVATE_KEY = "ENCRYPTED SM9 ENC PRIVATE KEY";
 
     private static final int PBKDF2_DEFAULT_ITERATIONS = 65536;
-    private static final int PBKDF2_MAX_ITERATIONS = 10_000_000;
+    /** PBKDF2 迭代上限（1,000,000 次，防止恶意构造超大迭代参数导致单请求 CPU / 虚拟线程载体阻塞）。 */
+    private static final int PBKDF2_MAX_ITERATIONS = 1_000_000;
+    /** 对齐 GmSSL SM9_MAX_ENCED_PRIVATE_KEY_INFO_SIZE，限制密文区字节上限。 */
+    private static final int MAX_ENCRYPTED_PRIVATE_KEY_INFO_BYTES = 512;
+    /** 对齐 GmSSL SM9_MAX_PRIVATE_KEY_SIZE（含主密钥标量或 G2 私钥 + 主公钥的 DER 序列上限）。 */
+    private static final int MAX_INNER_PRIVATE_KEY_BYTES = 204;
+    /** PEM 文本文件最大允许读取字节数（写入读入前先通过 Files.size 拦截超大文件防 OOM）。 */
+    private static final long MAX_PEM_FILE_BYTES = 16384L;
 
     private static final int[] SM4_FK = new int[]{
         0xa3b1bac6, 0x56aa3350, 0x677d9197, 0xb27022dc
@@ -125,6 +135,7 @@ final class SM9PurePrimitives {
     static final class Sm3State {
         private final int[] v = new int[8];
         private final byte[] buf = new byte[64];
+        private final int[] w = new int[68];
         private int bufOff;
         private long byteCount;
 
@@ -133,6 +144,10 @@ final class SM9PurePrimitives {
         }
 
         Sm3State(Sm3State other) {
+            copyFrom(other);
+        }
+
+        void copyFrom(Sm3State other) {
             System.arraycopy(other.v, 0, this.v, 0, 8);
             System.arraycopy(other.buf, 0, this.buf, 0, 64);
             this.bufOff = other.bufOff;
@@ -156,6 +171,7 @@ final class SM9PurePrimitives {
         void wipe() {
             Arrays.fill(v, 0);
             Arrays.fill(buf, (byte) 0);
+            Arrays.fill(w, 0);
             bufOff = 0;
             byteCount = 0L;
         }
@@ -194,6 +210,12 @@ final class SM9PurePrimitives {
         }
 
         byte[] finish() {
+            byte[] out = new byte[32];
+            finishInto(out, 0);
+            return out;
+        }
+
+        void finishInto(byte[] out, int outOff) {
             long bitLen = byteCount << 3;
             update((byte) 0x80);
             while (bufOff != 56) {
@@ -203,16 +225,13 @@ final class SM9PurePrimitives {
                 buf[56 + (7 - i)] = (byte) (bitLen >>> (i * 8));
             }
             compress(buf, 0);
-            byte[] out = new byte[32];
             for (int i = 0; i < 8; i++) {
-                putBe32(out, i * 4, v[i]);
+                putBe32(out, outOff + i * 4, v[i]);
             }
             reset();
-            return out;
         }
 
         private void compress(byte[] block, int off) {
-            int[] w = new int[68];
             for (int i = 0; i < 16; i++) {
                 w[i] = getBe32(block, off + i * 4);
             }
@@ -292,22 +311,67 @@ final class SM9PurePrimitives {
     }
 
     static byte[] pbkdf2HmacSm3(byte[] password, byte[] salt, int iterations, int dkLen) {
+        byte[] kBlock = new byte[64];
+        if (password.length > 64) {
+            Sm3State kh = new Sm3State();
+            kh.update(password, 0, password.length);
+            kh.finishInto(kBlock, 0);
+            kh.wipe();
+        } else {
+            System.arraycopy(password, 0, kBlock, 0, password.length);
+        }
+
+        byte[] pad = new byte[64];
+        Sm3State ipadBase = new Sm3State();
+        for (int i = 0; i < 64; i++) {
+            pad[i] = (byte) (kBlock[i] ^ 0x36);
+        }
+        ipadBase.update(pad, 0, 64);
+
+        Sm3State opadBase = new Sm3State();
+        for (int i = 0; i < 64; i++) {
+            pad[i] = (byte) (kBlock[i] ^ 0x5c);
+        }
+        opadBase.update(pad, 0, 64);
+        Arrays.fill(kBlock, (byte) 0);
+        Arrays.fill(pad, (byte) 0);
+
         int blocks = (dkLen + 31) / 32;
         byte[] out = new byte[blocks * 32];
         byte[] saltCtr = new byte[salt.length + 4];
         System.arraycopy(salt, 0, saltCtr, 0, salt.length);
 
-        for (int i = 1; i <= blocks; i++) {
-            putBe32(saltCtr, salt.length, i);
-            byte[] u = hmacSm3(password, 0, password.length, saltCtr, 0, saltCtr.length);
-            byte[] t = u.clone();
-            for (int c = 1; c < iterations; c++) {
-                u = hmacSm3(password, 0, password.length, u, 0, 32);
-                for (int k = 0; k < 32; k++) {
-                    t[k] ^= u[k];
+        Sm3State work = new Sm3State();
+        byte[] u = new byte[32];
+        byte[] t = new byte[32];
+        try {
+            for (int i = 1; i <= blocks; i++) {
+                putBe32(saltCtr, salt.length, i);
+                work.copyFrom(ipadBase);
+                work.update(saltCtr, 0, saltCtr.length);
+                work.finishInto(u, 0);
+                work.copyFrom(opadBase);
+                work.update(u, 0, 32);
+                work.finishInto(u, 0);
+
+                System.arraycopy(u, 0, t, 0, 32);
+                for (int c = 1; c < iterations; c++) {
+                    work.copyFrom(ipadBase);
+                    work.update(u, 0, 32);
+                    work.finishInto(u, 0);
+                    work.copyFrom(opadBase);
+                    work.update(u, 0, 32);
+                    work.finishInto(u, 0);
+                    for (int k = 0; k < 32; k++) {
+                        t[k] ^= u[k];
+                    }
                 }
+                System.arraycopy(t, 0, out, (i - 1) * 32, 32);
             }
-            System.arraycopy(t, 0, out, (i - 1) * 32, 32);
+        } finally {
+            ipadBase.wipe();
+            opadBase.wipe();
+            work.wipe();
             Arrays.fill(u, (byte) 0);
             Arrays.fill(t, (byte) 0);
         }
@@ -469,21 +533,22 @@ final class SM9PurePrimitives {
     // -----------------------------------------------------------------
 
     static byte[] derTlv(int tag, byte[] content) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(content.length + 6);
-        out.write(tag);
         int len = content.length;
+        int hdrLen = len < 128 ? 2 : (len < 256 ? 3 : 4);
+        byte[] out = new byte[hdrLen + len];
+        out[0] = (byte) tag;
         if (len < 128) {
-            out.write(len);
+            out[1] = (byte) len;
         } else if (len < 256) {
-            out.write(0x81);
-            out.write(len);
+            out[1] = (byte) 0x81;
+            out[2] = (byte) len;
         } else {
-            out.write(0x82);
-            out.write((len >>> 8) & 0xff);
-            out.write(len & 0xff);
+            out[1] = (byte) 0x82;
+            out[2] = (byte) ((len >>> 8) & 0xff);
+            out[3] = (byte) (len & 0xff);
         }
-        out.write(content, 0, content.length);
-        return out.toByteArray();
+        System.arraycopy(content, 0, out, hdrLen, len);
+        return out;
     }
 
     static byte[] derSeq(byte[]... elements) {
@@ -523,7 +588,6 @@ final class SM9PurePrimitives {
         if (value >= 0 && value < 128) {
             return new byte[]{0x02, 0x01, (byte) value};
         }
-        ByteArrayOutputStream tmp = new ByteArrayOutputStream(5);
         int v = value;
         byte[] bytes = new byte[4];
         int count = 0;
@@ -533,11 +597,10 @@ final class SM9PurePrimitives {
             count++;
         }
         int start = 4 - count;
-        if ((bytes[start] & 0x80) != 0) {
-            tmp.write(0x00);
-        }
-        tmp.write(bytes, start, count);
-        return derTlv(0x02, tmp.toByteArray());
+        boolean padZero = (bytes[start] & 0x80) != 0;
+        byte[] content = new byte[count + (padZero ? 1 : 0)];
+        System.arraycopy(bytes, start, content, padZero ? 1 : 0, count);
+        return derTlv(0x02, content);
     }
 
     /**
@@ -579,7 +642,7 @@ final class SM9PurePrimitives {
             return pos < end ? (buf[pos] & 0xff) : -1;
         }
 
-        private byte[] readTagValue(int expectedTag) throws IOException {
+        private int readTagLength(int expectedTag) throws IOException {
             if (pos >= end || (buf[pos] & 0xff) != expectedTag) {
                 throw new IOException("Unexpected DER tag");
             }
@@ -610,14 +673,29 @@ final class SM9PurePrimitives {
             if (len < 0 || pos + len > end) {
                 throw new IOException("DER value exceeds parent boundary");
             }
+            return len;
+        }
+
+        private byte[] readTagValue(int expectedTag) throws IOException {
+            int len = readTagLength(expectedTag);
             byte[] slice = Arrays.copyOfRange(buf, pos, pos + len);
             pos += len;
             return slice;
         }
 
         DerReader readSequence() throws IOException {
-            byte[] body = readTagValue(0x30);
-            return new DerReader(body, 0, body.length);
+            // 零拷贝共享底层数组，使外层 finally 擦除明文 DER 时完整覆盖全部子序列视图。
+            int len = readTagLength(0x30);
+            int start = pos;
+            pos += len;
+            return new DerReader(buf, start, start + len);
+        }
+
+        void readNull() throws IOException {
+            int len = readTagLength(0x05);
+            if (len != 0) {
+                throw new IOException("Invalid DER NULL length");
+            }
         }
 
         byte[] readOid() throws IOException {
@@ -633,11 +711,13 @@ final class SM9PurePrimitives {
         }
 
         byte[] readBitOctets() throws IOException {
-            byte[] raw = readTagValue(0x03);
-            if (raw.length < 2 || raw[0] != 0x00) {
+            int len = readTagLength(0x03);
+            if (len < 2 || buf[pos] != 0x00) {
                 throw new IOException("Invalid BIT STRING unused bits");
             }
-            return Arrays.copyOfRange(raw, 1, raw.length);
+            byte[] slice = Arrays.copyOfRange(buf, pos + 1, pos + len);
+            pos += len;
+            return slice;
         }
 
         int readSmallInt() throws IOException {
@@ -685,10 +765,12 @@ final class SM9PurePrimitives {
         byte[] algSeq = paramOidOrNull != null
             ? derSeq(derOid(algOid), derOid(paramOidOrNull))
             : derSeq(derOid(algOid));
+        byte[] wrappedInner = derOctetString(innerPrivateKeyDer);
         byte[] privateKeyInfo = derSeq(
             derSmallInt(0),
             algSeq,
-            derOctetString(innerPrivateKeyDer));
+            wrappedInner);
+        Arrays.fill(wrappedInner, (byte) 0);
 
         byte[] salt = new byte[16];
         byte[] iv = new byte[16];
@@ -730,7 +812,7 @@ final class SM9PurePrimitives {
             DerReader pbes2Alg = epki.readSequence();
             byte[] encryptedData = epki.readOctetString();
             if (!epki.isAtEnd() || encryptedData.length == 0 || (encryptedData.length % 16) != 0
-                || encryptedData.length > 512) {
+                || encryptedData.length > MAX_ENCRYPTED_PRIVATE_KEY_INFO_BYTES) {
                 return null;
             }
 
@@ -769,6 +851,10 @@ final class SM9PurePrimitives {
             if (pbkdf2Params.peekTag() == 0x30) {
                 DerReader prfSeq = pbkdf2Params.readSequence();
                 byte[] prfOid = prfSeq.readOid();
+                if (!prfSeq.isAtEnd()) {
+                    // 兼容 RFC 8018 标准 AlgorithmIdentifier 显式携带 ASN.1 NULL (05 00) 参数的编码。
+                    prfSeq.readNull();
+                }
                 if (!prfSeq.isAtEnd() || !Arrays.equals(prfOid, OID_HMAC_SM3)) {
                     return null;
                 }
@@ -809,7 +895,7 @@ final class SM9PurePrimitives {
                 return null;
             }
             byte[] innerKey = pki.readOctetString();
-            if (!pki.isAtEnd() || innerKey.length == 0 || innerKey.length > 204) {
+            if (!pki.isAtEnd() || innerKey.length == 0 || innerKey.length > MAX_INNER_PRIVATE_KEY_BYTES) {
                 Arrays.fill(innerKey, (byte) 0);
                 return null;
             }
@@ -866,10 +952,12 @@ final class SM9PurePrimitives {
             sb.append(b64, i, Math.min(i + 64, b64.length())).append('\n');
         }
         sb.append("-----END ").append(label).append("-----\n");
+        byte[] pemBytes = sb.toString().getBytes(StandardCharsets.US_ASCII);
         try {
-            Files.write(path, sb.toString().getBytes(StandardCharsets.US_ASCII));
             if (privateWrite) {
-                restrictOwnerReadWrite(path);
+                writePrivateOwnerOnlyFile(path, pemBytes);
+            } else {
+                Files.write(path, pemBytes);
             }
             return 1;
         } catch (IOException | RuntimeException ex) {
@@ -877,13 +965,24 @@ final class SM9PurePrimitives {
         }
     }
 
-    private static void restrictOwnerReadWrite(Path path) {
+    private static void writePrivateOwnerOnlyFile(Path path, byte[] bytes) throws IOException {
+        Set<PosixFilePermission> perms = EnumSet.of(
+            PosixFilePermission.OWNER_READ,
+            PosixFilePermission.OWNER_WRITE);
         try {
-            Set<PosixFilePermission> perms = EnumSet.of(
-                PosixFilePermission.OWNER_READ,
-                PosixFilePermission.OWNER_WRITE);
-            Files.setPosixFilePermissions(path, perms);
-        } catch (UnsupportedOperationException | IOException ignored) {
+            // 在支持 POSIX 属性的文件系统上以 0600 权限原子创建/截断，消除先 0644 创建再 chmod 的竞争窗口。
+            try (SeekableByteChannel ch = Files.newByteChannel(
+                    path,
+                    EnumSet.of(StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE),
+                    PosixFilePermissions.asFileAttribute(perms))) {
+                Files.setPosixFilePermissions(path, perms);
+                ByteBuffer buf = ByteBuffer.wrap(bytes);
+                while (buf.hasRemaining()) {
+                    ch.write(buf);
+                }
+            }
+        } catch (UnsupportedOperationException ignored) {
+            Files.write(path, bytes);
             File f = path.toFile();
             f.setReadable(false, false);
             f.setWritable(false, false);
@@ -898,9 +997,18 @@ final class SM9PurePrimitives {
             return null;
         }
         try {
-            byte[] raw = Files.readAllBytes(path);
-            if (raw.length > 16384) {
+            if (Files.size(path) > MAX_PEM_FILE_BYTES) {
                 return null;
+            }
+            byte[] raw = Files.readAllBytes(path);
+            if (raw.length > MAX_PEM_FILE_BYTES) {
+                return null;
+            }
+            for (byte b : raw) {
+                int v = b & 0xff;
+                if (v != '\r' && v != '\n' && v != '\t' && (v < 0x20 || v > 0x7e)) {
+                    return null;
+                }
             }
             String text = new String(raw, StandardCharsets.US_ASCII).trim();
             String begin = "-----BEGIN " + label + "-----";
@@ -914,11 +1022,24 @@ final class SM9PurePrimitives {
             if (endIdx < 0) {
                 return null;
             }
-            String base64Body = text.substring(bodyStart, endIdx).trim();
-            if (base64Body.isEmpty()) {
+            String base64Body = text.substring(bodyStart, endIdx);
+            StringBuilder compactB64 = new StringBuilder(base64Body.length());
+            for (int i = 0; i < base64Body.length(); i++) {
+                char ch = base64Body.charAt(i);
+                if (ch == '\r' || ch == '\n' || ch == ' ' || ch == '\t') {
+                    continue;
+                }
+                if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                    || (ch >= '0' && ch <= '9') || ch == '+' || ch == '/' || ch == '=') {
+                    compactB64.append(ch);
+                } else {
+                    return null;
+                }
+            }
+            if (compactB64.length() == 0) {
                 return null;
             }
-            byte[] decoded = Base64.getMimeDecoder().decode(base64Body);
+            byte[] decoded = Base64.getDecoder().decode(compactB64.toString());
             return (decoded.length > 0 && decoded.length <= maxDerLength) ? decoded : null;
         } catch (IOException | IllegalArgumentException ex) {
             return null;

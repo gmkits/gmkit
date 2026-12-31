@@ -12,7 +12,7 @@
 
     <artifactId>gmkit-sm9</artifactId>
     <name>GMKit SM9</name>
-    <description>GMKit SM9 Java API，通过 JNI 桥接 GmSSL，并在单一 JAR 中提供多平台 native runtime</description>
+    <description>GMKit SM9 标识密码模块（Multi-Release JAR）：支持 JDK 8~21 五平台 JNI、JDK 22+ Project Panama FFM C-ABI 与零警告 Pure-Java 三通道运行时</description>
 
     <dependencies>
         <dependency>
@@ -75,6 +75,25 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>animal-sniffer-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>verify-packaged-sm9-mr-jar</id>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                        <configuration>
+                            <argLine></argLine>
+                            <includes>
+                                <include>**/SM9ZeroWarningProcessTest.java</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
@@ -157,8 +176,26 @@
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
-                            <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+                            <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
                         </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>verify-packaged-sm9-mr-jar</id>
+                                <configuration>
+                                    <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
+                                    <includes>
+                                        <include>**/SM9ZeroWarningProcessTest.java</include>
+                                        <include>**/SM9MasterKeyPemTest.java</include>
+                                        <include>**/SM9SignTest.java</include>
+                                        <include>**/SM9EncTest.java</include>
+                                    </includes>
+                                </configuration>
+                            </execution>
+                        </executions>
                     </plugin>
                 </plugins>
             </build>
@@ -230,13 +267,57 @@
                 <plugins>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-source-plugin</artifactId>
+                        <artifactId>maven-resources-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>stage-mr-sources</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>copy-resources</goal>
+                                </goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.directory}/sources-staging</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java</directory>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java9</directory>
+                                            <targetPath>META-INF/versions/9</targetPath>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/java22</directory>
+                                            <targetPath>META-INF/versions/22</targetPath>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/src/main/resources</directory>
+                                        </resource>
+                                        <resource>
+                                            <directory>${project.basedir}/..</directory>
+                                            <includes>
+                                                <include>LICENSE</include>
+                                            </includes>
+                                            <targetPath>META-INF</targetPath>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
                         <executions>
                             <execution>
                                 <id>attach-sources</id>
+                                <phase>package</phase>
                                 <goals>
-                                    <goal>jar-no-fork</goal>
+                                    <goal>jar</goal>
                                 </goals>
+                                <configuration>
+                                    <classifier>sources</classifier>
+                                    <classesDirectory>${project.build.directory}/sources-staging</classesDirectory>
+                                </configuration>
                             </execution>
                         </executions>
                     </plugin>
