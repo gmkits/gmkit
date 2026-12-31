@@ -4,7 +4,8 @@ import cn.gmkit.sm9.SM9PureMath.Fp12;
 import cn.gmkit.sm9.SM9PureMath.G1Point;
 import cn.gmkit.sm9.SM9PureMath.G2Point;
 import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
-import cn.gmkit.sm9.SM9PurePrimitives.Sm3State;
+import org.bouncycastle.crypto.digests.SM3Digest;
+import org.bouncycastle.util.BigIntegers;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -14,14 +15,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 零外部依赖的纯 Java SM9（GM/T 0044.1~4-2025、GM/T 0044.5-2016 / GB/T 38635.1~2-2020）后端实现。
- * <p>
- * 用于在 JDK 22/24/25+ 未显式开启 {@code --enable-native-access} 或在未内置原生库的架构上实现 100% 零受限方法警告运行，
- * 并在所有签名、IBE 密文与 GmSSL PKCS#8 PBES2 加密/公开 PEM 格式上与原生后端逐字节互通。
+ * GMKit 负责 SM9 协议、身份和编码，底层运算通过 Bouncy Castle 轻量 API 执行。
+ * 不注册全局 JCA 提供者，也不需要原生访问权限。
  */
 final class SM9PureBackend implements SM9Backend {
 
-    static final String VERSION = "GmKit SM9 Pure-Java (GM/T 0044-2025)";
+    static final String VERSION = "GmKit SM9 Pure-Java (BC, GM/T 0044-2025)";
     /** 加密私钥 PEM 解码后允许的 EncryptedPrivateKeyInfo DER 最大字节数。 */
     private static final int MAX_ENCRYPTED_KEY_PEM_DER = 1024;
     /** 公开主密钥 PEM 解码后允许的 DER 最大字节数（G2 未压缩点 129B + SEQUENCE/BIT STRING 头 < 512B）。 */
@@ -161,7 +160,7 @@ final class SM9PureBackend implements SM9Backend {
     }
 
     private static final class SignCtxState {
-        final Sm3State sm3 = new Sm3State();
+        final SM3Digest sm3 = new SM3Digest();
         boolean initialized;
 
         void init() {
@@ -171,7 +170,7 @@ final class SM9PureBackend implements SM9Backend {
         }
 
         void wipe() {
-            sm3.wipe();
+            sm3.reset();
             initialized = false;
         }
     }
@@ -222,42 +221,31 @@ final class SM9PureBackend implements SM9Backend {
     }
 
     private static BigInteger hash1(byte[] id, byte hid) {
-        byte[] ha = new byte[64];
-        byte[] ct = new byte[]{0, 0, 0, 1};
-        Sm3State s1 = new Sm3State();
-        s1.update(HASH1_PREFIX);
-        s1.update(id, 0, id.length);
-        s1.update(hid);
-        s1.update(ct, 0, 4);
-        System.arraycopy(s1.finish(), 0, ha, 0, 32);
-
-        ct[3] = 2;
-        Sm3State s2 = new Sm3State();
-        s2.update(HASH1_PREFIX);
-        s2.update(id, 0, id.length);
-        s2.update(hid);
-        s2.update(ct, 0, 4);
-        System.arraycopy(s2.finish(), 0, ha, 32, 32);
-
-        BigInteger h1 = fnFromHash40(ha);
-        Arrays.fill(ha, (byte) 0);
-        return h1;
+        SM3Digest prefix = new SM3Digest();
+        prefix.update(HASH1_PREFIX);
+        prefix.update(id, 0, id.length);
+        prefix.update(hid);
+        return hashToScalar(prefix);
     }
 
-    private static BigInteger hash2FromCtx(Sm3State msgPrefixCtx, byte[] w384) {
-        Sm3State c1 = new Sm3State(msgPrefixCtx);
-        c1.update(w384, 0, w384.length);
-        Sm3State c2 = new Sm3State(c1);
+    private static BigInteger hash2FromCtx(SM3Digest msgPrefixCtx, byte[] w384) {
+        SM3Digest prefix = new SM3Digest(msgPrefixCtx);
+        prefix.update(w384, 0, w384.length);
+        return hashToScalar(prefix);
+    }
 
+    private static BigInteger hashToScalar(SM3Digest prefix) {
+        SM3Digest second = new SM3Digest(prefix);
         byte[] ha = new byte[64];
-        c1.update(new byte[]{0, 0, 0, 1}, 0, 4);
-        System.arraycopy(c1.finish(), 0, ha, 0, 32);
-        c2.update(new byte[]{0, 0, 0, 2}, 0, 4);
-        System.arraycopy(c2.finish(), 0, ha, 32, 32);
-
-        BigInteger h2 = fnFromHash40(ha);
-        Arrays.fill(ha, (byte) 0);
-        return h2;
+        try {
+            prefix.update(new byte[]{0, 0, 0, 1}, 0, 4);
+            prefix.doFinal(ha, 0);
+            second.update(new byte[]{0, 0, 0, 2}, 0, 4);
+            second.doFinal(ha, 32);
+            return fnFromHash40(ha);
+        } finally {
+            Arrays.fill(ha, (byte) 0);
+        }
     }
 
     // -----------------------------------------------------------------
@@ -416,11 +404,11 @@ final class SM9PureBackend implements SM9Backend {
             return 0L;
         }
         BigInteger ks = new BigInteger(1, state.ksBytes);
-        BigInteger t1 = hash1(idUtf8, HID_SIGN).add(ks).mod(SM9PureMath.N);
+        BigInteger t1 = BigIntegers.modAdd(SM9PureMath.N, hash1(idUtf8, HID_SIGN), ks);
         if (t1.signum() == 0) {
             return 0L;
         }
-        BigInteger t2 = ks.multiply(t1.modInverse(SM9PureMath.N)).mod(SM9PureMath.N);
+        BigInteger t2 = BigIntegers.modMult(SM9PureMath.N, ks, BigIntegers.modOddInverse(SM9PureMath.N, t1));
         G1Point ds = SM9PureMath.P1.mul(t2);
         long h = nextHandle.incrementAndGet();
         signKeys.put(Long.valueOf(h), new SignKeyState(ds, state.ppubs));
@@ -575,7 +563,7 @@ final class SM9PureBackend implements SM9Backend {
             } finally {
                 Arrays.fill(wBytes, (byte) 0);
             }
-            l = r.subtract(h).mod(SM9PureMath.N);
+            l = BigIntegers.modSubtract(SM9PureMath.N, r, h);
             if (l.signum() != 0) {
                 break;
             }
@@ -798,11 +786,11 @@ final class SM9PureBackend implements SM9Backend {
             return 0L;
         }
         BigInteger ke = new BigInteger(1, state.keBytes);
-        BigInteger t1 = hash1(idUtf8, hid).add(ke).mod(SM9PureMath.N);
+        BigInteger t1 = BigIntegers.modAdd(SM9PureMath.N, hash1(idUtf8, hid), ke);
         if (t1.signum() == 0) {
             return 0L;
         }
-        BigInteger t2 = ke.multiply(t1.modInverse(SM9PureMath.N)).mod(SM9PureMath.N);
+        BigInteger t2 = BigIntegers.modMult(SM9PureMath.N, ke, BigIntegers.modOddInverse(SM9PureMath.N, t1));
         G2Point de = SM9PureMath.P2.mul(t2);
         long h = nextHandle.incrementAndGet();
         encKeys.put(Long.valueOf(h), new EncKeyState(de, state.ppube));

@@ -1,5 +1,7 @@
 package cn.gmkit.sm9;
 
+import org.bouncycastle.crypto.digests.SM3Digest;
+
 import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
 
 import java.io.IOException;
@@ -154,13 +156,9 @@ final class SM9PureIbe {
             return hmacSm3(key, offset, 32, c2, 0, c2.length);
         }
         // 标准 SM3(C2 || K2)，前置 IV 也属于 C2。
-        Sm3State state = new Sm3State();
-        try {
-            state.update(c2, 0, c2.length);
-            state.update(key, offset, 32);
-            return state.finish();
-        } finally {
-            state.wipe();
-        }
+        SM3Digest state = new SM3Digest();
+        state.update(c2, 0, c2.length);
+        state.update(key, offset, 32);
+        return finishSm3(state);
     }
 }
