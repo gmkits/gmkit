@@ -23,3 +23,7 @@ getrandom = "0.4"
 
 [dev-dependencies]
 hex-literal = "1"
+
+[[bench]]
+name = "operations"
+harness = false
