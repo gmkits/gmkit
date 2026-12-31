@@ -40,8 +40,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: docs-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || 'docs-production-pipeline' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOCS_ARTIFACT_NAME: gmkit-docs-${{ github.run_id }}

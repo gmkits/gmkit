@@ -2,12 +2,14 @@ name: CI
 
 on:
   push:
+    branches: [main]
     paths:
       - 'packages/ts/**'
       - 'packages/java/**'
       - 'docs/**'
       - 'apps/gmkit-studio/**'
       - 'vectors/**'
+      - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ci.yml'
@@ -18,6 +20,7 @@ on:
       - 'docs/**'
       - 'apps/gmkit-studio/**'
       - 'vectors/**'
+      - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ci.yml'
@@ -28,7 +31,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ts:

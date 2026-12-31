@@ -64,5 +64,5 @@ npm test -w packages/ts -- test/interop-compliance.test.ts
 mvn -f packages/java/pom.xml -B -ntp -pl gmkit -Dtest=InteropComplianceTest test
 ```
 
-涉及 `vectors/**` 的变更会触发 `parity.yml`，并在 `ci.yml` 中覆盖两端测试。
+涉及 `vectors/**` 的变更会触发 `ci.yml`，在双端多版本矩阵中完整覆盖跨语言共享向量对账测试。
 case 数量会随版本增长，以 Java/TypeScript 门禁的实际输出为准，不应把某次计数写成解析器上限。

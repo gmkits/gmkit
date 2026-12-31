@@ -233,24 +233,29 @@ if (target === 'typescript') {
     '-am',
     '-DskipTests',
     '-Ddoclint=all',
-    '-Dmaven.javadoc.failOnWarnings=true',
+    // 历史不可变 tag 的 Javadoc 警告不可回写；latest 仍强制 warning-as-error。
+    `-Dmaven.javadoc.failOnWarnings=${channel === 'latest'}`,
     'org.apache.maven.plugins:maven-javadoc-plugin:3.7.0:aggregate',
   ], { cwd: sourceRoot });
 
   const generated = path.join(sourceRoot, 'packages', 'java', 'target', 'site', 'apidocs');
   await cp(generated, output, { recursive: true });
-  // OpenJDK/Temurin 不打包 Oracle 专有 DejaVu 字体，移除缺失的 @import 避免浏览器 404。
-  const dejavuCss = path.join(output, 'resources', 'fonts', 'dejavu.css');
-  const stylesheetPath = path.join(output, 'stylesheet.css');
-  try {
-    await stat(dejavuCss);
-  } catch {
+  // OpenJDK/Temurin 不打包 Oracle 专有 DejaVu 字体，移除缺失的 @import 避免浏览器 404（兼容 JDK 21 与 JDK 23/25 目录布局）。
+  for (const relCss of ['stylesheet.css', 'resource-files/stylesheet.css']) {
+    const stylesheetPath = path.join(output, ...relCss.split('/'));
+    const dejavuPath = relCss.startsWith('resource-files/')
+      ? path.join(output, 'resource-files', 'fonts', 'dejavu.css')
+      : path.join(output, 'resources', 'fonts', 'dejavu.css');
     try {
-      const css = await readFile(stylesheetPath, 'utf8');
-      const cleaned = css.replace(/^\s*@import\s+url\(['"]resources\/fonts\/dejavu\.css['"]\);\s*\r?\n?/m, '');
-      if (cleaned !== css) await writeFile(stylesheetPath, cleaned, 'utf8');
+      await stat(dejavuPath);
     } catch {
-      // ignore if stylesheet.css is absent
+      try {
+        const css = await readFile(stylesheetPath, 'utf8');
+        const cleaned = css.replace(/^\s*@import\s+url\(['"](?:resources\/)?fonts\/dejavu\.css['"]\);\s*\r?\n?/m, '');
+        if (cleaned !== css) await writeFile(stylesheetPath, cleaned, 'utf8');
+      } catch {
+        // ignore if stylesheet path does not exist for this JDK version
+      }
     }
   }
   for (const [relative, label] of [
