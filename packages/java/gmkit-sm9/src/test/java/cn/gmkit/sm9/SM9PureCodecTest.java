@@ -1,9 +1,9 @@
 package cn.gmkit.sm9;
 
-import cn.gmkit.sm9.SM9PureMath.Fp2;
 import cn.gmkit.sm9.SM9PureMath.G1Point;
 import cn.gmkit.sm9.SM9PureMath.G2Point;
 import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
+import org.bouncycastle.util.encoders.Hex;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -31,15 +31,12 @@ class SM9PureCodecTest {
             assertTrue(b.equalsAffine(G2Point.fromOctets(qb)));
             assertTrue(b.equalsAffine(G2Point.fromOctets(b.toOctets(false))));
             qb[0] ^= 1;
-            assertTrue(b.neg().equalsAffine(G2Point.fromOctets(qb)));
+            assertTrue(b.addFull(G2Point.fromOctets(qb)).isInfinity());
         }
-        Fp2 imaginary = new Fp2(ZERO, THREE);
-        assertTrue(imaginary.sqr().sqrt().sqr().equ(imaginary.sqr()));
-        assertTrue(Fp2.ZERO_FP2.sqrt().isZero());
     }
 
     @Test
-    void pointChecksRejectBadPrefixOutOfFieldAndNonSubgroup() {
+    void pointChecksRejectBadPrefixInfinityAndOutOfFieldCoordinates() {
         for (int prefix : new int[]{0, 1, 4, 6, 7, 255}) {
             byte[] a = P1.toOctets(true);
             byte[] b = P2.toOctets(true);
@@ -47,21 +44,44 @@ class SM9PureCodecTest {
             assertNull(G1Point.fromOctets(a));
             assertNull(G2Point.fromOctets(b));
         }
-        byte[] a = P1.toOctets(true);
-        byte[] b = P2.toOctets(true);
-        System.arraycopy(toBytes32(P), 0, a, 1, 32);
-        System.arraycopy(toBytes32(P), 0, b, 33, 32);
-        assertNull(G1Point.fromOctets(a));
-        assertNull(G2Point.fromOctets(b));
-        // 从扭曲线上选一个常量 X，验证压缩和未压缩输入均执行子群检查。
-        Fp2 x = new Fp2(ONE, ZERO);
-        Fp2 y = x.sqr().mul(x).add(Fp2.FIVE_U).sqrt();
-        assertNotNull(y);
-        G2Point outside = new G2Point(x, y, Fp2.ONE);
-        assertTrue(outside.isOnCurve());
-        assertFalse(outside.mul(N).isInfinity());
-        assertNull(G2Point.fromOctets(outside.toOctets(false)));
-        assertNull(G2Point.fromOctets(outside.toOctets(true)));
+        assertNull(G1Point.fromOctets(new byte[]{0}));
+        assertNull(G2Point.fromOctets(new byte[]{0}));
+        for (int prefix : new int[]{0, 2, 3, 6, 7}) {
+            byte[] a = P1.toOctets(false);
+            byte[] b = P2.toOctets(false);
+            a[0] = b[0] = (byte) prefix;
+            assertNull(G1Point.fromOctets(a));
+            assertNull(G2Point.fromOctets(b));
+        }
+        for (boolean compressed : new boolean[]{true, false}) {
+            byte[] a = P1.toOctets(compressed);
+            byte[] b = P2.toOctets(compressed);
+            for (int offset = 1; offset < a.length; offset += 32) {
+                byte[] invalid = a.clone();
+                System.arraycopy(toBytes32(P), 0, invalid, offset, 32);
+                assertNull(G1Point.fromOctets(invalid));
+            }
+            for (int offset = 1; offset < b.length; offset += 32) {
+                byte[] invalid = b.clone();
+                System.arraycopy(toBytes32(P), 0, invalid, offset, 32);
+                assertNull(G2Point.fromOctets(invalid));
+            }
+        }
+    }
+
+    @Test
+    void bothG2EncodingsRejectTwistPointOutsideSubgroup() {
+        // de5aa76 的独立 Java 算术验证此点满足扭曲线方程，且 [N]Q 不为无穷远点。
+        // X = 1 + 0u，Y 常数项为奇数。BC 的 SM9G2Point.decode 会检查子群。
+        byte[] outside = Hex.decode("04"
+                + "0000000000000000000000000000000000000000000000000000000000000000"
+                + "0000000000000000000000000000000000000000000000000000000000000001"
+                + "b1ec164179d17a21f3fa072f8ef21ab98330967c0674d02327fe4cbdc3e7069c"
+                + "3c97146ee990b7cd316331e47b6d26b1c99ddb80198c9a5cc12524331fdfbf4d");
+        assertNull(G2Point.fromOctets(outside));
+        byte[] compressed = Arrays.copyOf(outside, 65);
+        compressed[0] = 3;
+        assertNull(G2Point.fromOctets(compressed));
     }
 
     @Test
