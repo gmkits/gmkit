@@ -102,3 +102,12 @@ test('release synchronization follows the verified immutable snapshot, never a d
   assert.match(docs, /needs\.build\.outputs\.packages_published == 'true'/u);
   assert.doesNotMatch(docs, /gh workflow run /u);
 });
+
+test('Windows notice checks stop on the first failing command', async () => {
+  const workflow = await readWorkflow('sm9-native');
+  const start = workflow.indexOf('- name: Verify notices and native assembly');
+  assert.notEqual(start, -1);
+  const step = workflow.slice(start, workflow.indexOf('- name:', start + 1));
+  assert.match(step, /shell: bash\s+run: \|\s+set -euo pipefail/u);
+  assert.match(step, /node scripts\/generate-sm9-notices\.mjs --check\s+npm run test:sm9-bundle/u);
+});
