@@ -9,6 +9,7 @@ import {
   SNAPSHOT_MANIFEST_FILENAME,
   verifySnapshotDirectory,
 } from './verify-api-snapshot-manifest.mjs';
+import { evaluateSnapshotSync } from './should-sync-api-snapshot.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..', '..');
@@ -122,4 +123,122 @@ test('从真实不可变 tag ts-v0.10.1 生成快照应准确区分 sourceCommit
     }
     await rm(tempRoot, { recursive: true, force: true });
   }
+});
+
+test('正式带连字符前缀标签 java-v0.11.0 / java-v0.11.1 / ts-v0.11.1 精确触发快照，预发布与演练一律跳过', () => {
+  for (const [target, tag, version] of [
+    ['java', 'java-v0.11.0', '0.11.0'],
+    ['java', 'java-v0.11.1', '0.11.1'],
+    ['typescript', 'ts-v0.11.1', '0.11.1'],
+  ]) {
+    const pushRes = evaluateSnapshotSync({
+      target,
+      eventName: 'push',
+      refType: 'tag',
+      ref: `refs/tags/${tag}`,
+      refName: tag,
+      version,
+    });
+    assert.equal(pushRes.shouldSync, true, `push ${tag} should sync`);
+
+    const dispatchRes = evaluateSnapshotSync({
+      target,
+      eventName: 'workflow_dispatch',
+      refType: 'tag',
+      ref: `refs/tags/${tag}`,
+      refName: tag,
+      version,
+      publishInput: 'true',
+    });
+    assert.equal(dispatchRes.shouldSync, true, `dispatch ${tag} publish=true should sync`);
+  }
+
+  for (const invalidCase of [
+    {
+      label: 'java prerelease tag',
+      target: 'java',
+      eventName: 'push',
+      refType: 'tag',
+      ref: 'refs/tags/java-v0.11.0-rc.1',
+      refName: 'java-v0.11.0-rc.1',
+      version: '0.11.0-rc.1',
+    },
+    {
+      label: 'ts prerelease tag on dispatch',
+      target: 'typescript',
+      eventName: 'workflow_dispatch',
+      refType: 'tag',
+      ref: 'refs/tags/ts-v0.11.1-beta.1',
+      refName: 'ts-v0.11.1-beta.1',
+      version: '0.11.1-beta.1',
+      publishInput: 'true',
+    },
+    {
+      label: 'dry-run workflow_dispatch publish=false',
+      target: 'java',
+      eventName: 'workflow_dispatch',
+      refType: 'tag',
+      ref: 'refs/tags/java-v0.11.0',
+      refName: 'java-v0.11.0',
+      version: '0.11.0',
+      publishInput: 'false',
+    },
+    {
+      label: 'branch ref instead of tag',
+      target: 'typescript',
+      eventName: 'workflow_dispatch',
+      refType: 'branch',
+      ref: 'refs/heads/main',
+      refName: 'main',
+      version: '0.11.1',
+      publishInput: 'true',
+    },
+    {
+      label: 'cross-target tag mismatch',
+      target: 'java',
+      eventName: 'push',
+      refType: 'tag',
+      ref: 'refs/tags/ts-v0.11.1',
+      refName: 'ts-v0.11.1',
+      version: '0.11.1',
+    },
+    {
+      label: 'version mismatch against tag suffix',
+      target: 'java',
+      eventName: 'push',
+      refType: 'tag',
+      ref: 'refs/tags/java-v0.11.0',
+      refName: 'java-v0.11.0',
+      version: '0.11.1',
+    },
+  ]) {
+    const res = evaluateSnapshotSync(invalidCase);
+    assert.equal(res.shouldSync, false, `${invalidCase.label} must not sync`);
+  }
+});
+
+test('工作流 YAML 不再出现 !contains(github.ref_name, "-")、tag 抢跑触发器及无提交锁定的双端标签漂移', async () => {
+  const publishJava = await readFile(path.join(repoRoot, '.github', 'workflows', 'publish-java.yml'), 'utf8');
+  const publishTs = await readFile(path.join(repoRoot, '.github', 'workflows', 'publish-ts.yml'), 'utf8');
+  const snapshotWf = await readFile(path.join(repoRoot, '.github', 'workflows', 'docs-api-snapshot.yml'), 'utf8');
+  const releaseWf = await readFile(path.join(repoRoot, '.github', 'workflows', 'release.yml'), 'utf8');
+
+  assert.equal(publishJava.includes("!contains(github.ref_name, '-')"), false);
+  assert.equal(publishTs.includes("!contains(github.ref_name, '-')"), false);
+  assert.equal(publishJava.includes('!contains(needs.verify-release.outputs.version, \'-\')'), true);
+  assert.equal(publishTs.includes('!contains(needs.publish.outputs.version, \'-\')'), true);
+  assert.equal(publishJava.includes('should-sync-api-snapshot.mjs'), true);
+  assert.equal(publishTs.includes('should-sync-api-snapshot.mjs'), true);
+
+  // docs-api-snapshot.yml 仅允许在发布成功后通过 workflow_dispatch 触发，且顶层并发组按 target/ref 隔离避免排队被顶替
+  assert.equal(/^\s*push:\s*$/m.test(snapshotWf), false);
+  assert.equal(snapshotWf.includes('docs-api-snapshot-${{ inputs.target }}-${{ inputs.mode }}-${{ inputs.ref }}'), true);
+
+  // release.yml 支持锁定目标 commit 并校验同版本兄弟标签解引用一致
+  assert.equal(releaseWf.includes('PINNED_COMMIT: ${{ inputs.commit }}'), true);
+  assert.equal(releaseWf.includes('refs/tags/$SIBLING_TAG^{commit}'), true);
+
+  // publish-java.yml 在上传 Maven Central 前核对重打包的 gmkit-sm9 主 JAR 与五平台受测聚合 JAR 的 SHA-256 一致
+  assert.equal(publishJava.includes('gmkit-sm9-aggregate.sha256'), true);
+  assert.equal(publishJava.includes('test "$actual_sm9_sha" = "$expected_sm9_sha"'), true);
 });
