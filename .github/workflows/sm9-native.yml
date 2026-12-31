@@ -2,6 +2,7 @@ name: SM9 Native
 
 on:
   push:
+    branches: [main]
     paths:
       - 'packages/java/gmkit-sm9/**'
       - 'packages/java/pom.xml'
@@ -26,7 +27,7 @@ permissions:
 
 concurrency:
   group: sm9-native-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   GMSSL_REF: d655c06b3a6b0fe8cff900f293bf0e5aac6eb0a2

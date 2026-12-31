@@ -215,6 +215,8 @@ if [[ "$deploy_mode" == "api-manifest" ]]; then
   done <<< "$manifest_entries"
 fi
 
+ssh "${ssh_options[@]}" "$target" "mkdir -p '$remote_root'"
+
 rsync "${rsync_options[@]}" \
   -e "ssh ${ssh_options[*]}" \
   "$DOCS_SOURCE_DIR/" "$target:$DOCS_REMOTE_DIR"

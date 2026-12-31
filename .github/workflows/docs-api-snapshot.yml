@@ -44,7 +44,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: docs-api-${{ github.ref }}-${{ inputs.target || 'tag' }}
+  group: docs-production-pipeline
   cancel-in-progress: false
 
 env:
@@ -264,6 +264,58 @@ jobs:
           SSH_REMOTE_HOST: ${{ secrets.CN_HOST }}
           SSH_HOST_FINGERPRINT: ${{ secrets.CN_SSH_HOST_FINGERPRINT }}
         run: bash .github/scripts/deploy-docs-origin.sh
+      - name: Filter version manifest to verified remote snapshots
+        if: needs.resolve.outputs.mode == 'snapshot' && needs.resolve.outputs.publish_manifest == 'true'
+        shell: bash
+        env:
+          CURRENT_TARGET: ${{ needs.resolve.outputs.target }}
+          CURRENT_VERSION: ${{ needs.build.outputs.package_version }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+          SSH_REMOTE_USER: ${{ secrets.USER }}
+          SSH_REMOTE_HOST: ${{ secrets.CN_HOST }}
+          SSH_HOST_FINGERPRINT: ${{ secrets.CN_SSH_HOST_FINGERPRINT }}
+        run: |
+          tmp_ssh=$(mktemp -d)
+          trap 'rm -rf "$tmp_ssh"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$tmp_ssh/id_key"
+          chmod 600 "$tmp_ssh/id_key"
+          ssh-keyscan -T 15 "$SSH_REMOTE_HOST" > "$tmp_ssh/scan"
+          touch "$tmp_ssh/known_hosts"
+          while IFS= read -r hk; do
+            [[ -n "$hk" && "$hk" != \#* ]] || continue
+            printf '%s\n' "$hk" > "$tmp_ssh/one.key"
+            fp=$(ssh-keygen -lf "$tmp_ssh/one.key" -E sha256 2>/dev/null | awk '{print $2}') || continue
+            if [[ "$fp" == "$SSH_HOST_FINGERPRINT" ]]; then
+              printf '%s\n' "$hk" >> "$tmp_ssh/known_hosts"
+            fi
+          done < "$tmp_ssh/scan"
+          test -s "$tmp_ssh/known_hosts"
+          present=$(ssh -i "$tmp_ssh/id_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp_ssh/known_hosts" \
+            "$SSH_REMOTE_USER@$SSH_REMOTE_HOST" \
+            'for lang in typescript java; do
+               for mf in /home/gmkit-site/www/api/$lang/versions/*/snapshot-manifest.json; do
+                 [ -s "$mf" ] || continue
+                 ver=$(basename "$(dirname "$mf")")
+                 [ -s "/home/gmkit-site/www/api/$lang/versions/$ver/index.html" ] && echo "$lang:$ver"
+               done
+             done')
+          PRESENT_LIST="$present" node -e '
+            const fs = require("node:fs");
+            const file = "api-package/manifest/versions.json";
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            const present = new Set((process.env.PRESENT_LIST || "").split(/\r?\n/).filter(Boolean));
+            const requiredKey = `${process.env.CURRENT_TARGET}:${process.env.CURRENT_VERSION}`;
+            if (!present.has(requiredKey)) {
+              throw new Error(`Newly deployed snapshot missing on origin: ${requiredKey}`);
+            }
+            manifest.packages = manifest.packages
+              .map((pkg) => ({
+                ...pkg,
+                versions: pkg.versions.filter((v) => present.has(`${pkg.id}:${v.version}`)),
+              }))
+              .filter((pkg) => pkg.versions.length > 0);
+            fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+          '
       - name: Publish version manifest to CN origin
         if: needs.resolve.outputs.mode == 'snapshot' && needs.resolve.outputs.publish_manifest == 'true'
         env:
@@ -294,38 +346,31 @@ jobs:
         run: |
           if [[ "$MODE" == "latest" ]]; then
             url="https://gmkit.cn/api/$TARGET/latest/"
+            www_url="https://www.gmkit.cn/api/$TARGET/latest/"
           else
             url="https://gmkit.cn/api/$TARGET/versions/$VERSION/"
+            www_url="https://www.gmkit.cn/api/$TARGET/versions/$VERSION/"
           fi
+          local_manifest_sha=$(sha256sum api-package/snapshot/snapshot-manifest.json | awk '{print $1}')
           for attempt in $(seq 1 20); do
             if curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' "$url" >/dev/null; then
-              break
+              remote_manifest_sha=$(curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' "${url}snapshot-manifest.json" | sha256sum | awk '{print $1}' || true)
+              manifest_ok=true
+              if [[ "$MODE" == "snapshot" && "$PUBLISH_MANIFEST" == "true" ]]; then
+                if ! curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' \
+                  https://gmkit.cn/api/versions.json \
+                  | jq -e --arg target "$TARGET" --arg version "$VERSION" \
+                    '.packages[] | select(.id == $target) | .versions[] | select(.version == $version)' >/dev/null 2>&1; then
+                  manifest_ok=false
+                fi
+              fi
+              www_redirect=$(curl --silent --show-error --max-time 20 \
+                --output /dev/null --write-out '%{redirect_url}' "$www_url" || true)
+              if [[ "$local_manifest_sha" == "$remote_manifest_sha" && "$manifest_ok" == "true" && "$www_redirect" == "$url" ]]; then
+                exit 0
+              fi
             fi
-            [[ "$attempt" -lt 20 ]] || exit 1
             sleep 15
           done
-          local_manifest_sha=$(sha256sum api-package/snapshot/snapshot-manifest.json | awk '{print $1}')
-          remote_manifest_sha=$(curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' "${url}snapshot-manifest.json" | sha256sum | awk '{print $1}')
-          if [[ "$local_manifest_sha" != "$remote_manifest_sha" ]]; then
-            echo "Public snapshot-manifest.json checksum mismatch: expected=$local_manifest_sha actual=$remote_manifest_sha" >&2
-            exit 1
-          fi
-          if [[ "$MODE" == "snapshot" && "$PUBLISH_MANIFEST" == "true" ]]; then
-            curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' \
-              https://gmkit.cn/api/versions.json \
-              | jq -e --arg target "$TARGET" --arg version "$VERSION" \
-                '.packages[] | select(.id == $target) | .versions[] | select(.version == $version)' >/dev/null
-          fi
-          if [[ "$MODE" == "latest" ]]; then
-            www_url="https://www.gmkit.cn/api/$TARGET/latest/"
-            canonical_url="https://gmkit.cn/api/$TARGET/latest/"
-          else
-            www_url="https://www.gmkit.cn/api/$TARGET/versions/$VERSION/"
-            canonical_url="https://gmkit.cn/api/$TARGET/versions/$VERSION/"
-          fi
-          www_redirect=$(curl --fail --silent --show-error --max-time 20 \
-            --output /dev/null --write-out '%{redirect_url}' "$www_url")
-          if [[ "$www_redirect" != "$canonical_url" ]]; then
-            echo "www HTTPS redirect mismatch: expected=$canonical_url actual=$www_redirect" >&2
-            exit 1
-          fi
+          echo "Public API snapshot, versions.json, or www HTTPS redirect was not ready after EdgeOne purge" >&2
+          exit 1
