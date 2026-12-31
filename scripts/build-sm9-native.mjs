@@ -64,7 +64,7 @@ async function build() {
 }
 
 async function packageRuntime() {
-  maven(['-Prelease', '-Dgpg.skip=true', '-DskipTests', 'package'])
+  maven(['-Prelease,native-build', '-Dgmkit.sm9.skipNativeBuild=true', '-Dgpg.skip=true', '-DskipTests', 'package'])
   const jars = (await readdir(target)).filter(file => /^gmkit-sm9-[0-9].*\.jar$/u.test(file) && !/-(?:sources|javadoc)\.jar$/u.test(file))
   if (jars.length !== 1) throw new Error('Expected one SM9 runtime JAR in ' + target)
   const dir = await mkdtemp(join(tmpdir(), 'sm9-package-'))

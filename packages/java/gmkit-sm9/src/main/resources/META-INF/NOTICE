@@ -2,7 +2,7 @@ GMKit SM9
 Copyright 2026 GMKit Maintainers
 
 GMKit SM9 is licensed under the Apache License, Version 2.0.
-The gmkit-sm9-rs native runtime uses Rust dependencies listed in
-META-INF/licenses/rust/THIRD-PARTY.txt with their license notices.
-When a native runtime is included, META-INF/gmkit/ contains the source
-commit, Cargo.lock digest and per-platform SHA-256 checksums.
+The Java backend uses Bouncy Castle (bcprov-jdk18on) as an external dependency.
+Optional builds containing the gmkit-sm9-rs native runtime include its
+dependency notices in META-INF/licenses/rust/THIRD-PARTY.txt and the source
+commit, Cargo.lock digest and per-platform SHA-256 checksums in META-INF/gmkit/.

@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,9 +74,13 @@ class SM9LifecycleSecurityTest {
     }
 
     @Test
-    void packagedRustInventoryIdentifiesSm9Dependencies() throws Exception {
+    void onlyNativeBuildsIncludeTheRustInventory() throws Exception {
         try (InputStream in = SM9LifecycleSecurityTest.class.getClassLoader()
                 .getResourceAsStream("META-INF/licenses/rust/THIRD-PARTY.txt")) {
+            if (!SM9NativeLoader.hasBundledRuntime()) {
+                assertNull(in, "Java-only build must not claim to bundle Rust dependencies");
+                return;
+            }
             assertNotNull(in, "META-INF/licenses/rust/THIRD-PARTY.txt must be present on classpath");
             java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
             byte[] chunk = new byte[1024];

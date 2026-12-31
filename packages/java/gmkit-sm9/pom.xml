@@ -30,9 +30,9 @@
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
-            </resource>
-            <resource>
-                <directory>${project.build.directory}/generated-resources/sm9-runtime</directory>
+                <excludes>
+                    <exclude>META-INF/licenses/rust/**</exclude>
+                </excludes>
             </resource>
             <resource>
                 <directory>${project.basedir}/..</directory>
@@ -63,6 +63,14 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>
+                    <!-- Rebuild even when switching profiles without clean. Never ship stale native files. -->
+                    <forceCreation>true</forceCreation>
+                    <includes>
+                        <include>cn/**</include>
+                        <include>META-INF/versions/**</include>
+                        <include>META-INF/NOTICE</include>
+                        <include>META-INF/LICENSE</include>
+                    </includes>
                     <archive>
                         <manifestEntries>
                             <Automatic-Module-Name>cn.gmkit.sm9</Automatic-Module-Name>
@@ -200,12 +208,33 @@
             </build>
         </profile>
 
-        <!-- Local single-platform build. CI assembles all five verified libraries
-             before activating sm9-runtime-bundle for the release JAR. -->
+        <!-- Optional single-platform build. Standard Maven releases do not activate native profiles. -->
         <profile>
             <id>native-build</id>
             <build>
+                <resources>
+                    <resource>
+                        <directory>${project.build.directory}/generated-resources/sm9-runtime</directory>
+                    </resource>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <includes>
+                            <include>META-INF/licenses/rust/**</include>
+                        </includes>
+                    </resource>
+                </resources>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <includes combine.children="append">
+                                <include>native/**</include>
+                                <include>META-INF/gmkit/sm9-native.*</include>
+                                <include>META-INF/licenses/rust/**</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-antrun-plugin</artifactId>
@@ -218,6 +247,7 @@
                                     <goal>run</goal>
                                 </goals>
                                 <configuration>
+                                    <skip>${gmkit.sm9.skipNativeBuild}</skip>
                                     <target>
                                         <exec executable="node" failonerror="true">
                                             <arg value="${project.basedir}/../../../scripts/build-sm9-native.mjs"/>
@@ -262,6 +292,9 @@
                                         </resource>
                                         <resource>
                                             <directory>${project.basedir}/src/main/resources</directory>
+                                            <excludes>
+                                                <exclude>META-INF/licenses/rust/**</exclude>
+                                            </excludes>
                                         </resource>
                                         <resource>
                                             <directory>${project.basedir}/..</directory>
@@ -319,7 +352,29 @@
         <profile>
             <id>sm9-runtime-bundle</id>
             <build>
+                <resources>
+                    <resource>
+                        <directory>${project.build.directory}/generated-resources/sm9-runtime</directory>
+                    </resource>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <includes>
+                            <include>META-INF/licenses/rust/**</include>
+                        </includes>
+                    </resource>
+                </resources>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <includes combine.children="append">
+                                <include>native/**</include>
+                                <include>META-INF/gmkit/sm9-native.*</include>
+                                <include>META-INF/licenses/rust/**</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-enforcer-plugin</artifactId>
