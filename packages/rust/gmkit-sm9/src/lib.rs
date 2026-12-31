@@ -1,4 +1,4 @@
-//! Portable GMKit SM9 primitives. No filesystem or native loading in this crate.
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
