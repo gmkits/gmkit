@@ -93,6 +93,30 @@ class SMIntegrationTest {
     }
 
     @Test
+    void hybridHelperShouldDefaultOmittedTagLengthInExplicitSm4Options() {
+        SM2KeyPair keyPair = new SM2().generateKeyPair(false);
+        SM2Sm4Hybrid hybrid = new SM2Sm4Hybrid();
+        byte[] aad = Texts.utf8("aad-without-explicit-tag-length");
+
+        SM2Sm4HybridPayload gcmPayload = hybrid.encrypt(
+            keyPair.publicKey(),
+            Texts.utf8("hybrid-gcm-default-tag"),
+            SM4Options.builder().mode(SM4CipherMode.GCM).aad(aad).build());
+        assertEquals(16, gcmPayload.tag().length);
+        assertEquals("hybrid-gcm-default-tag", hybrid.decryptToUtf8(keyPair.privateKey(), gcmPayload));
+
+        SM2Sm4HybridPayload ccmPayload = hybrid.encrypt(
+            keyPair.publicKey(),
+            Texts.utf8("hybrid-ccm-default-tag"),
+            SM4Options.builder().mode(SM4CipherMode.CCM).aad(aad).build());
+        assertEquals(16, ccmPayload.tag().length);
+        assertEquals("hybrid-ccm-default-tag", hybrid.decryptToUtf8(keyPair.privateKey(), ccmPayload));
+
+        SM4Options shortGcmTag = SM4Options.builder().mode(SM4CipherMode.GCM).tagLength(12).build();
+        assertThrows(GmkitException.class, () -> hybrid.encrypt(keyPair.publicKey(), Texts.utf8("x"), shortGcmTag));
+    }
+
+    @Test
     void sharedAlgorithmsShouldProtectUnicodePayloadsWithAlignedKeys() {
         SM3 sm3 = new SM3();
         byte[] zucKey = HexCodec.decodeStrict("00112233445566778899aabbccddeeff", "ZUC key");
