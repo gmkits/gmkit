@@ -28,7 +28,7 @@ tag:
 |:--|:--|:--|:--|
 | **GMKit**（`cn.gmkit` / `gmkitx`） | Java 8+ & TypeScript（Node 18~24+ / 浏览器 / Edge） | 国密 + 256 位现代 AEAD/KDF + NIST 后量子与混合信封的**同源双栈互操作库** | TS 零运行时依赖（宿主原生优先 + 纯 TS 回退）；Java 主包仅依赖 `bcprov-jdk18on`（兼容 JDK 8 并启用 JDK 9~25 多版本优化）；`gmkit-sm9` 单 JAR 内置五平台原生库 |
 | **Hutool Crypto**（`cn.hutool:hutool-crypto`） | Java 8+ | 面向日常业务开发的 Java 综合工具包密码门面 | 依赖 `hutool-core`，使用国密/ECC 时需业务方自行引入并管理 Bouncy Castle 版本 |
-| **Bouncy Castle**（`org.bouncycastle:bcprov-*`） | Java / C# | 密码学基础原语与 JCA Provider 工业底座（GMKit Java 底层亦使用其原语） | 覆盖算法与 ASN.1/PKIX/CMS 极广，但原语层参数组装复杂，不含 `SM9` 双线性对实现 |
+| **Bouncy Castle**（`org.bouncycastle:bcprov-*`） | Java / C# | 密码学基础原语与 JCA Provider 工业底座（GMKit Java 底层亦使用其原语） | 提供 ASN.1、PKIX、CMS 和 SM9 双线性配对等接口，Java 1.87 的 SM9 互通范围见下表 |
 | **`sm-crypto` / `gm-crypto`** | JavaScript / Node.js | 前端社区早期轻量国密工具包 | 聚焦 `SM2/SM3/SM4` 基础接口；多以字符串/Hex 隐式入参为主，不含后量子、现代 256 位 AEAD 与同源后端包 |
 | **`@noble/*` 系列**（`curves` / `hashes` / `ciphers` / `post-quantum`） | TypeScript / JavaScript | 国际现代密码学零依赖可审计纯 TS 原语标杆（`gmkitx` 纯 TS 回退层基于此构建） | 纯 JS/TS 实现，覆盖国际 ECC、AEAD、KDF 与 FIPS 203/204，但不含 `SM2/SM4/ZUC/HKDF-SM3` 等国密算法，也不内置宿主原生路由 |
 | **Tongsuo（铜锁）/ GmSSL** | C / C++（及各语言 FFI 绑定） | 原生 C 密码引擎、国密 TLS（TLCP/RFC 8998）与命令行工具栈 | C 原生吞吐高、支持 `SM9` 与传输层协议栈；跨平台应用分发需自行处理多架构交叉编译与 FFI/JNI 生命周期 |
@@ -47,7 +47,7 @@ tag:
 | **SM3 / HMAC-SM3** | 支持一次性与多编码摘要、`HMAC-SM3`、`HKDF-SM3`、`PBKDF2-SM3` | 支持 `SmUtil.sm3` 与 `HMac(HmacAlgorithm.HmacSM3)` | 提供 `SM3Digest`、`HMac`、`HKDFBytesGenerator` 原语 |
 | **SM4 工作模式** | 统一覆盖 `ECB`/`CBC`/`CTR`/`CFB`/`OFB`/`GCM`/`CCM` 七种模式与 AEAD AAD/Tag 校验 | 常用对称模式可通过 `SmUtil.sm4` 与 `SymmetricCrypto` 构造；AEAD Tag 分离/合并与跨端对齐需手工处理 | 提供全部底层分组模式与 `GCMBlockCipher`/`CCMBlockCipher` |
 | **ZUC（祖冲之）与 3GPP 空口算法** | 内置 `ZUC-128` 流加密、字/字节密钥流、非整字节尾比特掩码 `128-EEA3` 与 `128-EIA3` MAC | `ZUC` 仅覆盖基础流加密包装，未针对非整字节比特流 `EEA3`/`EIA3` 提供跨语言锁定门面 | 提供 `Zuc128Engine` 与 `Zuc128Mac` 原语，需熟悉比特长度与 IV 拼装细节 |
-| **SM9 标识密码（GM/T 0044-2025）** | 独立包 `cn.gmkit:gmkit-sm9` 提供签名、IBE、密钥封装和密钥交换。五平台 Rust 动态库支持 JNI 和 FFM，另有纯 Java 实现 | **不支持** | **不支持** |
+| **SM9 标识密码（GM/T 0044-2025）** | 独立包 `cn.gmkit:gmkit-sm9` 提供签名、IBE、密钥封装和密钥交换。五平台 Rust 动态库支持 JNI 和 FFM，另有纯 Java 实现 | **不支持** | Java 1.87 支持签名、KEM、密钥交换与 IBE。[SM9Engine](https://github.com/bcgit/bc-java/blob/r1rv87/core/src/main/java/org/bouncycastle/crypto/engines/SM9Engine.java) 支持 XOR 和 SM4-ECB，未提供 2025 版的零 IV CBC 模式 |
 | **256 位现代 AEAD** | `cn.gmkit.aead`：`AES-128/256-GCM`（委托 JVM JCA 硬件加速）、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`（24B Nonce） | 支持 JCA/BC 对称封装（如 AES-GCM），不含开箱即用的 `XChaCha20-Poly1305` Bytes-First 门面 | 支持全部底层 AEAD 原语 |
 | **现代哈希与口令硬化 KDF** | `cn.gmkit.hash` / `cn.gmkit.kdf`：`SHA-2`、`SHA-3`/`SHAKE`、`HKDF`（5 种哈希）、`PBKDF2`、`Argon2id`（v0x13 含 `secret` 胡椒密钥） | 支持常见摘要与 `PBKDF2`；`Argon2id` 与 `HKDF-SM3` 需直接调 BC 原语 | 提供 `Argon2BytesGenerator`、`SHAKEDigest` 等底层原语 |
 | **NIST 后量子密码（PQC）** | `cn.gmkit.pqc`：FIPS 203 `ML-KEM-768/1024`、FIPS 204 `ML-DSA-65/87`（支持 `context` 域分隔）及 `X25519`（拒绝全零低阶点） | **不支持** | `1.87` 已内置 `MLKEM*` / `MLDSA*` 底层参数与生成器（GMKit Java 底层即封装于此） |

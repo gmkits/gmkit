@@ -1,24 +1,41 @@
-# GMKit SM9
+# GmKit SM9 Rust 工作区
 
-从仓库根目录验证 Rust 工作区。
+Rust 应用只依赖 [gmkit-sm9](gmkit-sm9/README.md)。它可以单独打包和测试，不依赖 Java、JNI 或 WebAssembly 适配层。当前工作区禁止发布，版本号沿用项目候选版本。
+
+| 目录 | 职责 |
+| --- | --- |
+| `gmkit-sm9/src/lib.rs` | 公开 Rust API、错误类型和长度上限 |
+| `gmkit-sm9/src/math/` | SM9 参数、基域与标量域、扩域、G1/G2 和 R-ate 配对 |
+| `gmkit-sm9/src/codec/` | 点编码、DER 和原始 KEM 密文的显式转换 |
+| `gmkit-sm9/src/keys/` | 主密钥、用户密钥、身份派生及内存 PEM |
+| `gmkit-sm9/src/protocol/` | 签名、IBE、KEM、带确认的密钥交换 |
+| `gmkit-sm9/src/primitives/` | 随机源、敏感值生命周期、SM4 分组与填充 |
+| `gmkit-sm9-ffi/` | C ABI、Java JNI 和 FFM，负责句柄、文件与外部缓冲区 |
+| [gmkit-sm9-wasm](gmkit-sm9-wasm/README.md) | 裸 Wasm 适配器，当前只导出公开 KEM 点与 DER 转换 |
+
+两个适配器分别依赖同一 Rust 库，彼此没有依赖。身份参数按原始字节处理。Rust API 不暴露具体数学类型，Java 和 Wasm 不共享指针或会话句柄。
+
+## 实现依据和边界
+
+SM9 专用实现由项目维护。参数与标准向量见 [向量清单](../../vectors/sm9.json)。数学结果与项目原有的 [Java 实现](../java/gmkit-sm9/src/main/java/cn/gmkit/sm9/SM9PureMath.java)、BC 1.87 公开接口交叉验证。SM9 协议和域分层参考 [gmsm](https://pkg.go.dev/github.com/emmansun/gmsm/sm9) 与 [GmSSL 3.2.0](https://github.com/guanzhi/GmSSL/blob/v3.2.0/src/sm9_z256.c)。历史 GmSSL 3.1.1 数据另做回归。Rust 的定长整数与模运算使用 [RustCrypto crypto-bigint](https://github.com/RustCrypto/crypto-bigint)，SM3、SM4、PBKDF2 和 HMAC 也使用 RustCrypto。运行时无需第三方 SM9 实现。
+
+- 生成元倍乘使用有界的公共预计算表。每个主公钥及由其派生的用户共享该公钥的配对值，独立导入的密钥使用自己的缓存。缓存不保存会话随机数或共享密钥。
+- 输入点在导入时检查编码和曲线约束。G2 额外检查子群。私钥点与主密钥标量在受保护的存储中持有，导出 PEM 时才将点转换成字节。
+- 核心 crate 禁止 unsafe。受保护的变量退出作用域时通过 `Zeroizing` 覆盖，调用方取得的副本由调用方处理。无法保证编译器或依赖内部产生的副本全部被清除。当前实现未经过独立密码学审计，不承诺端到端常量时间。
+- 原生构建使用操作系统随机源。裸 Wasm 核心不链接 getrandom、wasm-bindgen 或 js-sys。将来对接需要随机数的协议时，宿主适配层必须通过 `install_host_random` 注册一次安全随机源并报告写入长度。缺失、失败、短写和重复注册均报错。
+
+## 在本目录验证
 
 ```sh
-cargo fmt --manifest-path packages/rust/Cargo.toml --all --check
-cargo clippy --manifest-path packages/rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
-cargo test --manifest-path packages/rust/Cargo.toml --workspace --locked
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo package --locked -p gmkit-sm9
+cargo bench --locked -p gmkit-sm9 --bench operations
+cargo build --locked --release -p gmkit-sm9-wasm --target wasm32-unknown-unknown
+node gmkit-sm9-wasm/tests/smoke.mjs
 ```
 
-`gmkit-sm9` 不负责文件操作、原生库加载或外部句柄。调用方传入身份的原始字节，不做编码猜测或空白修剪。
-SM9 群运算和配对采用 `sm9_core`，SM3、SM4、PBKDF2 与 HMAC 采用 RustCrypto。
-核心 crate 禁止 unsafe。此限制不覆盖依赖的内部实现，也不表示所有运算均已通过恒定时间或独立安全审计。
-长期私钥以可擦除字节数组持有。调用方取得的副本由调用方负责清零，第三方库算术产生的临时值不在此保证内。
+性能测试预热后取七组耗时中位数，默认在内存中生成测试套件。设置 `GMKIT_SM9_BENCH_FIXTURES` 可以复用 `interop produce` 生成的测试目录。只使用一次性测试密钥，目录含未加密的派生密钥。
 
-## 随机源与可移植性
-
-原生构建始终使用系统随机源。裸 WebAssembly 核心不链接 getrandom、wasm-bindgen 或 js-sys。宿主适配层须在实例初始化时通过 `install_host_random` 注册一次密码学安全的随机字节提供者，并报告实际写入长度。缺失、失败、短写和重复注册均返回错误。此接口仅在裸 Wasm 目标编译，当前未提供 JS 绑定。
-
-```sh
-cargo check --manifest-path packages/rust/Cargo.toml --locked -p gmkit-sm9 --target wasm32-unknown-unknown
-```
-
-SM9 核心对自己持有的私钥字节、KDF 分块和交换确认中间摘要使用 `Zeroizing`。在密钥派生、签名、封装和交换中，承载秘密标量、私钥点与配对结果的受保护局部变量会在退出作用域时覆盖为相应的公开单位元。此措施只能覆盖这些变量自身的存储。依赖 `sm9_core 0.5.1` 的标量乘法与幂运算仍涉及依赖输入的控制流，其中的域元素与群元素也可能产生不可控副本。不要将本构建标为恒定时间或完整栈擦除实现。要求此类保证的环境应在采用前完成底层实现替换与独立审核。
+在仓库根目录运行 `npm run test:sm9-bc` 验证与本地 Bouncy Castle 1.87 的签名、KEM、IBE 和交换互通。可用 `SM9_BC_JAR` 指定 JAR。两端显式处理封装差异，测试不需要把 BC 引入 Rust 运行时。

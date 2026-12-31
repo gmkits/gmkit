@@ -155,6 +155,6 @@ PEM 口令从秘密管理系统读取，避免写入源码、命令历史或日�
 
 ## 标准证据
 
-`vectors/sm9.json` 分别记录标准向量、历史向量和项目夹具。固定输入测试核对签名、KEM、交换点、确认值和四类 IBE 密文。历史 `hid=0x02` 只用于内部回归。随机输出通过验签、解密、解封和双向交换验证。测试通过不代表独立安全审计或产品认证，Rust 依赖 `sm9_core` 和纯 Java 的 `BigInteger` 运算均没有常量时间保证。
+`vectors/sm9.json` 分别记录标准向量、历史向量和项目夹具。固定输入测试核对签名、KEM、交换点、确认值和四类 IBE 密文。历史 `hid=0x02` 只用于内部回归。随机输出通过验签、解密、解封和双向交换验证。测试通过不代表独立安全审计或产品认证，Rust 的 SM9 数学层由 GmKit 维护，定长整数运算采用 RustCrypto 的 `crypto-bigint`。Rust 后端和基于 `BigInteger` 的纯 Java 后端均不承诺端到端常量时间。
 
 完整句柄成员、异常和诊断入口见 [Java SM9 API](/manual/java/api/sm9.html)。算法与编码差异见 [SM9 验证证据](/algorithms/SM9.html#验证证据)。
