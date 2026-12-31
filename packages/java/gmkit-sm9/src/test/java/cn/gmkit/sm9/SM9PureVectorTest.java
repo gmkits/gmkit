@@ -128,4 +128,81 @@ class SM9PureVectorTest {
         backend.encKeyFree(bob);
         backend.encMasterKeyFree(master);
     }
+
+    private static final String IBE_R = "0000AAC0541779C8FC45E3E2CB25C12B5D2576B2129AE8BB5EE2CBE5EC9E785C";
+    private static final String ZERO_IV = "00000000000000000000000000000000";
+    private static final String CBC = "E05B6FAC6F11B965268C994F00DBA7A8132C95745B2CACB382FBFD906D9BA86A";
+    private static final String CBC_TAG = "12AF121DE3795AA514D0C6E7949CE479807E8B03140DCA09D18DD075E47EB03C";
+
+    @Test
+    void standardIbeXor() {
+        ibe(0, "1B5F5B0E951489682F3E64E1378CDD5DA9513B1C",
+            "BA672387BCD6DE5016A158A52BB2E7FC429197BCAB70B25AFEE37A2B9DB9F367");
+    }
+
+    // GM/T 0044.5-2016 D.2，印刷页 24–26。
+    @Test
+    void historicalIbeEcb() {
+        ibe(1, "E05B6FAC6F11B965268C994F00DBA7A8BB00FD60583546CBDF4649250863F10A",
+            "FD3C98DD92C44C68332675A370CCEEDE31E0C5CD209C257601149D12B394A2BE");
+    }
+
+    @Test
+    void projectIbeZeroIv() {
+        ibe(2, CBC, CBC_TAG);
+    }
+
+    @Test
+    void standardIbePrefixedIv() {
+        // GB/T 38635.2-2020 A.5 印刷页 36 的 C3 只覆盖去掉 IV 后的内容。
+        // 印刷 C2 连同印刷 C3 必须被拒绝。以下正例按完整 C2 重算，属于项目夹具。
+        ibe(3, ZERO_IV + CBC, "97DBA4373F1BFD6849AA030868394FF0AF58AEDF8548FFC736C199376ABA9A34");
+    }
+
+    private static void ibe(int scheme, String c2, String c3) {
+        SM9PureBackend backend = fixed(KE, IBE_R, ZERO_IV);
+        long master = backend.encMasterKeyGenerate();
+        long user = backend.encMasterKeyExtractKey(master, BOB);
+        byte[] message = "Chinese IBE standard".getBytes(StandardCharsets.US_ASCII);
+        byte[] expected = cipher(scheme, c2, c3);
+        assertArrayEquals(expected, backend.sm9Call(10, master, scheme, BOB, message));
+        assertArrayEquals(message, backend.sm9Call(11, user, scheme, BOB, expected));
+        if (scheme == 3) {
+            assertNull(backend.sm9Call(11, user, scheme, BOB, cipher(scheme, c2, CBC_TAG)));
+        }
+        backend.encKeyFree(user);
+        backend.encMasterKeyFree(master);
+    }
+
+    private static byte[] cipher(int scheme, String c2, String c3) {
+        byte[] c1 = hex("042445471164490618E1EE20528FF1D545B0F14C8BCAA44544F03DAB5DAC07D8FF"
+            + "42FFCA97D57CDDC05EA405F2E586FEB3A6930715532B8000759F13059ED59AC0");
+        return SM9PurePrimitives.derSeq(SM9PurePrimitives.derSmallInt(Math.min(scheme, 2)),
+            SM9PurePrimitives.derBitOctets(c1), SM9PurePrimitives.derOctetString(hex(c3)),
+            SM9PurePrimitives.derOctetString(hex(c2)));
+    }
+
+    @Test
+    void allZeroK1ForEachScheme() {
+        for (int scheme = 0; scheme <= 3; scheme++) {
+            final int[] rounds = {0};
+            SM9PureBackend backend = new SM9PureBackend(new SecureRandom(), (xy, w, id, len) -> {
+                byte[] k = SM9PurePrimitives.sm3Kdf(xy, w, id, len);
+                if (++rounds[0] != 2) {
+                    // 保留非零 K2，确保实现只检查 K1。
+                    Arrays.fill(k, 0, len - 32, (byte) 0);
+                }
+                return k;
+            });
+            long master = backend.encMasterKeyGenerate();
+            long user = backend.encMasterKeyExtractKey(master, BOB);
+            byte[] cipher = backend.sm9Call(10, master, scheme, BOB, ALICE);
+            assertNotNull(cipher);
+            assertEquals(2, rounds[0]);
+            assertNull(backend.sm9Call(11, user, scheme, BOB, cipher));
+            assertEquals(3, rounds[0]);
+            backend.encKeyFree(user);
+            backend.encMasterKeyFree(master);
+        }
+    }
 }

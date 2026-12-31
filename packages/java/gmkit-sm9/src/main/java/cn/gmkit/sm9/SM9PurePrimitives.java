@@ -18,7 +18,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * 零外部依赖的 SM3、HMAC-SM3、PBKDF2-HMAC-SM3、SM3-KDF、SM4-CBC 与 GmSSL 兼容 ASN.1 DER/PEM 编解码工具。
+ * 零外部依赖的 SM3、HMAC-SM3、PBKDF2-HMAC-SM3、SM3-KDF、SM4-ECB/CBC 与 GmSSL 兼容 ASN.1 DER/PEM 编解码工具。
  */
 final class SM9PurePrimitives {
 
@@ -280,6 +280,7 @@ final class SM9PurePrimitives {
             Sm3State kh = new Sm3State();
             kh.update(key, keyOff, keyLen);
             byte[] hashed = kh.finish();
+            kh.wipe();
             System.arraycopy(hashed, 0, kBlock, 0, 32);
             Arrays.fill(hashed, (byte) 0);
         } else {
@@ -303,6 +304,8 @@ final class SM9PurePrimitives {
         outer.update(opad, 0, 64);
         outer.update(innerHash, 0, 32);
         byte[] mac = outer.finish();
+        inner.wipe();
+        outer.wipe();
 
         Arrays.fill(ipad, (byte) 0);
         Arrays.fill(opad, (byte) 0);
@@ -425,7 +428,7 @@ final class SM9PurePrimitives {
     }
 
     // -----------------------------------------------------------------
-    // SM4-CBC + PKCS#7（用于 GmSSL PKCS#8 PBES2 加密 PEM 互通）
+    // SM4-ECB/CBC + PKCS#7（IBE 与加密 PEM 共用）
     // -----------------------------------------------------------------
 
     private static int sm4Tau(int a) {
@@ -486,62 +489,60 @@ final class SM9PurePrimitives {
         putBe32(out, outOff + 12, x0);
     }
 
-    static byte[] sm4CbcEncryptPkcs7(byte[] key16, byte[] iv16, byte[] plain) {
+    // iv 为 null 表示 ECB。前置 IV 计入密文，不参与填充。
+    static byte[] sm4EncryptPkcs7(byte[] key, byte[] iv, byte[] plain, boolean prefixIv) {
         int pad = 16 - (plain.length % 16);
-        byte[] padded = new byte[plain.length + pad];
-        System.arraycopy(plain, 0, padded, 0, plain.length);
-        Arrays.fill(padded, plain.length, padded.length, (byte) pad);
-
-        int[] rk = sm4ExpandKey(key16, true);
-        byte[] out = new byte[padded.length];
-        byte[] prev = iv16.clone();
+        int start = prefixIv ? 16 : 0;
+        int len = Math.addExact(start, Math.addExact(plain.length, pad));
+        byte[] out = new byte[len];
+        if (prefixIv) {
+            System.arraycopy(iv, 0, out, 0, 16);
+        }
+        int[] rk = sm4ExpandKey(key, true);
         byte[] block = new byte[16];
         try {
-            for (int off = 0; off < padded.length; off += 16) {
-                for (int i = 0; i < 16; i++) {
-                    block[i] = (byte) (padded[off + i] ^ prev[i]);
+            for (int off = start; off < len; off += 16) {
+                int count = Math.min(16, plain.length - (off - start));
+                System.arraycopy(plain, off - start, block, 0, count);
+                Arrays.fill(block, count, 16, (byte) pad);
+                if (iv != null) {
+                    for (int i = 0; i < 16; i++) {
+                        block[i] ^= off == start ? iv[i] : out[off - 16 + i];
+                    }
                 }
                 sm4Block(rk, block, 0, out, off);
-                System.arraycopy(out, off, prev, 0, 16);
             }
             return out;
         } finally {
             Arrays.fill(rk, 0);
-            Arrays.fill(padded, (byte) 0);
             Arrays.fill(block, (byte) 0);
         }
     }
 
-    static byte[] sm4CbcDecryptPkcs7(byte[] key16, byte[] iv16, byte[] cipher) {
-        if (cipher == null || cipher.length == 0 || (cipher.length % 16) != 0) {
+    static byte[] sm4DecryptPkcs7(byte[] key, byte[] iv, byte[] cipher, int start) {
+        if (cipher == null || start < 0 || cipher.length <= start || (cipher.length - start) % 16 != 0) {
             return null;
         }
-        int[] rk = sm4ExpandKey(key16, false);
-        byte[] plain = new byte[cipher.length];
-        byte[] prev = iv16.clone();
+        byte[] plain = new byte[cipher.length - start];
+        int[] rk = sm4ExpandKey(key, false);
         try {
-            for (int off = 0; off < cipher.length; off += 16) {
-                sm4Block(rk, cipher, off, plain, off);
-                for (int i = 0; i < 16; i++) {
-                    plain[off + i] ^= prev[i];
+            for (int off = start; off < cipher.length; off += 16) {
+                sm4Block(rk, cipher, off, plain, off - start);
+                if (iv != null) {
+                    for (int i = 0; i < 16; i++) {
+                        plain[off - start + i] ^= off == start ? iv[i] : cipher[off - 16 + i];
+                    }
                 }
-                System.arraycopy(cipher, off, prev, 0, 16);
             }
             int pad = plain[plain.length - 1] & 0xff;
             int bad = (pad < 1 || pad > 16) ? 1 : 0;
-            if (bad == 0) {
-                for (int i = 0; i < pad; i++) {
-                    bad |= (plain[plain.length - 1 - i] & 0xff) ^ pad;
-                }
+            for (int i = 0; i < 16; i++) {
+                int mask = (i - pad) >> 31;
+                bad |= mask & ((plain[plain.length - 1 - i] & 0xff) ^ pad);
             }
-            if (bad != 0) {
-                Arrays.fill(plain, (byte) 0);
-                return null;
-            }
-            byte[] unpadded = Arrays.copyOf(plain, plain.length - pad);
-            Arrays.fill(plain, (byte) 0);
-            return unpadded;
+            return bad == 0 ? Arrays.copyOf(plain, plain.length - pad) : null;
         } finally {
+            Arrays.fill(plain, (byte) 0);
             Arrays.fill(rk, 0);
         }
     }
@@ -808,7 +809,7 @@ final class SM9PurePrimitives {
         random.nextBytes(iv);
         byte[] key = pbkdf2HmacSm3(passUtf8, salt, PBKDF2_DEFAULT_ITERATIONS, 16);
         try {
-            byte[] encryptedData = sm4CbcEncryptPkcs7(key, iv, privateKeyInfo);
+            byte[] encryptedData = sm4EncryptPkcs7(key, iv, privateKeyInfo, false);
             byte[] pbkdf2Params = derSeq(
                 derOctetString(salt),
                 derSmallInt(PBKDF2_DEFAULT_ITERATIONS),
@@ -902,7 +903,7 @@ final class SM9PurePrimitives {
             }
 
             key = pbkdf2HmacSm3(passUtf8, salt, iter, 16);
-            plainInfo = sm4CbcDecryptPkcs7(key, iv, encryptedData);
+            plainInfo = sm4DecryptPkcs7(key, iv, encryptedData, 0);
             if (plainInfo == null) {
                 return null;
             }
@@ -970,10 +971,9 @@ final class SM9PurePrimitives {
         return true;
     }
 
-    static int writePemFile(byte[] fileUtf8, String label, byte[] der, boolean privateWrite) {
-        Path path = toCheckedPath(fileUtf8);
-        if (path == null || der == null) {
-            return 0;
+    static byte[] encodePem(String label, byte[] der) {
+        if (der == null) {
+            return null;
         }
         String b64 = Base64.getEncoder().encodeToString(der);
         StringBuilder sb = new StringBuilder(b64.length() + 96);
@@ -982,7 +982,18 @@ final class SM9PurePrimitives {
             sb.append(b64, i, Math.min(i + 64, b64.length())).append('\n');
         }
         sb.append("-----END ").append(label).append("-----\n");
-        byte[] pemBytes = sb.toString().getBytes(StandardCharsets.US_ASCII);
+        return sb.toString().getBytes(StandardCharsets.US_ASCII);
+    }
+
+    static int writePemFile(byte[] fileUtf8, String label, byte[] der, boolean privateWrite) {
+        return writePemFile(fileUtf8, encodePem(label, der), privateWrite);
+    }
+
+    static int writePemFile(byte[] fileUtf8, byte[] pemBytes, boolean privateWrite) {
+        Path path = toCheckedPath(fileUtf8);
+        if (path == null || pemBytes == null) {
+            return 0;
+        }
         try {
             if (privateWrite) {
                 writePrivateOwnerOnlyFile(path, pemBytes);
@@ -1021,7 +1032,7 @@ final class SM9PurePrimitives {
         }
     }
 
-    static byte[] readPemFile(byte[] fileUtf8, String label, int maxDerLength) {
+    static byte[] readPemFile(byte[] fileUtf8) {
         Path path = toCheckedPath(fileUtf8);
         if (path == null || !Files.isRegularFile(path)) {
             return null;
@@ -1030,10 +1041,17 @@ final class SM9PurePrimitives {
             if (Files.size(path) > MAX_PEM_FILE_BYTES) {
                 return null;
             }
-            byte[] raw = Files.readAllBytes(path);
-            if (raw.length > MAX_PEM_FILE_BYTES) {
-                return null;
-            }
+            return Files.readAllBytes(path);
+        } catch (IOException | IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    static byte[] decodePem(byte[] raw, String label, int maxDerLength) {
+        if (raw == null || raw.length == 0 || raw.length > MAX_PEM_FILE_BYTES) {
+            return null;
+        }
+        try {
             for (byte b : raw) {
                 int v = b & 0xff;
                 if (v != '\r' && v != '\n' && v != '\t' && (v < 0x20 || v > 0x7e)) {
@@ -1043,16 +1061,10 @@ final class SM9PurePrimitives {
             String text = new String(raw, StandardCharsets.US_ASCII).trim();
             String begin = "-----BEGIN " + label + "-----";
             String end = "-----END " + label + "-----";
-            int beginIdx = text.indexOf(begin);
-            if (beginIdx < 0) {
+            if (!text.startsWith(begin) || !text.endsWith(end)) {
                 return null;
             }
-            int bodyStart = beginIdx + begin.length();
-            int endIdx = text.indexOf(end, bodyStart);
-            if (endIdx < 0) {
-                return null;
-            }
-            String base64Body = text.substring(bodyStart, endIdx);
+            String base64Body = text.substring(begin.length(), text.length() - end.length());
             StringBuilder compactB64 = new StringBuilder(base64Body.length());
             for (int i = 0; i < base64Body.length(); i++) {
                 char ch = base64Body.charAt(i);
@@ -1070,8 +1082,9 @@ final class SM9PurePrimitives {
                 return null;
             }
             byte[] decoded = Base64.getDecoder().decode(compactB64.toString());
-            return (decoded.length > 0 && decoded.length <= maxDerLength) ? decoded : null;
-        } catch (IOException | IllegalArgumentException ex) {
+            return decoded.length > 0 && decoded.length <= maxDerLength
+                && Base64.getEncoder().encodeToString(decoded).contentEquals(compactB64) ? decoded : null;
+        } catch (IllegalArgumentException ex) {
             return null;
         }
     }
