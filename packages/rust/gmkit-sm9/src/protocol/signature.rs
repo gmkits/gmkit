@@ -40,8 +40,7 @@ impl SignContext {
         mut random: impl FnMut() -> Result<Fr>,
         compressed: bool,
     ) -> Result<Vec<u8>> {
-        let d = guard(points::g1(user.private.as_ref())?);
-        let g = pairing(G1::one(), user.public);
+        let g = user.public_pairing();
         loop {
             let r = guard(random()?);
             let power = guard(g.pow(r.value));
@@ -51,7 +50,7 @@ impl SignContext {
             if l.value.is_zero() {
                 continue;
             }
-            let s = points::encode_g1(d.value * l.value, compressed);
+            let s = points::encode_g1(*user.private * l.value, compressed);
             return der::tlv(0x30, &[&der::tlv(4, &[&h.to_slice()])?, &der::bits(&s)?]);
         }
     }
@@ -65,7 +64,7 @@ impl SignContext {
         if p.is_zero() {
             return Ok(false);
         }
-        let t = pairing(G1::one(), master.public).pow(h);
+        let t = master.public_pairing().pow(h);
         let w = pairing(s, p) * t;
         let computed = hash_scalar(self.0.chain_update(w.to_slice()))?;
         Ok(bool::from(computed.to_slice().ct_eq(&h.to_slice())))

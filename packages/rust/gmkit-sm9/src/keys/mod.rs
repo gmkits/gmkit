@@ -1,9 +1,10 @@
 mod pem;
 
-use crate::math::{Fr, G1, G2};
+use crate::math::{Fr, G1, G2, Gt, pairing};
 use crate::secret::guard;
 use crate::{Error, Result};
 use sm3::{Digest, Sm3};
+use std::sync::{Arc, OnceLock};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -68,15 +69,33 @@ fn extract_scalar(secret: &Option<Zeroizing<[u8; 32]>>, id: &[u8], hid: u8) -> R
     Ok(k.value * inverse.value)
 }
 
+// A pairing of the public master point and a fixed generator is public and
+// invariant across identities. Keep its cache scoped to this key family.
+macro_rules! public_pairing {
+    ($key:ty, $compute:expr) => {
+        impl $key {
+            pub(crate) fn public_pairing(&self) -> Gt {
+                *self.base.get_or_init(|| ($compute)(self.public))
+            }
+        }
+    };
+}
+public_pairing!(SignMaster, |p| pairing(G1::one(), p));
+public_pairing!(SignUser, |p| pairing(G1::one(), p));
+public_pairing!(EncMaster, |p| pairing(p, G2::one()));
+public_pairing!(EncUser, |p| pairing(p, G2::one()));
+
 /// Public-only masters can verify but cannot issue private keys.
 pub struct SignMaster {
     pub(crate) secret: Option<Zeroizing<[u8; 32]>>,
     pub(crate) public: G2,
+    base: Arc<OnceLock<Gt>>,
 }
 
 pub struct SignUser {
-    pub(crate) private: Zeroizing<[u8; 65]>,
+    pub(crate) private: Zeroizing<G1>,
     pub(crate) public: G2,
+    base: Arc<OnceLock<Gt>>,
 }
 
 impl SignMaster {
@@ -89,6 +108,7 @@ impl SignMaster {
         Self {
             secret: Some(Zeroizing::new(k.value.to_slice())),
             public: G2::one() * k.value,
+            base: Arc::default(),
         }
     }
 
@@ -96,7 +116,8 @@ impl SignMaster {
         let x = guard(extract_scalar(&self.secret, id, HID_SIGN)?);
         let d = guard(G1::one() * x.value);
         Ok(SignUser {
-            private: Zeroizing::new(d.value.to_uncompressed()),
+            private: Zeroizing::new(d.value),
+            base: self.base.clone(),
             public: self.public,
         })
     }
@@ -106,11 +127,13 @@ impl SignMaster {
 pub struct EncMaster {
     pub(crate) secret: Option<Zeroizing<[u8; 32]>>,
     pub(crate) public: G1,
+    base: Arc<OnceLock<Gt>>,
 }
 
 pub struct EncUser {
-    pub(crate) private: Zeroizing<[u8; 129]>,
+    pub(crate) private: Zeroizing<G2>,
     pub(crate) public: G1,
+    base: Arc<OnceLock<Gt>>,
 }
 
 impl EncMaster {
@@ -123,6 +146,7 @@ impl EncMaster {
         Self {
             secret: Some(Zeroizing::new(k.value.to_slice())),
             public: G1::one() * k.value,
+            base: Arc::default(),
         }
     }
 
@@ -134,7 +158,8 @@ impl EncMaster {
         let x = guard(extract_scalar(&self.secret, id, hid)?);
         let d = guard(G2::one() * x.value);
         Ok(EncUser {
-            private: Zeroizing::new(d.value.to_uncompressed()),
+            private: Zeroizing::new(d.value),
+            base: self.base.clone(),
             public: self.public,
         })
     }
@@ -147,9 +172,7 @@ impl EncUser {
         if q.is_zero() {
             return Ok(false);
         }
-        let d = guard(crate::points::g2(self.private.as_ref())?);
-        Ok(guard(crate::math::pairing(q, d.value)).value
-            == crate::math::pairing(self.public, G2::one()))
+        Ok(guard(pairing(q, *self.private)).value == self.public_pairing())
     }
 }
 

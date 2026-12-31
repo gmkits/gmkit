@@ -2,7 +2,6 @@
 //! PBKDF2-HMAC-SM3 and SM4-CBC-PKCS7. File I/O belongs to the adapters.
 use crate::der::{Reader, bits, tlv};
 use crate::primitives::block::{block_decrypt, block_encrypt};
-use crate::secret::guard;
 use crate::{EncMaster, EncUser, Error, Result, SignMaster, SignUser, keys, points};
 use base64ct::{Base64, Encoding};
 use sm3::Sm3;
@@ -234,6 +233,7 @@ impl SignMaster {
     pub fn from_public_pem(pem: &[u8]) -> Result<Self> {
         Ok(Self {
             secret: None,
+            base: Default::default(),
             public: read_public(SIGN_PUBLIC, pem, points::g2)?,
         })
     }
@@ -275,6 +275,7 @@ impl EncMaster {
     pub fn from_public_pem(pem: &[u8]) -> Result<Self> {
         Ok(Self {
             secret: None,
+            base: Default::default(),
             public: read_public(ENC_PUBLIC, pem, points::g1)?,
         })
     }
@@ -308,7 +309,8 @@ impl EncMaster {
 
 impl SignUser {
     pub fn to_pem(&self, password: &[u8]) -> Result<Vec<u8>> {
-        let private = Zeroizing::new(bits(self.private.as_ref())?);
+        let encoded = Zeroizing::new(self.private.to_uncompressed());
+        let private = Zeroizing::new(bits(encoded.as_ref())?);
         protect(
             SIGN_PRIVATE,
             password,
@@ -324,10 +326,10 @@ impl SignUser {
             password,
             &seq(&[&oid(SM9_SIGN)?])?,
             |inner| {
-                let point = guard(points::g1(inner.bits()?)?);
-                let private = Zeroizing::new(point.value.to_uncompressed());
+                let private = Zeroizing::new(points::g1(inner.bits()?)?);
                 Ok(Self {
                     private,
+                    base: Default::default(),
                     public: points::g2(inner.bits()?)?,
                 })
             },
@@ -337,7 +339,8 @@ impl SignUser {
 }
 impl EncUser {
     pub fn to_pem(&self, password: &[u8]) -> Result<Vec<u8>> {
-        let private = Zeroizing::new(bits(self.private.as_ref())?);
+        let encoded = Zeroizing::new(self.private.to_uncompressed());
+        let private = Zeroizing::new(bits(encoded.as_ref())?);
         protect(
             ENC_PRIVATE,
             password,
@@ -353,10 +356,10 @@ impl EncUser {
             password,
             &seq(&[&oid(SM9_ENC)?])?,
             |inner| {
-                let point = guard(points::g2(inner.bits()?)?);
-                let private = Zeroizing::new(point.value.to_uncompressed());
+                let private = Zeroizing::new(points::g2(inner.bits()?)?);
                 Ok(Self {
                     private,
+                    base: Default::default(),
                     public: points::g1(inner.bits()?)?,
                 })
             },

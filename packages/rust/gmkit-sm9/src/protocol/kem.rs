@@ -1,5 +1,5 @@
 use crate::keys::{HID_ENC, h1, random_scalar};
-use crate::math::{Fr, G1, G2, pairing};
+use crate::math::{Fr, G1, pairing};
 use crate::secret::guard;
 use crate::{EncMaster, EncUser, Error, MAX_DERIVED_KEY_BYTES, Result, der, kem_to_der, points};
 use sm3::{Digest, Sm3};
@@ -111,7 +111,7 @@ impl EncMaster {
         if q.is_zero() {
             return Err(Error::InvalidKey);
         }
-        let g = pairing(self.public, G2::one());
+        let g = self.public_pairing();
         loop {
             let r = guard(random()?);
             let c = q * r.value;
@@ -149,8 +149,7 @@ impl EncUser {
             return Err(Error::InvalidInput);
         }
         let c = points::g1(raw)?;
-        let d = guard(points::g2(self.private.as_ref())?);
-        let pair = guard(pairing(c, d.value));
+        let pair = guard(pairing(c, *self.private));
         let w = Zeroizing::new(pair.value.to_slice());
         config
             .derive(c, w.as_ref(), id)?

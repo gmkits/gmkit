@@ -281,13 +281,25 @@ impl Gt {
 
     pub(crate) fn pow(self, exponent: Fr) -> Self {
         let scalar = Zeroizing::new(exponent.to_slice());
+        // Four-bit fixed windows. Select through the whole table, including
+        // zero digits. KEX bases may be secret, so wipe the table on exit.
+        let mut powers = Zeroizing::new([Fp12::ONE; 16]);
+        let mut next = self.0;
+        for slot in powers.iter_mut().skip(1) {
+            *slot = next;
+            next = next * self.0;
+        }
         let mut acc = Zeroizing::new(Fp12::ONE);
         for byte in scalar.iter() {
-            for bit in (0..8).rev() {
-                let squared = acc.square();
-                let product = squared * self.0;
-                let select = Choice::from((byte >> bit) & 1);
-                *acc = Fp12::conditional_select(&squared, &product, select);
+            for digit in [byte >> 4, byte & 15] {
+                for _ in 0..4 {
+                    *acc = acc.square();
+                }
+                let mut factor = Fp12::ONE;
+                for (i, power) in (0u8..).zip(powers.iter()).skip(1) {
+                    factor.conditional_assign(power, digit.ct_eq(&i));
+                }
+                *acc = *acc * factor;
             }
         }
         Self(*acc)

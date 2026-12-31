@@ -1,5 +1,5 @@
 use crate::keys::{HID_ENC, h1, random_scalar, scalar};
-use crate::math::{Fr, G1, G2, pairing};
+use crate::math::{Fr, G1, G2, Gt, pairing};
 use crate::protocol::kem::{check_length, kdf};
 use crate::secret::guard;
 use crate::{EncUser, Error, Result, points};
@@ -9,8 +9,8 @@ use zeroize::Zeroizing;
 
 struct Pending {
     r: Zeroizing<[u8; 32]>,
-    private: Zeroizing<[u8; 129]>,
-    master: G1,
+    private: Zeroizing<G2>,
+    base: Gt,
     own_id: Vec<u8>,
     peer_id: Vec<u8>,
     len: usize,
@@ -79,7 +79,7 @@ impl KexSession {
             state: State::Pending(Box::new(Pending {
                 r: Zeroizing::new(r.value.to_slice()),
                 private: user.private.clone(),
-                master: user.public,
+                base: user.public_pairing(),
                 own_id: own_id.to_vec(),
                 peer_id: peer_id.to_vec(),
                 len,
@@ -110,13 +110,8 @@ impl KexSession {
         };
         let peer = points::g1(peer_public)?;
         let r = guard(scalar(p.r.as_ref())?);
-        let d = guard(points::g2(p.private.as_ref())?);
-        let a = Zeroizing::new(
-            guard(pairing(p.master, G2::one()).pow(r.value))
-                .value
-                .to_slice(),
-        );
-        let pair = guard(pairing(peer, d.value));
+        let a = Zeroizing::new(guard(p.base.pow(r.value)).value.to_slice());
+        let pair = guard(pairing(peer, *p.private));
         let b = Zeroizing::new(pair.value.to_slice());
         let g3 = Zeroizing::new(guard(pair.value.pow(r.value)).value.to_slice());
         let (ida, idb, ra, rb, g1, g2) = if self.initiator {
