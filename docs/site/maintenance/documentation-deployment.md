@@ -23,7 +23,7 @@ npm ci
 npm run docs:verify
 ```
 
-`docs:verify` 会构建 gmkitx，生成 TypeDoc 与 Java/SM9 聚合 Javadoc，检查公开 API、版本、措辞、部署契约和链接，再执行 Node、Go、Python、Rust、Hutool 示例。SM9 普通文档测试只检查平台诊断和后端不可用时的行为。Java Javadoc 使用 `doclint=all`，公共成员缺少参数、返回值或异常说明时会失败。SM9 原生库在五个平台分别执行测试。
+`docs:verify` 会构建 gmkitx，生成 TypeDoc 与 Java/SM9 聚合 Javadoc，检查公开 API、版本、措辞、部署契约和链接，再执行 Node、Go、Python、Rust、Hutool 示例。Java Javadoc 使用 `doclint=all`，公共成员缺少参数、返回值或异常说明时会失败。SM9 文档检查覆盖后端诊断，标准 Java 实现和可选的原生桥接分别执行功能测试。
 
 VuePress 使用锁文件安装的工具链，Rolldown 正确性和未知警告直接使构建失败，仅自身的性能报告按下文策略完整输出（配置依据见 [Vite build.rolldownOptions](https://vite.dev/config/build-options.html#build-rolldownoptions)）。浏览器兼容数据库的更新时间提示不属于打包器警告，应在依赖维护时单独更新。内容关键词、TypeDoc 参数标签和成员覆盖检查可以防止遗漏，但不能证明注释语义正确，仍需对照实现和可执行示例审查。
 

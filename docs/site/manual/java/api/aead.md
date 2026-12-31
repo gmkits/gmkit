@@ -19,7 +19,7 @@ tag:
 
 本页覆盖 `cn.gmkit.aead` 包中的 `AesGcm`、`ChaCha20Poly1305`、`XChaCha20Poly1305` 与 `AeadResult`。全部方法遵循 `1.0` Bytes-First 编码约定，直接接收并返回 `byte[]`，无隐式字符串解析；参数错误或认证标签校验失败时统一抛出 `GmkitException`。
 
-运行时安全特性：`AesGcm` 默认优先调用标准 JCA `AES/GCM/NoPadding` 以利用 HotSpot AES-NI / ARMv8 硬件指令集，在受密钥策略限制的旧 Java 8 环境自动回退内置 BouncyCastle 引擎；`AeadResult` 对构造入参与 getter 返回值均执行防御性拷贝。
+`AesGcm` 优先调用 JCA `AES/GCM/NoPadding`。硬件加速取决于 JVM、Provider 和处理器。受密钥策略限制时可回退至 Bouncy Castle 轻量级引擎。`AeadResult` 对构造入参与 getter 返回值均执行防御性拷贝。
 
 ## `AeadResult` 值对象
 

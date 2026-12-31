@@ -3,7 +3,7 @@
 ## 0.11.0 - Java 候选版本
 
 - Java 独立包 `gmkit-sm9` 支持密钥封装、双向确认的密钥交换、四种 IBE 方案、压缩点和内存 PEM。保留 `0.10.3` 无选项 IBE 写入格式和长度限制。
-- 五个平台各使用一个 Rust 动态库，共用 JNI 与 FFM 实现。纯 Java 后端保留 Java 8 兼容性，支持相同的扩展操作。
+- `gmkit-sm9` 标准 JAR 不再内置平台动态库。Java 8+ 默认使用基于 Bouncy Castle 1.87 的 Java 后端，Maven 自动引入 `bcprov-jdk18on`。手动维护类路径的应用需补齐该依赖。Rust 实现独立维护，JNI 和 FFM 供需要原生库的部署选用。
 - TypeScript 保持 `gmkitx 0.10.3`。文档站按包分别展示版本，部署前检查 npm 和 Maven Central 的制品可用性。
 
 ## 0.10.3 - 2026-12-31

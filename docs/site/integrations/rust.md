@@ -11,6 +11,12 @@ tag: [Rust, RustCrypto, SM3, SM4]
 
 本页使用 RustCrypto `sm3 = 0.5.0`、`sm4 = 0.6.0`，最低 Rust 版本由这些 crate 决定。仓库 fixture 提交 `Cargo.lock` 并真实编译；旧文档中的 `sm3 0.10`、`sm4 0.5` API 已不作为当前基线。
 
+## SM9 独立实现
+
+仓库的 `packages/rust/gmkit-sm9` 可作为本地路径依赖，使用方法见 [Rust 库说明](https://github.com/gmkits/gmkit/tree/main/packages/rust/gmkit-sm9)。当前尚未发布到 crates.io。Rust 版本独立实现 SM9，运行时不依赖 JVM 或 Bouncy Castle。
+
+Java 标准包采用 BC 原语和 GMKit 协议。跨语言对接时，Rust 的身份字节要与 Java 字符串的 UTF-8 编码一致。KEM 默认传输裸点，DER 需要显式转换。详情见 [SM9 手册](/manual/java/sm9.html#密钥封装)。当前 Wasm 适配器仅提供公开 KEM 点与 DER 的转换。
+
 ## 依赖与验证
 
 ```toml

@@ -24,9 +24,22 @@ tag: [SM9, IBE, KEM, KEX, PEM]
 
 ## 支持平台与启动检查
 
-Java 8–21 使用 JNI，JDK 22+ 开启原生访问后可使用 FFM。两者调用同一个 Rust 动态库。JDK 22+ 未开启原生访问时，默认自动选择纯 Java 后端。下列平台在聚合 JAR 内各有一个原生库。
+**Java 8 及以上版本默认使用 Java 后端。** Maven 或 Gradle 解析 `gmkit-sm9` 时会同时引入 `org.bouncycastle:bcprov-jdk18on:1.87`。手动部署需同时提供这两个 JAR。标准包无需安装 Rust、GmSSL 或添加 `--enable-native-access`，也不含平台动态库。
 
-<ApiTable label="SM9 本地动态库平台" min-width="62rem">
+| 启动检查 | 标准包默认结果 | 异常时如何处理 |
+|:--|:--|:--|
+| `SM9.isAvailable()` | `true` | 为 `false` 时停止密码操作，读取 `SM9.nativeLoadErrorMessage()` |
+| `SM9.nativeVersion()` | 包含 `Pure-Java` 和 BC 版本 | 检查实际加载的依赖版本和 JVM 参数 |
+| `SM9.capabilityLevel()` | `2`，可使用扩展操作 | `1` 代表旧原生库，`0` 表示后端不可用 |
+| `SM9.nativeAbiVersion()` | `0`，当前使用 Java 实现 | 只有要求原生实现时才检查此值大于 `0` |
+
+从 `0.10.3` 升级时，如仅需 Java 实现，移除原有的原生库路径和强制原生参数即可。仍可使用 `-Dgmkit.sm9.backend=pure` 显式选择 Java。`SM9.nativePlatform()` 仅用于诊断，未列入原生构建矩阵的系统也能运行 Java 后端。
+
+### 可选的原生后端
+
+有原生部署需求时，可通过 `-Dgmkit.sm9.native.path` 指定可信库的绝对路径，或自行构建带有对应动态库的 JAR。部署方负责核验外部库的来源。以下平台表仅适用于可选的 Rust 原生构建。
+
+<ApiTable label="SM9 可选原生构建平台" min-width="62rem">
 
 | 平台标识 | 操作系统 | CPU | 动态库与最低 ABI 基线 |
 |:--|:--|:--|:--|
@@ -38,18 +51,10 @@ Java 8–21 使用 JNI，JDK 22+ 开启原生访问后可使用 FFM。两者调�
 
 </ApiTable>
 
-预编译 Linux 库要求 `glibc >= 2.34`。Alpine Linux（musl）等环境可显式选择 `-Dgmkit.sm9.backend=pure`。需要强制原生实现时设置 `-Dgmkit.sm9.requireNative=true`，在 JDK 22+ 的类路径应用中加上 `--enable-native-access=ALL-UNNAMED`。不要同时要求原生库并强制使用纯 Java。
-
-启动时依次检查以下信息。
-
-1. `SM9.isAvailable()` 为 `false` 时停止调用密码操作，记录 `SM9.nativeLoadErrorMessage()`。
-2. `SM9.nativePlatform()` 和 `SM9.nativeVersion()` 分别报告平台与当前后端。
-3. **新功能检查 `SM9.capabilityLevel() == 2`**。外部 `0.10.3` 原生库仅支持等级 `1`，不可用时为 `0`。
-4. `SM9.nativeAbiVersion()` 单独报告原生 ABI。纯 Java 后端返回 `0`，但支持等级 `2` 的操作。
-
-在允许原生访问的自动模式下，如果当前平台未列入 JAR 的 `platforms`，并且没有对应的原生库和摘要记录，则尝试系统库。没有可用系统库时可使用纯 Java。例如，Windows ARM64 可运行纯 Java 后端。已声明的平台缺少文件、清单与资源冲突或校验失败时，加载会终止。
-
-通过 `-Dgmkit.sm9.native.path` 指定外部库时由部署方核验来源。路径错误或权限拒绝时不会自动切到纯 Java。macOS 的 Universal2 文件按 JVM 架构选取对应切片。
+- JNI 可用 `-Dgmkit.sm9.backend=jni` 选择。FFM 需要打包后的多版本 JAR 和 JDK 22+，用 `-Dgmkit.sm9.backend=ffm` 选择。两者可调用同一份 Rust 动态库。
+- 在 JDK 22+ 上使用原生后端时，类路径应用可指定 `--enable-native-access=ALL-UNNAMED`，模块路径应用可指定 `--enable-native-access=cn.gmkit.sm9`。仅授权原生访问不会让标准包默认改走本地库。
+- 要求原生实现时设置 `-Dgmkit.sm9.requireNative=true`，不要与 `backend=pure` 同用。显式路径错误、已声明的库缺失或完整性校验失败时，应用应停止并排查配置。
+- macOS 的 Universal2 动态库按当前 JVM 架构选择切片。Linux 的 glibc 基线仅针对上述原生构建，使用默认 Java 后端不受此限制。
 
 ## 四种密钥角色
 
@@ -105,6 +110,8 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 
 迁移旧版时，先升级接收端。只有 XOR 允许 `Sm9MacMode.GMSSL_LEGACY_HMAC`、`Sm9DecryptMacPolicy.STRICT_GMSSL_LEGACY_HMAC` 和 `Sm9DecryptMacPolicy.DUAL_READ_COMPAT`。需要让旧节点读到时，继续使用无选项加密入口。全部完成迁移后再切换为 `STANDARD_SM3` 写入与 `STRICT_STANDARD_SM3` 读取。
 
+直接与 BC 1.87 的 `SM9Engine` 对接时，推荐使用未压缩点并确认消息长度。该引擎只提供 STREAM 和 SM4 两种模式，无法直接接收 GMKit 的 DER 密文。详见 [BC 互操作范围](/integrations/java-hutool.html#sm9-与-bc-互操作)。
+
 ## 密钥封装
 
 1. 发送方调用 `SM9.kemEncapsulate(master, id, keyLengthBytes)` 创建 `Sm9KemEncapsulation`，用 `keyBytes()` 取得本地密钥副本。
@@ -140,7 +147,7 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 
 以上六类材料也支持在内存中导入导出。主私钥和用户私钥使用 `toEncryptedPem(password)` 与 `fromEncryptedPem(password, pem)`，用户私钥导入时还要追加 `id`。`SM9EncKey.fromEncryptedPem` 要求传入派生时的非空白身份。`SM9SignKey.fromEncryptedPem` 允许传 `null`，传入字符串时必须非空白，验签时仍须使用原始身份。公开主密钥使用 `toPublicPem(compressed)` 与 `fromPublicPem(pem)`。
 
-使用宿主文件系统路径，导出时不接受指向其他文件的符号链接或悬空链接。以下规则适用于内置 Rust 和纯 Java 后端。
+通过宿主文件系统导出时，Java 和可选 Rust 后端均拒绝指向其他文件的符号链接及悬空链接。
 
 - 主公钥新建时采用系统常规权限，在 Unix 上受 `umask` 限制。覆盖已有普通文件时保留原文件及其权限，可用于可写的单文件挂载。
 - 加密私钥先写入同目录下仅所有者可访问的临时文件，再原子替换目标。Unix 权限为 `0600`，Windows 使用所有者访问控制列表。目标目录必须可写且支持原子替换。只允许写入目标文件的挂载可改用内存 PEM 接口，由宿主管理持久化。
@@ -155,6 +162,8 @@ PEM 口令从秘密管理系统读取，避免写入源码、命令历史或日�
 
 ## 标准证据
 
-`vectors/sm9.json` 分别记录标准向量、历史向量和项目夹具。固定输入测试核对签名、KEM、交换点、确认值和四类 IBE 密文。历史 `hid=0x02` 只用于内部回归。随机输出通过验签、解密、解封和双向交换验证。测试通过不代表独立安全审计或产品认证，Rust 的 SM9 数学层由 GmKit 维护，定长整数运算采用 RustCrypto 的 `crypto-bigint`。Rust 后端和基于 `BigInteger` 的纯 Java 后端均不承诺端到端常量时间。
+`vectors/sm9.json` 分别记录标准向量、历史向量和项目夹具。固定输入测试核对签名、KEM、交换点、确认值和四类 IBE 密文。历史 `hid=0x02` 只用于内部回归。随机输出通过验签、解密、解封和双向交换验证。
+
+Java 与 Rust 采用独立实现，使用相同的协议和测试向量。Java 依赖 BC 原语，Rust 数学层由 GMKit 维护，定长整数运算采用 RustCrypto 的 `crypto-bigint`。测试不构成独立安全审计或产品认证，两种实现均不承诺端到端常量时间。
 
 完整句柄成员、异常和诊断入口见 [Java SM9 API](/manual/java/api/sm9.html)。算法与编码差异见 [SM9 验证证据](/algorithms/SM9.html#验证证据)。

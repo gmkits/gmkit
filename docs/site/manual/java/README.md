@@ -30,7 +30,7 @@ tag:
 </dependency>
 ```
 
-使用 SM9 标识签名、IBE、密钥封装或密钥交换时，额外添加独立制品。
+SM9 标识签名、IBE、密钥封装和密钥交换由独立制品提供。仅需 SM9 时可以单独引入。
 
 ```xml
 <dependency>
@@ -40,7 +40,7 @@ tag:
 </dependency>
 ```
 
-`gmkit-sm9` 同样支持 Java 8+。它提供五个平台的本地库和纯 Java 实现。本地后端在 JDK 8–21 使用 JNI，在 JDK 22+ 开启原生访问后使用 FFM。部署前请按 [SM9 运行环境说明](/manual/java/api/sm9.html)检查实际后端。
+`gmkit-sm9` 支持 Java 8+。Maven 会自动引入 `bcprov-jdk18on:1.87`，标准包默认使用 Java 后端，无需部署动态库。可选原生后端和常见配置见 [SM9 运行环境说明](/manual/java/api/sm9.html)。
 
 ## 首次运行
 

@@ -27,12 +27,12 @@ tag:
 | Node.js | `gmkitx@0.10.3` | Node.js 18（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法） | ESM/CJS 子路径入口、安全随机源 |
 | 现代浏览器 | `gmkitx@0.10.3` | ES2020、TextEncoder/TextDecoder | WebCrypto `crypto.subtle`、CSP、XSS 与密钥暴露 |
 | 受限小程序 | `gmkitx@0.10.3` | 兼容 ES2020 语义 | 注入平台 CSPRNG，必要时注入 UTF-8 codec |
-| Java 服务 | `cn.gmkit:gmkit:0.11.0` | Java 8（JDK 9~25 自动启用多版本 JCA 加速） | `bcprov-jdk18on` Provider、SecureRandom |
-| Java + SM9 | `cn.gmkit:gmkit-sm9:0.11.0` | Java 8~25（五平台 JNI / JDK 22+ FFM / 纯 Java 回退） | `SM9.isAvailable()`、`SM9.capabilityLevel()`、`SM9.nativeVersion()` 与句柄关闭 |
+| Java 服务 | `cn.gmkit:gmkit:0.11.0` | Java 8+ | `bcprov-jdk18on` 版本、Provider、SecureRandom |
+| Java + SM9 | `cn.gmkit:gmkit-sm9:0.11.0` | Java 8+，依赖 `bcprov-jdk18on:1.87` | `SM9.isAvailable()`、`SM9.capabilityLevel()`、`SM9.nativeVersion()` 与句柄关闭 |
 
 </ApiTable>
 
-浏览器、Node.js 和小程序进入 [TypeScript 快速入门](/guide/typescript.html)；JVM 服务进入 [Java 快速入门](/guide/java.html)。SM9 是独立 Java 制品，不应为未使用 SM9 的服务增加本地动态库依赖。
+浏览器、Node.js 和小程序可查阅 [TypeScript 快速入门](/guide/typescript.html)。JVM 服务见 [Java 快速入门](/guide/java.html)。SM9 使用独立 Java 制品，标准包无需本地动态库。
 
 ## 五项验收
 

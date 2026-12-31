@@ -82,7 +82,7 @@ Java 密码 API 处理 `byte[]`。`String` 重载只是把文本按某个 `Chars
 | SM2 公钥、参数或密文非法 | 抛 `GmkitException` | 不返回部分结果 |
 | SM4-GCM/CCM 认证失败 | 抛 `GmkitException` | 丢弃输出 |
 | SM2 密钥交换确认失败 | 由 BC 抛 `IllegalStateException` | 在协议边界按协商失败处理 |
-| SM9 平台或本地调用失败 | SM9 专用异常/诊断结果 | 见 SM9 手册 |
+| SM9 后端不可用或操作失败 | SM9 专用异常/诊断结果 | 见 SM9 手册 |
 
 </ApiTable>
 

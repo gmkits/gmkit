@@ -1,6 +1,6 @@
 ---
 title: 常见问题与故障排查
-description: 按安装、编码、签名、AEAD、随机源、Provider 和 SM9 本地动态库分类排查 GMKit 接入问题。
+description: 按安装、编码、签名、AEAD、随机源、Provider 和 SM9 后端分类排查 GMKit 接入问题。
 icon: life-ring
 order: 7
 category:
@@ -75,9 +75,9 @@ TypeScript GCM 当前要求 12 字节 nonce；Java 接受更宽范围。跨语�
 2. JDK 版本、操作系统、CPU 架构和 `gmkit-sm9` 的实际版本。
 3. 是否设置了 `gmkit.sm9.backend`、`gmkit.sm9.requireNative` 或 `gmkit.sm9.native.path`。
 
-默认 `auto` 模式下，平台缺少匹配的本地库时可回退到纯 Java 实现。JDK 22+ 未开启原生访问时，默认直接使用纯 Java 实现。
+标准包的 `auto` 在未指定原生库时直接使用 Java 后端，`SM9.nativeAbiVersion() == 0` 属于正常结果。遇到 `NoClassDefFoundError` 或 `NoSuchMethodError` 时，先用 `mvn dependency:tree -Dincludes=org.bouncycastle` 确认运行时有 `bcprov-jdk18on:1.87`，并排除重复或较旧的 BC 制品。
 
-如果显式指定了本地库路径或设置了 `gmkit.sm9.requireNative=true`，加载失败时不会自动回退。本地库完整性校验失败或安全策略拒绝加载时，也应先排查错误。详见 [Java SM9 API](/manual/java/api/sm9.html)。
+从旧版升级后，若部署仍要求 JNI 或 FFM，请单独提供可信原生库并检查 JVM 授权。显式路径错误、完整性校验失败或强制原生加载失败时不会自动回退。若仅需标准 Java 后端，请移除原生路径和强制原生参数。详见 [Java SM9 API](/manual/java/api/sm9.html)。
 
 ## 仍无法定位
 

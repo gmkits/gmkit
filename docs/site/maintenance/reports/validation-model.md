@@ -28,7 +28,7 @@ tag: [测试, 标准向量, 互操作]
 
 Java 主包按算法拆分标准向量、错误处理、公共契约和工具入口测试，并由 `InteropComplianceTest` 消费同一份 `vectors/interop.json`。`DocumentationExamplesTest` 编译运行文档使用的主包示例，防止方法名和返回结构漂移。
 
-普通 Java CI 不强制 native 可用。SM9 的签名、加密和密钥生命周期必须在 `sm9-native.yml` 中以 `-Dgmkit.sm9.requireNative=true` 强制执行，不能用 assumptions 跳过的普通测试代替。
+`gmkit-sm9` 标准包在没有动态库的环境运行 Java 后端，覆盖签名、加密、KEM、密钥交换、PEM 和密钥生命周期。`npm run test:sm9-bc` 使用独立 Rust 和 BC 进程核对兼容范围。可选的 JNI 与 FFM 构建另由 `sm9-native.yml` 验证，原生测试使用 `-Dgmkit.sm9.requireNative=true` 防止误跑 Java 后端。
 
 ## 跨语言示例
 

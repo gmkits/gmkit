@@ -102,7 +102,9 @@ mvn -f packages/java/pom.xml -B -ntp \
 </dependency>
 ```
 
-Gradle 项目可加入 `implementation("cn.gmkit:gmkit-sm9:0.11.0")`。
+Gradle 项目可加入 `implementation("cn.gmkit:gmkit-sm9:0.11.0")`。仅使用 SM9 时无需再添加 `cn.gmkit:gmkit`。
+
+Java 8+ 默认在 JVM 内运行，标准 JAR 不含动态库。Maven 和 Gradle 会自动引入 `org.bouncycastle:bcprov-jdk18on:1.87`。手动部署时请将 BC 一并放到类路径上。无需配置原生访问参数。
 
 启动时通过 `SM9.isAvailable()` 和 `SM9.nativeVersion()` 检查后端。使用密钥封装、密钥交换、选项式 IBE 或内存 PEM 前，确认 `SM9.capabilityLevel() == 2`。用 try-with-resources 关闭密钥、签名上下文、封装结果和交换会话。详见 [SM9 使用手册](/manual/java/sm9.html) 和 [SM9 API](/manual/java/api/sm9.html)。
 

@@ -117,14 +117,14 @@ GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
 </dependency>
 ```
 
-`gmkit-sm9` 采用 Multi-Release JAR 分发，包含五个平台的本地库和纯 Java 实现。JDK 8–21 的本地后端使用 JNI，JDK 22+ 开启原生访问后使用 FFM。启动时用 `SM9.isAvailable()` 判断后端是否可用，用 `SM9.nativeVersion()` 查看实际后端。密钥封装、密钥交换和选项式 IBE 需要 `SM9.capabilityLevel() == 2`。平台、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
+`gmkit-sm9` 支持 Java 8+。Maven 会引入 `bcprov-jdk18on:1.87`，无需单独安装动态库。启动时用 `SM9.isAvailable()` 判断后端是否可用，用 `SM9.nativeVersion()` 查看实际后端。密钥封装、密钥交换和选项式 IBE 需要 `SM9.capabilityLevel() == 2`。可选原生后端、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
 
 <ApiTable label="Java 制品选择" min-width="62rem">
 
 | 制品 | 包 | 能力 | 额外运行条件 |
 |:--|:--|:--|:--|
 | `cn.gmkit:gmkit` | `cn.gmkit` 下的核心及算法包 | 公共工具、国密、AEAD、SHA、KDF、PQC 和混合加密 | Bouncy Castle 依赖随 Maven 解析 |
-| `cn.gmkit:gmkit-sm9` | `cn.gmkit.sm9` | SM9 签名、IBE、KEM、密钥交换、文件和内存 PEM | 使用本地后端时需匹配操作系统与 CPU 架构 |
+| `cn.gmkit:gmkit-sm9` | `cn.gmkit.sm9` | SM9 签名、IBE、KEM、密钥交换、文件和内存 PEM | Bouncy Castle 依赖随 Maven 解析 |
 
 </ApiTable>
 
@@ -282,7 +282,13 @@ cd packages/java
 mvn -pl gmkit -Dtest=PublicApiManualExamplesTest test
 ```
 
-文档示例测试只检查 SM9 平台诊断与后端不可用时的行为。签名、IBE、PEM 和句柄案例由五个平台的原生测试执行。固定向量及其测试来源见 `vectors/sm9.json`。在仓库根目录执行以下命令可构建本机原生库并强制运行 JNI 测试。
+SM9 示例可在标准 Java 后端运行。固定向量及其来源见 `vectors/sm9.json`。在仓库根目录单独执行 SM9 测试。
+
+```bash
+mvn -f packages/java/pom.xml -pl gmkit-sm9 test
+```
+
+需要验证可选 JNI 桥接时，可另外构建本机原生库并强制执行 JNI 测试。
 
 ```bash
 node scripts/build-sm9-native.mjs --stage --test --package-runtime

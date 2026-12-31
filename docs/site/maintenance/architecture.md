@@ -9,7 +9,7 @@ tag: [Monorepo, TypeScript, Java, 模块边界]
 
 # Monorepo 架构与模块边界
 
-GMKit 在同一仓库维护 TypeScript、Java、文档和 Studio 应用。两个语言实现共享协议向量和发布规则，但各自拥有独立的公共 API、依赖和发布产物。本页说明当前代码结构和依赖方向，不把规划中的能力描述成现有功能。
+GMKit 在同一仓库维护 TypeScript、Java、Rust、文档和 Studio 应用。各语言独立管理 API、依赖和构建产物，通过共享向量与跨进程测试核对协议。
 
 ## 仓库结构
 
@@ -18,6 +18,7 @@ gmkit/
 ├── packages/
 │   ├── ts/                 # npm 包 gmkitx
 │   ├── java/               # Maven 多模块工程
+│   └── rust/               # 独立 SM9 库、原生桥接与 Wasm 适配器
 ├── docs/
 │   ├── site/               # VuePress 全项目文档门户与可执行示例
 │   └── API_STABILITY.md    # 项目级 API 稳定性策略
@@ -105,10 +106,19 @@ flowchart LR
 |:--|:--|
 | `gmkit` | SM2、SM3、SM4、ZUC 和组合工具的 Java 主包 |
 | `gmkit-bom` | Maven 依赖版本对齐 |
-| `gmkit-sm9` | SM9 Java API、JNI 桥接与五个平台 runtime；运行时只加载当前平台 |
+| `gmkit-sm9` | Java 8+ 的独立 SM9 API 与协议实现。依赖 BC 1.87，标准包不附带动态库 |
 | `gmkit-benchmarks` | JMH 基准，不是业务运行时依赖 |
 
-Java 主包基于 Bouncy Castle `bcprov-jdk18on` 产物族，在保持 Java 8 根字节码与 API 基线（`major=52`，Animal Sniffer `java18`）的同时，在 JDK 9~25 运行时自动获得多版本类优化。SM9 必须由专门的 native CI 矩阵构建和强制测试；普通 Java 测试允许在没有 GmSSL/JNI 时跳过 native 用例。
+主包与 SM9 独立包都依赖 `org.bouncycastle:bcprov-jdk18on:1.87`。Java 8 根类提供基础实现。JDK 9+ 可按类加载对应的多版本实现。标准 SM9 后端在 JVM 内使用 BC 的群运算、配对和 SM3、SM4 等原语。协议与密钥生命周期由 GMKit 管理，应用无需配置原生访问。
+
+## Rust 与可选桥接
+
+`packages/rust/gmkit-sm9` 自行维护 SM9 数学、编码和协议逻辑，可独立编译测试。Rust 工作区尚未对外发布。两个适配器分别使用该库。
+
+- `gmkit-sm9-ffi` 提供可选的 JNI 和 FFM 动态库。选择这条部署路径时，应用需提供适配目标 JVM 架构的动态库，或使用自行构建的原生包。
+- `gmkit-sm9-wasm` 目前只支持公开 KEM 点与 DER 之间的转换，没有对外发布 TypeScript SM9 包。
+
+Java 与 Rust 通过 `vectors/sm9.json` 和跨进程互通测试核对 SM9 行为。原生桥接和 Wasm 都不进入 Maven 标准 JAR 的运行时依赖。
 
 ## 跨语言边界
 
@@ -137,7 +147,7 @@ Java 和 TypeScript 不共享源码，也不承诺类名、参数对象或 ABI �
 | 外部标准向量 | 指定算法和指定参数的固定结果 | 未覆盖模式或部署安全 |
 | Java/TS parity | 共享载荷的跨语言一致性 | API/ABI 相同或独立正确性 |
 | 外部语言 fixture | 文档中的固定依赖示例可编译运行 | 外部库全部 API 可互操作 |
-| native CI | SM9 runtime 在目标平台可构建并执行 | 未列入矩阵的平台可用 |
+| 可选原生构建 CI | JNI、FFM 桥接可在目标环境中加载和运行 | 未受测的系统与 CPU 组合可用 |
 
 发布前命令和 CI 责任见[发布流程](/maintenance/publishing)，算法安全边界见[安全使用指南](/guide/security)。
 
@@ -147,11 +157,11 @@ Java 和 TypeScript 不共享源码，也不承诺类名、参数对象或 ABI �
 2. 修改确定性算法结果时同时提供外部证据，并运行完整 parity。
 3. 修改协议默认值时先判断是否破坏旧调用；兼容行为不能由“标准推荐”直接覆盖。
 4. 新增跨语言示例必须有锁定依赖和失败退出的 fixture，并进入 docs CI。
-5. 新增 SM9 平台必须补齐聚合 JAR 资源、来源与 SHA-256 清单、native 构建和强制消费测试矩阵。
+5. 扩展可选 SM9 原生平台时，补齐对应构建、资源与 SHA-256 清单及实际消费测试。标准 Maven 制品应单独验证默认 Java 后端，并检查包内没有遗留的动态库。
 
 ## 构建产物
 
-TypeScript 发布 ESM、CommonJS、浏览器 IIFE 和 `.d.ts`；Java Central 只发布 parent、BOM、主 JAR 和内置多平台 runtime 的 `gmkit-sm9`。文档站和 Studio 是独立应用，不应成为算法包的隐式运行时依赖。
+TypeScript 发布 ESM、CommonJS、浏览器 IIFE 和 `.d.ts`。Java 通过 Maven Central 发布 parent、BOM、主 JAR 和 `gmkit-sm9` 标准 JAR。文档站、Studio 与可选原生构建分别维护。
 
 - [公共 API 覆盖数据](/api/public-api)
 - [共享互操作向量](/standards/interop-vectors)

@@ -10,8 +10,8 @@ GMKit 是面向 Java 与 TypeScript/JavaScript 的多语言密码工具库仓库
 gmkit/
 ├── packages/
 │   ├── ts/             # npm: gmkitx（零运行时依赖；Node 24+ 与 WebCrypto 原生优先，支持多子路径导出）
-│   ├── java/           # Maven: cn.gmkit:gmkit（Java 8+）与 cn.gmkit:gmkit-sm9（JNI / FFM / 纯 Java）
-│   └── rust/           # SM9 核心与五平台 JNI / FFM 动态库
+│   ├── java/           # Java 8+，Maven 主包 gmkit 与独立包 gmkit-sm9，均依赖 BC
+│   └── rust/           # 独立 SM9 库、可选 JNI / FFM 桥接和 Wasm 适配器
 ├── apps/
 │   └── gmkit-studio/   # Vue 3 + Vite 本地交互式密码工作台
 ├── docs/
@@ -32,11 +32,12 @@ gmkit/
 | 后量子与现代协商 | `ML-KEM-768/1024` / `ML-DSA-65/87` / `X25519` | `cn.gmkit.pqc` | `gmkitx/pqc` | NIST FIPS 203 格密钥封装、FIPS 204 格数字签名、RFC 7748 密钥协商 |
 | 抗 ECC 风险混合加密 | `SM2-MLKEM768` / `X25519-MLKEM768` + `GMH1` 信封 | `cn.gmkit.hybrid` | `gmkitx/hybrid` | 经典 ECDH + 格密码 KEM 双保险组合，头部与 KEM 密文强绑定防降级 |
 
-### 宿主原生加速策略
+### 运行时与依赖
 
 - **TypeScript (`gmkitx`)**：运行时自动识别宿主能力——在 Node.js（18~24+）优先调用原生 `node:crypto`（含 OpenSSL 3 `SM3-HKDF`、`AES-GCM`、`ChaCha20-Poly1305`、`SHA-3`/`SHAKE`、`X25519` 以及 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`）；在浏览器与 Edge Worker 的 `*Async` 接口优先调用 `WebCrypto`（`crypto.subtle`）；宿主未提供的算法自动无缝回退至内联的纯 TypeScript 实现。
-- **Java (`cn.gmkit:gmkit` & `cn.gmkit:gmkit-sm9`)**：采用标准 `Multi-Release JAR`（根类保持 Java 8 `major=52` 兼容，底层依赖 `bcprov-jdk18on:1.87`）——主包在 JDK 8 走 JCA `AES-GCM`/`SHA-2`，在 JDK 9+ 启用 `module-info.class` 与 JCA `SHA3-*`，在 JDK 11+ 启用 JCA `ChaCha20-Poly1305`/`X25519`，在 JDK 25+ 直接启用 JCA 原生 `ML-KEM`/`ML-DSA`/`HKDF`。
-- **Java SM9** 由独立的 `cn.gmkit:gmkit-sm9` 提供。每个平台内置一个 Rust 动态库，供 JDK 8–21 的 JNI 或 JDK 22+ 授权后的 FFM 使用。JDK 22+ 默认未启用原生访问时可使用纯 Java 后端。`SM9.capabilityLevel()` 返回 `2` 时可使用新接口，旧版密文兼容范围见 [SM9 手册](docs/site/manual/java/sm9.md)。
+- **Java 主包** `cn.gmkit:gmkit` 使用 Java 8 基线和多版本 JAR。主包按 JVM 版本使用可用的 JCA 实现，例如 JDK 11 的 ChaCha20-Poly1305 和 JDK 25 的 ML-KEM、ML-DSA、HKDF。实际性能取决于 Provider、JVM 和硬件。
+- **Java SM9** 只需引入 `cn.gmkit:gmkit-sm9`。与主包一样，Maven 会传递引入 `org.bouncycastle:bcprov-jdk18on:1.87`。标准 JAR 不含原生库，默认使用 Java 后端。BC 提供群运算、配对等原语，GMKit 实现 SM9 协议、压缩点与兼容格式。接入和升级请看 [Java SM9 手册](docs/site/manual/java/sm9.md)。
+- **Rust SM9** 在[独立工作区](packages/rust/README.md)实现，可直接由 Rust 应用调用。可选的 JNI 和 FFM 桥接共用 Rust 动态库。Wasm 目前仅支持公开 KEM 密文点与 DER 之间的转换。
 
 ## 常用验证命令
 

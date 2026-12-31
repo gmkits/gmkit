@@ -22,7 +22,7 @@ Java 独立制品 `cn.gmkit:gmkit-sm9:0.11.0` 提供一次性与流式签名、�
   <a class="doc-path-card" href="#验证证据">
     <span class="doc-path-label">Rust / Pure-Java</span>
     <strong>标准对标证据</strong>
-    <small>固定派生向量、FFM / JNI / 纯 Java 双向互通与五平台聚合 JAR 分层验收。</small>
+    <small>核对标准向量，区分 Java 与 Rust 互通测试和可选原生构建验证。</small>
   </a>
 </div>
 
@@ -35,12 +35,12 @@ Java 独立制品 `cn.gmkit:gmkit-sm9:0.11.0` 提供一次性与流式签名、�
 | 对端协议 | 对端实现、身份字节、签名/密文/PEM 格式 | 不保证未测试实现自动互操作 |
 | KGC | 主私钥生成、隔离、备份、轮换和审计 | 不提供 KGC 服务或 HSM 托管 |
 | 身份体系 | 登记、派生、分发、注销和重新签发 | 不提供身份目录与吊销协议 |
-| 部署平台 | OS/CPU、JVM 版本、原生访问参数或纯 Java 性能预算 | 需业务方根据吞吐评估启用本地库还是纯 Java 引擎 |
+| 部署平台 | JVM 与 BC 版本、服务吞吐目标，选用原生后端时再确认操作系统和 CPU | 业务方应在目标环境验证延迟与吞吐量 |
 | 合规与运营 | 适用标准、准入要求、灾备和密钥职责分离 | 文档与测试不构成认证结论 |
 
 </ApiTable>
 
-SM9 的接入成本主要来自密钥基础设施、身份治理、对端生态和本地动态库运维。是否采用应依据协议要求和部署条件评估，不应只因 API 可以调用就引入。
+SM9 的接入成本主要来自密钥基础设施、身份治理和对端协议兼容。是否采用应依据协议要求和部署条件评估。
 
 ## 身份与密钥角色
 
@@ -90,30 +90,20 @@ SM9 的单次 IBE 接口不定义文件格式。需要用 IBE 保护已有会话
 
 ## 受支持平台
 
-聚合 JAR 为每个平台提供一个 Rust 动态库，同时支持 JNI 和 FFM。使用原生后端时只加载当前平台的库。
+标准 `gmkit-sm9` JAR 在 Java 8+ 默认使用 Java 后端。Maven 引入 `bcprov-jdk18on:1.87`，无需部署动态库。BC 提供群运算、双线性配对、摘要和分组密码等原语。GMKit 负责 SM9 协议、点压缩、密文认证、密钥交换确认和 DER / PEM 编码。
 
-<ApiTable label="SM9 本地动态库平台" min-width="68rem">
+直接和 BC 轻量级 API 对接时，要单独核对消息长度、模式与字段布局，详见 [BC 互操作范围](/integrations/java-hutool.html#sm9-与-bc-互操作)。
 
-| 平台标识 | 系统与架构 | JNI / FFM 动态库 |
-|:--|:--|:--|
-| `linux-x86_64` | Linux x86-64 | `libgmkitsm9.so` |
-| `linux-aarch64` | Linux AArch64 | `libgmkitsm9.so` |
-| `darwin-x86_64` | macOS Intel | `libgmkitsm9.dylib` |
-| `darwin-aarch64` | macOS Apple Silicon | `libgmkitsm9.dylib` |
-| `windows-x86_64` | Windows x86-64 | `gmkitsm9.dll` |
-
-</ApiTable>
-
-JDK 8–21 可通过 JNI 使用原生库，JDK 22+ 在获准原生访问后可使用 FFM。JDK 22+ 未授权时默认使用纯 Java，也可通过 `-Dgmkit.sm9.backend=pure` 显式选择。生产要求原生实现时可设置 `-Dgmkit.sm9.requireNative=true`，并在启动时检查 [当前后端与能力等级](/manual/java/sm9.html#支持平台与启动检查)。
+Rust 实现可通过 JNI 或 JDK 22+ 的 FFM 接入。仅在选择这类原生部署时才需要匹配操作系统和 CPU 架构，具体选项见 [支持平台与启动检查](/manual/java/sm9.html#支持平台与启动检查)。
 
 ## 句柄与 PEM 边界
 
 - 密钥、签名上下文、封装结果和交换会话使用 try-with-resources 关闭。`close()` 可重复调用。
-- 句柄封装内部通过读写锁协调 JNI 调用与 `close()`，防止并发关闭造成底层悬垂指针或重复释放；`SM9Signature` 流式上下文在单次签名或验签任务中仍应按单任务独占使用。
+- 密钥与签名上下文通过读写锁协调正在执行的操作和 `close()`。每个 `SM9Signature` 流式上下文应由单一任务独占。
 - 通过 `importPublicMasterKeyPem` 导入的公开主密钥可用于验签、IBE 加密或 KEM 封装；对其调用 `extractKey` 或 `exportEncryptedMasterKeyInfoPem` 会直接抛出 `SM9Exception`。
-- 关闭后再次执行 native 操作会抛 `SM9Exception`；`getId()` 仍可读取已保存的 Java 元数据。不要把同一句柄交给多个都负责关闭它的组件。
-- JAR 内置的动态库在加载前按清单校验 SHA-256。清单用于发现缺失和内容损坏，不替代制品签名；显式路径和系统库由部署方验证来源，不套用 JAR 内清单。
-- PEM 口令和路径按 UTF-8 处理；Windows native 使用宽字符文件 API。口令或路径包含 NUL 时拒绝。
+- 关闭后再次执行密码操作会抛 `SM9Exception`。`getId()` 仍可读取已保存的 Java 元数据。应明确由哪个组件负责关闭句柄。
+- 自建的原生包在加载前按清单校验内置动态库的 SHA-256。清单用于发现缺失和内容损坏。部署方另需核实制品签名及外部库来源。
+- PEM 口令采用 UTF-8，路径使用宿主文件系统。Windows 原生桥接调用宽字符文件 API。口令或路径包含 NUL 时拒绝。
 - 公开主密钥可以分发，主私钥和用户私钥只能以受控方式保存；口令加密 PEM 不替代文件权限、密钥托管和审计。
 
 ## 验证证据
@@ -124,9 +114,9 @@ JDK 8–21 可通过 JNI 使用原生库，JDK 22+ 在获准原生访问后可�
 
 | 层级 | 核对内容 | 验证范围 |
 |:--|:--|:--|
-| Rust 核心与纯 Java | 固定随机数、固定 IV、签名、IBE、KEM、交换点与确认值 | 逐字节对照公开样例、历史回归和项目夹具 |
-| Java 调用 | JNI、FFM 与纯 Java 后端互通，旧版密文读取，错误身份、篡改、长度与句柄关闭 | 公开接口的结果和失败行为 |
-| 聚合 JAR | 五个平台加载同一候选制品，检查实际后端、符号、摘要和平台基线 | 验证打包和加载路径，业务方仍需评审 KGC 与部署环境 |
+| Rust 与 Java | 固定随机数、固定 IV、签名、IBE、KEM、交换点与确认值 | 逐字节对照公开样例、历史回归和项目夹具 |
+| Java 标准包 | 检查 Java 后端、旧版密文读取、错误身份、篡改、长度与句柄关闭 | 公开接口的结果和失败行为 |
+| 可选原生构建 | 检查 JNI 与 FFM 加载、符号、摘要和平台基线 | 对应的原生构建与平台组合 |
 
 </ApiTable>
 

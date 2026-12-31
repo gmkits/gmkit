@@ -278,8 +278,8 @@ Java 提供 `SM2Sm4Hybrid` 组合流程：随机生成 SM4 会话 key，加密�
 | 非法参数/编码 | 抛 `Error` | 主包边界通常抛 `GmkitException`；数组范围等直接委托 JDK 的方法保留对应标准异常 |
 | 验签不通过 | 通常返回 `false` | 返回 `false` |
 | AEAD tag 不通过 | 抛错，不返回明文 | 抛 `GmkitException`，不返回明文 |
-| SM9 native/PEM/句柄失败 | 不适用 | `SM9Exception` |
-| SM9 平台不支持 | 不适用 | `SM9UnsupportedPlatformException` |
+| SM9 操作、PEM 或句柄错误 | 不适用 | `SM9Exception` |
+| SM9 后端不可用 | 不适用 | `SM9UnsupportedPlatformException` |
 
 </ApiTable>
 

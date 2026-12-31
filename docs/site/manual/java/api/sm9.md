@@ -18,11 +18,11 @@ tag:
 
 # Java SM9 API
 
-`cn.gmkit:gmkit-sm9` 采用 Multi-Release JAR 分发，按运行环境自动调度五平台 Rust 本地动态库（JDK 8~21 JNI / JDK 22+ Panama FFM）或内置零依赖零警告纯 Java 引擎，支持签名/验签、基于身份的加解密、PEM 导入导出、流式签名、KEM 与带确认的密钥交换。
+`cn.gmkit:gmkit-sm9` 提供标识签名与验签、基于身份的加解密、文件和内存 PEM、流式签名、KEM 与带确认的密钥交换。
 
-SM9 把身份字符串直接纳入密钥派生，适合已有 KGC、身份登记和主公钥分发体系的协议。采用前应确认对端实现、五个目标平台、身份规范化规则、KGC 隔离方式和合规要求；如果系统只有普通公私钥与证书体系，不能仅凭 API 可用就把它替换成 SM9。
+采用 SM9 前，应确认对端协议、身份规范化规则、主公钥的可信来源、密钥生成中心（KGC）的隔离方式和合规要求。
 
-::: tip 接入前先验证平台
+::: tip 接入前先检查后端
 请按 [Java SM9 使用手册](/manual/java/sm9.html) 依次完成平台诊断、KGC/用户密钥、签名、IBE、密钥封装与交换、PEM 和资源关闭。随机签名与密文只做性质断言，固定标准证据单独列出。
 :::
 
@@ -38,19 +38,22 @@ SM9 位于独立制品，不包含在 `cn.gmkit:gmkit` 主包中：
 </dependency>
 ```
 
-运行时要求 Java 8 或更高版本。下表列出正式聚合 JAR 的五个原生平台。自动模式下，未打包当前平台时可尝试系统库或纯 Java。已声明的平台缺失文件或摘要不一致时会停止加载。JDK 22+ 未开启原生访问且未指定显式库路径时默认选择纯 Java。设置 `-Dgmkit.sm9.requireNative=true` 后必须使用原生库。
+该制品支持 Java 8+。Maven 将 `org.bouncycastle:bcprov-jdk18on:1.87` 作为编译和运行时依赖传递给应用。标准 JAR 不内置动态库，默认在 JVM 内调用 BC 的群运算、配对、SM3、HMAC、PBKDF2 与 SM4。GMKit 实现协议流程、点编码和 DER / PEM 处理。
 
-<ApiTable label="SM9 内置平台" min-width="52rem">
+模块化应用在 `module-info.java` 中声明 `requires cn.gmkit.sm9;`，并将 `bcprov-jdk18on` 放入模块路径。SM9 模块依赖 `org.bouncycastle.provider`，应用调用 GMKit 的 SM9 接口无需注册全局 Provider。
 
-| 平台标识 | 操作系统 | CPU |
+<ApiTable label="SM9 后端选择" min-width="56rem">
+
+| 运行方式 | 配置 | 使用条件 |
 |:--|:--|:--|
-| `linux-x86_64` | Linux | x86-64 |
-| `linux-aarch64` | Linux | ARM64 |
-| `darwin-x86_64` | macOS | Intel x86-64 |
-| `darwin-aarch64` | macOS | Apple Silicon |
-| `windows-x86_64` | Windows | x86-64 |
+| 标准包默认 | 无需参数 | Java 8+，运行时类路径或模块路径包含 BC |
+| 显式 Java | `-Dgmkit.sm9.backend=pure` | 与默认 Java 后端相同 |
+| JNI | `-Dgmkit.sm9.backend=jni` | 单独提供与 JVM 架构匹配的动态库 |
+| FFM | `-Dgmkit.sm9.backend=ffm` | JDK 22+，使用多版本 JAR、原生访问授权及匹配的动态库 |
 
 </ApiTable>
+
+指定外部原生库时使用 `-Dgmkit.sm9.native.path`，路径错误时保留失败信息。原生构建平台与权限配置详见 [SM9 启动检查](/manual/java/sm9.html#支持平台与启动检查)。
 
 ## 公开类型
 
@@ -386,7 +389,7 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 
 - PEM 文件路径和口令必须非空白且不能包含 `\0`；I/O、口令或格式错误抛 `SM9Exception`。API 接受 `String` 路径，不接受 `Path` 重载。
 - 主私钥和用户私钥只提供口令加密 PEM 导出；公开主密钥可独立导出。
-- 用户 ID 使用 Java `String` 的 UTF-8 字节，首尾空格属于身份并会保留，全空白 ID 被拒绝；ID 的二进制长度单独传给 native，因此内嵌 `\0` 也会作为身份字节参与运算。
+- 用户 ID 使用 Java `String` 的 UTF-8 字节。首尾空格保留，全空白 ID 被拒绝，内嵌 `\0` 作为身份字节参与运算。
 - 文件导入 `importEncryptedPrivateKeyInfoPem` 保留传入的 `id`。签名私钥可传 `null`，解密时必须持有原始非空白身份。
 - 内存导入 `SM9SignKey.fromEncryptedPem(password, pem, id)` 接受 `null`，传入字符串时必须非空白。`SM9EncKey.fromEncryptedPem(password, pem, id)` 始终要求非空白身份。应用应把身份和 PEM 绑定保存。
 - 不要把用户 ID、文件路径或口令自动 trim 后再调用，否则可能改变身份或目标文件。
@@ -497,19 +500,19 @@ public SM9UnsupportedPlatformException(String message, Throwable cause);
 
 | 层级 | 实际执行内容 | 能证明什么 |
 |:--|:--|:--|
-| Rust 与 Pure | GB/T 38635.2-2020 和 GB/T 41389-2022 的签名、封装、交换、加密与编码向量 | 底层 SM9 运算与固定向量一致 |
-| Java/JNI | 正确与错误身份、消息篡改、IBE、长度上限、PEM、关闭后访问 | Java 参数、句柄和 native 桥接行为一致 |
-| 聚合 JAR | 五个平台分别运行打包产物，检查平台选择、签名、IBE 与 Unicode PEM | 发布物确实带有并加载当前平台 runtime |
+| Rust 与 Java | GB/T 38635.2-2020 和 GB/T 41389-2022 的签名、封装、交换、加密与编码向量 | 按相同的固定输入核对两端的输出 |
+| 标准 JAR | 默认后端、身份校验、消息篡改、IBE、长度上限、PEM、关闭后访问 | Java API 与 BC 依赖在目标 JVM 中可用 |
+| 可选原生构建 | 在目标平台检查 JNI、FFM、动态库加载和 Unicode PEM | 选配的动态库可在对应环境执行 |
 
 </ApiTable>
 
 固定用例登记在 `vectors/sm9.json`。GB/T 38635.2-2020 附录 A.5 印刷页 36 的认证值可按去掉 IV 后的密文复现。项目把原样例登记为拒绝用例，完整认证前置 IV 的重算值另列为项目夹具。
 
-发布流水线还会把五个平台产物组装到同一个 JAR，再回到五个平台分别运行 `SM9PackagedRuntimeSmoke`。Java 生成的随机密钥、随机签名和随机密文只用于行为回归，不冒充固定标准向量。
+随机生成的密钥、签名和密文用于行为回归。原生测试结果仅覆盖对应平台和实际受测构建。
 
 ## 可执行案例
 
-第一段覆盖签名、错误身份、消息篡改、IBE 和 256 字节失败；第二段覆盖口令加密用户私钥与公开主密钥的 PEM 往返。两段都由需要本地动态库的 JUnit 测试执行。
+第一段测试签名、错误身份、消息篡改、IBE 和 256 字节失败。第二段测试口令加密用户私钥与公开主密钥的 PEM 往返。默认 Java 后端可直接运行这两段示例。
 
 ::: details 查看测试源码
 <!-- code-sample id="api-java-sm9-15" steps="准备身份与消息|创建 KGC 主密钥并派生身份私钥|SM9 签名|SM9 验签|身份失败断言|消息篡改断言|SM9 IBE 加密|SM9 IBE 解密|成功断言|长度失败断言" -->

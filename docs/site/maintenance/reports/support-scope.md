@@ -15,9 +15,9 @@ tag: [支持矩阵, TypeScript, Java]
 
 | 单元 | 使用场景 | 独立发布 | 不包含 |
 |:--|:--|:--|:--|
-| `gmkitx` | 浏览器、Node.js、受限 JavaScript 运行时 | npm | SM9、AES、RSA、native/WASM |
-| `cn.gmkit:gmkit` | JVM 后端和 Java 应用 | Maven | SM9、native 二进制、专用 SHA 模块 |
-| `cn.gmkit:gmkit-sm9` | Java SM9 API/JNI 与五平台 runtime | Maven | SM2/SM3/SM4/ZUC 通用 API |
+| `gmkitx` | 浏览器、Node.js、受限 JavaScript 运行时 | npm | SM9、RSA、原生动态库 |
+| `cn.gmkit:gmkit` | JVM 后端和 Java 应用 | Maven | SM9、原生动态库 |
+| `cn.gmkit:gmkit-sm9` | Java SM9 协议与 BC 原语 | Maven | 原生动态库、SM2/SM3/SM4/ZUC 通用 API |
 | 技术文档 | API、协议边界和可执行示例 | GitHub Pages | 业务密钥管理方案 |
 | GMKit Studio | 独立工具站 | Web 应用 | 算法包发布承诺 |
 
@@ -31,14 +31,15 @@ tag: [支持矩阵, TypeScript, Java]
 | ZUC-128 | 支持 | 支持 | 通用密钥流、128-EEA3、128-EIA3 |
 | ZUC-256 | 不支持 | 不支持 | 不应从 ZUC-128 API 推断支持 |
 | SHA-1/2 | 支持 | 使用 JDK | SHA-1 只用于旧协议兼容 |
-| SM9 | 不支持 | Java/native | 单一 `gmkit-sm9` JAR 内置 GmSSL/JNI 五平台 runtime |
+| SM9 | 不支持 | 支持 | 独立引入 `gmkit-sm9`，支持签名、IBE、KEM、密钥交换与 PEM |
 
 ## 运行环境
 
 - `gmkitx` 包声明 Node.js 18 及以上；CI 在 Node.js 18、20、22 上执行类型、测试和构建。
 - Monorepo 安装和文档构建使用 Node.js 22.15 及以上。
 - Java 主包保持 Java 8 API/字节码基线；CI 在 JDK 8、11、17、21、25 上测试。
-- SM9 native CI 覆盖 Linux x86_64/aarch64（锁定 Ubuntu 24.04 LTS 构建基线，符号门禁 `GLIBC <= 2.34`，支持 `glibc >= 2.34` 的发行版如 RHEL 9 / Rocky 9、Ubuntu 22.04+、Debian 12+，不支持 Alpine/musl 或更低 glibc 预编译运行）、macOS x86_64/aarch64、Windows x86_64。未进入矩阵的平台不属于已验证范围。
+- 标准 `gmkit-sm9` JAR 在 Java 8+ 使用 BC 1.87，默认在 JVM 内运行。Rust 与 Wasm 在独立工作区开发，暂未单独发布。
+- 可选的原生构建覆盖 Linux x86_64/aarch64（glibc 2.34 及以上）、macOS x86_64/aarch64、Windows x86_64。该范围只适用于原生库。[SM9 启动检查](/manual/java/sm9.html#支持平台与启动检查)说明如何选择后端。
 
 ## 不作出的承诺
 

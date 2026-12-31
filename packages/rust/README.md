@@ -13,11 +13,11 @@ Rust 应用只依赖 [gmkit-sm9](gmkit-sm9/README.md)。它可以单独打包和
 | `gmkit-sm9-ffi/` | C ABI、Java JNI 和 FFM，负责句柄、文件与外部缓冲区 |
 | [gmkit-sm9-wasm](gmkit-sm9-wasm/README.md) | 裸 Wasm 适配器，当前只导出公开 KEM 点与 DER 转换 |
 
-两个适配器分别依赖同一 Rust 库，彼此没有依赖。身份参数按原始字节处理。Rust API 不暴露具体数学类型，Java 和 Wasm 不共享指针或会话句柄。
+两个适配器各自依赖同一 Rust 库，彼此没有依赖。身份参数按原始字节处理。Rust API 不暴露具体数学类型，Java 和 Wasm 不共享指针或会话句柄。Java 标准包使用 BC 的原语和 GMKit 的协议实现，不需要 Rust 工具链或动态库。
 
 ## 实现依据和边界
 
-SM9 专用实现由项目维护。参数与标准向量见 [向量清单](../../vectors/sm9.json)。数学结果与项目原有的 [Java 实现](../java/gmkit-sm9/src/main/java/cn/gmkit/sm9/SM9PureMath.java)、BC 1.87 公开接口交叉验证。SM9 协议和域分层参考 [gmsm](https://pkg.go.dev/github.com/emmansun/gmsm/sm9) 与 [GmSSL 3.2.0](https://github.com/guanzhi/GmSSL/blob/v3.2.0/src/sm9_z256.c)。历史 GmSSL 3.1.1 数据另做回归。Rust 的定长整数与模运算使用 [RustCrypto crypto-bigint](https://github.com/RustCrypto/crypto-bigint)，SM3、SM4、PBKDF2 和 HMAC 也使用 RustCrypto。运行时无需第三方 SM9 实现。
+Rust 的 SM9 实现由项目维护。参数与标准向量见 [向量清单](../../vectors/sm9.json)。协议结果与 [Java 实现](../java/README.md) 和 BC 1.87 公开接口交叉验证。SM9 协议和域分层参考 [gmsm](https://pkg.go.dev/github.com/emmansun/gmsm/sm9) 与 [GmSSL 3.2.0](https://github.com/guanzhi/GmSSL/blob/v3.2.0/src/sm9_z256.c)。历史 GmSSL 3.1.1 数据另做回归。Rust 的定长整数与模运算使用 [RustCrypto crypto-bigint](https://github.com/RustCrypto/crypto-bigint)，SM3、SM4、PBKDF2 和 HMAC 也使用 RustCrypto。运行时无需第三方 SM9 实现。
 
 - 生成元倍乘使用有界的公共预计算表。每个主公钥及由其派生的用户共享该公钥的配对值，独立导入的密钥使用自己的缓存。缓存不保存会话随机数或共享密钥。
 - 输入点在导入时检查编码和曲线约束。G2 额外检查子群。私钥点与主密钥标量在受保护的存储中持有，导出 PEM 时才将点转换成字节。
