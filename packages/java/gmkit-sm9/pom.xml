@@ -201,20 +201,10 @@
             </build>
         </profile>
 
-        <!--
-          native-build 用于在已安装 GmSSL v3.1.1 的机器上编译 JNI 桥接库。
-          默认构建不会触发 C 编译，因此在未安装 GmSSL 的环境（含普通 CI）也能正常
-          编译 Java 与运行测试（无 native 库时测试会被 Assumptions 优雅跳过）。
-
-          使用方式：
-            mvn -pl gmkit-sm9 -Pnative-build -Dgmssl.root=/usr/local process-classes
-        -->
+        <!-- Local single-platform build. CI assembles all five verified libraries
+             before activating sm9-runtime-bundle for the release JAR. -->
         <profile>
             <id>native-build</id>
-            <properties>
-                <gmssl.root>/usr/local</gmssl.root>
-                <cmake.build.type>Release</cmake.build.type>
-            </properties>
             <build>
                 <plugins>
                     <plugin>
@@ -223,34 +213,16 @@
                         <version>3.1.0</version>
                         <executions>
                             <execution>
-                                <id>cmake-configure</id>
+                                <id>stage-rust-sm9</id>
                                 <phase>generate-resources</phase>
                                 <goals>
                                     <goal>run</goal>
                                 </goals>
                                 <configuration>
                                     <target>
-                                        <condition property="cmake.generator.args" value="-G &quot;${cmake.generator}&quot;" else="">
-                                            <isset property="cmake.generator"/>
-                                        </condition>
-                                        <condition property="cmake.platform.args" value="-A ${cmake.generator.platform}" else="">
-                                            <isset property="cmake.generator.platform"/>
-                                        </condition>
-                                        <mkdir dir="${project.build.directory}/native-build"/>
-                                        <exec executable="cmake" dir="${project.build.directory}/native-build"
-                                              failonerror="true">
-                                            <arg value="-DCMAKE_BUILD_TYPE=${cmake.build.type}"/>
-                                            <arg value="-DGMSSL_ROOT=${gmssl.root}"/>
-                                            <arg line="${cmake.generator.args}"/>
-                                            <arg line="${cmake.platform.args}"/>
-                                            <arg value="${project.basedir}/src/main/c"/>
-                                        </exec>
-                                        <exec executable="cmake" dir="${project.build.directory}/native-build"
-                                              failonerror="true">
-                                            <arg value="--build"/>
-                                            <arg value="."/>
-                                            <arg value="--config"/>
-                                            <arg value="${cmake.build.type}"/>
+                                        <exec executable="node" failonerror="true">
+                                            <arg value="${project.basedir}/../../../scripts/build-sm9-native.mjs"/>
+                                            <arg value="--stage"/>
                                         </exec>
                                     </target>
                                 </configuration>
@@ -363,16 +335,12 @@
                                     <rules>
                                         <requireFilesExist>
                                             <files>
+                                                <file>${project.basedir}/src/main/resources/META-INF/licenses/rust/THIRD-PARTY.txt</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/native/linux-x86_64/libgmkitsm9.so</file>
-                                                <file>${project.build.directory}/generated-resources/sm9-runtime/native/linux-x86_64/libgmssl.so.3</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/native/linux-aarch64/libgmkitsm9.so</file>
-                                                <file>${project.build.directory}/generated-resources/sm9-runtime/native/linux-aarch64/libgmssl.so.3</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/native/darwin-x86_64/libgmkitsm9.dylib</file>
-                                                <file>${project.build.directory}/generated-resources/sm9-runtime/native/darwin-x86_64/libgmssl.3.dylib</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/native/darwin-aarch64/libgmkitsm9.dylib</file>
-                                                <file>${project.build.directory}/generated-resources/sm9-runtime/native/darwin-aarch64/libgmssl.3.dylib</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/native/windows-x86_64/gmkitsm9.dll</file>
-                                                <file>${project.build.directory}/generated-resources/sm9-runtime/native/windows-x86_64/gmssl.dll</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/META-INF/gmkit/sm9-native.properties</file>
                                                 <file>${project.build.directory}/generated-resources/sm9-runtime/META-INF/gmkit/sm9-native.sha256</file>
                                             </files>
