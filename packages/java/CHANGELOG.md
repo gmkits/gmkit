@@ -8,6 +8,7 @@
   - `cn.gmkit.kdf`：原生支持 `SM3` / `SHA-2` / `SHA3-256` 的 RFC 5869 `Hkdf`、字节级 RFC 8018 `Pbkdf2` 以及 RFC 9106 `Argon2id`（`v0x13`）与 `Argon2idOptions`。
   - `cn.gmkit.pqc`：NIST FIPS 203 `MlKem`（`ML_KEM_768`、`ML_KEM_1024`）、NIST FIPS 204 `MlDsa`（`ML_DSA_65`、`ML_DSA_87`）、RFC 7748 `X25519`（强制拦截低阶点全零输出）及不可变值对象 `ByteKeyPair`、`KemEncapsulation`。
   - `cn.gmkit.hybrid`：`HybridKem`（`SM2_MLKEM768`、`X25519_MLKEM768`）与跨语言互通的 `GMH1` 混合加密信封 `HybridSeal`（四组套件，与 TypeScript `gmkitx/hybrid` 通过 `vectors/interop.json` 双向字节级验证）。
+- **切换 `bcprov-jdk18on:1.87` 多版本构件与零警告构建**：由单版本 `bcprov-jdk15to18:1.87` 切换至 `Multi-Release` 构件 `bcprov-jdk18on:1.87`，在继续保持 Java 8 字节码与 API 基线（`major=52`，Animal Sniffer `java18`）的同时，自动启用 BC 针对 JDK 9/11/15/17/21/25 的多版本优化实现与 JPMS 模块描述符；为 Java 8 基线编译配置 `-Xlint:-options`，消除 JDK 21/25 下的 `-source 8` 过时选项警告。
 - **清理过期文档**：移除 `packages/java/docs/github-actions.md` 与 `packages/java/docs/performance.md` 过期独立说明，统一归入主站点与 `1.0.0` 演进规范。
 
 ## 0.10.2 - 2026-12-30

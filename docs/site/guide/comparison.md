@@ -17,7 +17,7 @@ tag:
 工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（`0.10.3`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
 
 ::: info 对照口径说明
-本页仅基于各开源项目的公开版本特性、依赖结构与本仓库实测互操作范围进行归纳（Java 侧基于 `hutool-crypto 5.8.43` 与 `bcprov-jdk15to18 1.87` 实测 fixture），不构成第三方产品的安全评估结论。
+本页仅基于各开源项目的公开版本特性、依赖结构与本仓库实测互操作范围进行归纳（Java 侧基于 `hutool-crypto 5.8.43` 与 `bcprov-jdk18on 1.87` 实测 fixture），不构成第三方产品的安全评估结论。
 :::
 
 ## 核心定位速览
@@ -26,7 +26,7 @@ tag:
 
 | 密码库 | 目标运行时 | 核心定位 | 依赖与分发特征 |
 |:--|:--|:--|:--|
-| **GMKit**（`cn.gmkit` / `gmkitx`） | Java 8+ & TypeScript（Node 18~24+ / 浏览器 / Edge） | 国密 + 256 位现代 AEAD/KDF + NIST 后量子与混合信封的**同源双栈互操作库** | TS 零运行时依赖（宿主原生优先 + 纯 TS 回退）；Java 主包仅依赖 `bcprov-jdk15to18`；`gmkit-sm9` 单 JAR 内置五平台原生库 |
+| **GMKit**（`cn.gmkit` / `gmkitx`） | Java 8+ & TypeScript（Node 18~24+ / 浏览器 / Edge） | 国密 + 256 位现代 AEAD/KDF + NIST 后量子与混合信封的**同源双栈互操作库** | TS 零运行时依赖（宿主原生优先 + 纯 TS 回退）；Java 主包仅依赖 `bcprov-jdk18on`（兼容 JDK 8 并启用 JDK 9~25 多版本优化）；`gmkit-sm9` 单 JAR 内置五平台原生库 |
 | **Hutool Crypto**（`cn.hutool:hutool-crypto`） | Java 8+ | 面向日常业务开发的 Java 综合工具包密码门面 | 依赖 `hutool-core`，使用国密/ECC 时需业务方自行引入并管理 Bouncy Castle 版本 |
 | **Bouncy Castle**（`org.bouncycastle:bcprov-*`） | Java / C# | 密码学基础原语与 JCA Provider 工业底座（GMKit Java 底层亦使用其原语） | 覆盖算法与 ASN.1/PKIX/CMS 极广，但原语层参数组装复杂，不含 `SM9` 双线性对实现 |
 | **`sm-crypto` / `gm-crypto`** | JavaScript / Node.js | 前端社区早期轻量国密工具包 | 聚焦 `SM2/SM3/SM4` 基础接口；多以字符串/Hex 隐式入参为主，不含后量子、现代 256 位 AEAD 与同源后端包 |

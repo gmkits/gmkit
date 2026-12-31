@@ -47,7 +47,7 @@ TypeScript 与 Java 独立发布，但通过 `vectors/interop.json` 共享跨语
 
 ## Java 公共边界
 
-Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准，主包 `cn.gmkit:gmkit` 保持 Java 8 字节码与 API 基线（通过 Animal Sniffer 检查），且除 `bcprov-jdk15to18:1.87` 外不引入任何额外运行时依赖：
+Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准，主包 `cn.gmkit:gmkit` 保持 Java 8 字节码与 API 基线（通过 Animal Sniffer 检查），且除 `bcprov-jdk18on:1.87`（根类兼容 Java 8，内置 JDK 9~25 `Multi-Release` 优化）外不引入任何额外运行时依赖：
 
 - 国密模块：`cn.gmkit.sm2`、`cn.gmkit.sm3`、`cn.gmkit.sm4`、`cn.gmkit.zuc`、`cn.gmkit.integration`、`cn.gmkit.core`
 - 现代认证加密：`cn.gmkit.aead`（`AesGcm`、`ChaCha20Poly1305`、`XChaCha20Poly1305`、`AeadResult`）

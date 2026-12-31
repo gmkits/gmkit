@@ -1,6 +1,6 @@
 # GMKit Java (`cn.gmkit`)
 
-GMKit Java 主包 `cn.gmkit:gmkit` 面向 Java 8+ 运行时，在仅依赖 `bcprov-jdk15to18:1.87`（零新增第三方依赖）的前提下，提供国密算法（`SM2`、`SM3`、`SM4`、`ZUC`）、256 位现代认证加密（`AES-GCM`、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`）、现代哈希与密钥派生（`SHA-2`、`SHA-3`、`SHAKE`、`HKDF`、`PBKDF2`、`Argon2id`）以及 NIST 后量子与混合加密（`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519`、`SM2-MLKEM768`、`X25519-MLKEM768` 与 `GMH1` 混合信封）；`SM9` 标识密码由独立五平台 JNI 聚合包 `cn.gmkit:gmkit-sm9` 提供。
+GMKit Java 主包 `cn.gmkit:gmkit` 面向 Java 8+ 运行时，在仅依赖 `bcprov-jdk18on:1.87`（零新增第三方依赖；保持 Java 8 字节码基线，并在 JDK 9~25 自动启用 `Multi-Release` 多版本优化）的前提下，提供国密算法（`SM2`、`SM3`、`SM4`、`ZUC`）、256 位现代认证加密（`AES-GCM`、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`）、现代哈希与密钥派生（`SHA-2`、`SHA-3`、`SHAKE`、`HKDF`、`PBKDF2`、`Argon2id`）以及 NIST 后量子与混合加密（`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519`、`SM2-MLKEM768`、`X25519-MLKEM768` 与 `GMH1` 混合信封）；`SM9` 标识密码由独立五平台 JNI 聚合包 `cn.gmkit:gmkit-sm9` 提供。
 
 > 当前 `0.x` 版本尚未完成独立第三方安全审计。新增子包采用 `1.0` Bytes-First（`byte[]`）稳定契约，全部操作错误统一抛出 `GmkitException`。
 

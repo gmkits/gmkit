@@ -736,7 +736,7 @@ for (const crate of ['sm3', 'sm4']) {
 
 const hutoolPom = await readFile(path.join(docsRoot, 'examples', 'hutool', 'pom.xml'), 'utf8');
 const hutoolGuide = await readFile(path.join(docsRoot, 'integrations', 'java-hutool.md'), 'utf8');
-for (const artifact of ['hutool-crypto', 'bcprov-jdk15to18']) {
+for (const artifact of ['hutool-crypto', 'bcprov-jdk18on']) {
   const version = requireMatch(
     hutoolPom,
     new RegExp(`<artifactId>${artifact}<\\/artifactId>\\s*<version>([^<]+)<\\/version>`),

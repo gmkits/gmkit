@@ -21,7 +21,7 @@ tag: [Java, Hutool, Bouncy Castle, 互操作]
 </dependency>
 <dependency>
   <groupId>org.bouncycastle</groupId>
-  <artifactId>bcprov-jdk15to18</artifactId>
+  <artifactId>bcprov-jdk18on</artifactId>
   <version>1.87</version>
 </dependency>
 ```
@@ -73,7 +73,7 @@ if (!"681edf34d206965e86b3e94f536e4246".equals(HexUtil.encodeHexStr(ciphertext))
 mvn dependency:tree -Dincludes=org.bouncycastle
 ```
 
-GMKit Java 当前使用 `jdk15to18`，以兼容 Java 8。已有平台若统一使用其他产物族，应在应用依赖管理层明确排除和替换，并跑完整算法测试。
+GMKit Java 自 `0.10.3` 起使用 `bcprov-jdk18on:1.87`：其根字节码仍为 Java 8（`major version 52`），可在 JDK 8 上直接运行，同时通过 `Multi-Release: true` 在 JDK 9/11/15/17/21/25 下自动启用高版本优化与 `module-info.class`。已有平台若仍依赖旧版 `jdk15on` 或 `jdk15to18`，应在应用 `dependencyManagement` 层明确排除旧产物族并统一收敛至 `bcprov-jdk18on`，再运行完整算法回归测试。
 
 ## Hutool 与 GMKit 实测互通参数对照
 

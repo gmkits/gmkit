@@ -211,6 +211,7 @@ try {
   await writeFile(consumerFile, legacyJavaConsumerSource, 'utf8');
 
   execFileSync(javaTool('javac'), [
+    '-Xlint:-options',
     '-source', '1.8',
     '-target', '1.8',
     '-encoding', 'UTF-8',
@@ -227,6 +228,7 @@ try {
 
   // 5) 源码兼容：同一旧客户端直接针对候选 JAR 重新按 Java 8 编译并运行
   execFileSync(javaTool('javac'), [
+    '-Xlint:-options',
     '-source', '1.8',
     '-target', '1.8',
     '-encoding', 'UTF-8',
