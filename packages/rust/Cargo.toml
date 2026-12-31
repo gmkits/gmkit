@@ -1,5 +1,5 @@
 [workspace]
-members = ["gmkit-sm9"]
+members = ["gmkit-sm9", "gmkit-sm9-ffi"]
 resolver = "3"
 
 [workspace.package]

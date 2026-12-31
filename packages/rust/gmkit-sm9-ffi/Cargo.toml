@@ -1,0 +1,16 @@
+[package]
+name = "gmkit-sm9-ffi"
+description = "GMKit SM9 native bridge for C, Java FFM and JNI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "gmkitsm9"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gmkit-sm9 = { path = "../gmkit-sm9" }
+tempfile = "3"
+zeroize.workspace = true
