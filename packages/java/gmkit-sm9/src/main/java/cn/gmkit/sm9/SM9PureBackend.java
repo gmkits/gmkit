@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class SM9PureBackend implements SM9Backend {
 
-    static final String VERSION = "GmKit SM9 Pure-Java (BC, GM/T 0044-2025)";
+    static final String VERSION = "GmKit SM9 Pure-Java (BC 1.87 API, GM/T 0044-2025)";
     /** 加密私钥 PEM 解码后允许的 EncryptedPrivateKeyInfo DER 最大字节数。 */
     private static final int MAX_ENCRYPTED_KEY_PEM_DER = 1024;
     /** 公开主密钥 PEM 解码后允许的 DER 最大字节数（G2 未压缩点 129B + SEQUENCE/BIT STRING 头 < 512B）。 */

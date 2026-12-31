@@ -222,7 +222,7 @@ final class SM9NativeLoader {
 
         // Only an absent target permits a system lookup. Never bypass a broken bundle.
         SM9UnsupportedPlatformException unbundled = null;
-        if (hasResource(BUNDLE_METADATA) || hasResource(HASH_MANIFEST)) {
+        if (hasBundledRuntime()) {
             try {
                 loadFromResources();
                 loaded = true;
@@ -378,6 +378,11 @@ final class SM9NativeLoader {
         } catch (UnsupportedOperationException | IOException ignored) {
             // 非 POSIX 文件系统（如 Windows）忽略 POSIX 权限位
         }
+    }
+
+    // 只有其中一个清单也视为原生包，交由加载器检验，不能静默绕过损坏的包。
+    static boolean hasBundledRuntime() {
+        return hasResource(BUNDLE_METADATA) || hasResource(HASH_MANIFEST);
     }
 
     private static boolean hasResource(String resource) {

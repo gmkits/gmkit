@@ -10,7 +10,7 @@ package cn.gmkit.sm9;
  * 能力等级 2 增加密钥封装、密钥交换、内存 PEM 和带选项的 IBE。
  *
  * <h2>可用性与运行时后端</h2>
- * 模块按运行环境自动选择 JNI（JDK 8~21）、Project Panama FFM（JDK 22+ 开启原生访问）或内置零依赖 Pure-Java 后端；
+ * 标准包默认使用 Java + Bouncy Castle，可选原生构建支持 JNI 和 Project Panama FFM（JDK 22+ 开启原生访问）。
  * 诊断方法在后端不可用（例如强制 {@code requireNative=true} 但缺失原生库，或动态库完整性校验失败）时仍可安全调用，
  * 可通过 {@link #isAvailable()}、{@link #nativeVersion()} 与 {@link #nativeLoadErrorMessage()} 查询当前状态。
  */
@@ -50,7 +50,7 @@ public final class SM9 {
     }
 
     /**
-     * 返回 native 库加载失败的诊断消息。
+     * 返回运行时后端加载失败的诊断消息。
      *
      * @return 加载失败消息；后端已可用时返回 {@code null}
      */

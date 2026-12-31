@@ -3,7 +3,7 @@ package cn.gmkit.sm9;
 /**
  * SM9 模块运行时异常。
  * <p>
- * 无论底层激活 JNI、Project Panama FFM 还是零依赖 Pure-Java 后端，参数错误、后端不可用、加解密失败、
+ * 无论底层激活 JNI、Project Panama FFM 还是基于 Bouncy Castle 的 Pure-Java 后端，参数错误、后端不可用、加解密失败、
  * 密钥导入导出失败以及底层密码操作失败均统一抛出该异常，便于业务侧集中兜底。
  * <p>
  * 验签输入校验失败、句柄关闭或上下文状态错误会抛出此异常。进入密码验签逻辑后，

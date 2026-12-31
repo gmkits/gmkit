@@ -43,7 +43,7 @@ final class SM9Messages {
 
     static String nativeUnavailable(Throwable cause) {
         String reason = cause == null ? "未知原因 / unknown" : String.valueOf(cause.getMessage());
-        return "当前平台没有可用的 SM9 native 库 / no SM9 native library available for this platform: "
+        return "SM9 后端不可用 / SM9 backend unavailable: "
                 + reason;
     }
 

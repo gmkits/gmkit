@@ -36,7 +36,7 @@ final class SM9RuntimeSelector {
                         + "pure backend cannot satisfy gmkit.sm9.requireNative=true"),
                     platformError);
             }
-            return new SM9PureBackend();
+            return SM9Dispatcher.javaBackend();
         }
 
         if (!"auto".equals(policy) && !"jni".equals(policy) && !"native".equals(policy) && !"ffm".equals(policy)) {
@@ -59,15 +59,14 @@ final class SM9RuntimeSelector {
             return new SM9JniBackend(platformError);
         }
 
-        if ("auto".equals(policy) && !requireNative && jvmFeatureVersion() >= 22) {
-            final boolean explicitPath;
+        if ("auto".equals(policy) && !requireNative) {
             try {
-                explicitPath = SM9NativeLoader.hasExplicitNativePath();
-            } catch (SecurityException ex) {
+                if (!SM9NativeLoader.hasExplicitNativePath() && (!SM9NativeLoader.hasBundledRuntime()
+                        || (jvmFeatureVersion() >= 22 && !isNativeAccessEnabledReflective()))) {
+                    return SM9Dispatcher.javaBackend();
+                }
+            } catch (SecurityException | SM9Exception ex) {
                 return SM9Dispatcher.unavailableBackend(SM9JniBackend.VERSION, ex, null);
-            }
-            if (!explicitPath && !isNativeAccessEnabledReflective()) {
-                return new SM9PureBackend();
             }
         }
 
@@ -78,7 +77,7 @@ final class SM9RuntimeSelector {
         // 在 auto 模式下，仅当平台/架构无内置原生库（SM9UnsupportedPlatformException）、无任何 SecurityException
         // 且未显式指定 native.path 时，才回退至 Pure-Java；SHA-256 篡改校验失败或安全策略拒绝必须 fail-closed。
         if (isPureFallbackEligible(jni.loadError())) {
-            return new SM9PureBackend();
+            return SM9Dispatcher.javaBackend();
         }
         return jni;
     }

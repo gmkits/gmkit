@@ -43,6 +43,22 @@ final class SM9Dispatcher {
     private SM9Dispatcher() {
     }
 
+    static SM9Backend javaBackend() {
+        try {
+            // 在报告可用前解析 BC 的 SM9 类型，避免手工 classpath 缺依赖时延迟到首次签名才失败。
+            if (SM9PureMath.P1.isInfinity() || SM9PureMath.P2.isInfinity()) {
+                throw new SM9Exception("Invalid BC SM9 generator");
+            }
+            return new SM9PureBackend();
+        } catch (LinkageError ex) {
+            return unavailableBackend(SM9PureBackend.VERSION,
+                new SM9Exception("SM9 Java backend requires bcprov-jdk18on with the BC 1.87 SM9 API: "
+                    + ex.getMessage(), ex), null);
+        } catch (SecurityException | SM9Exception ex) {
+            return unavailableBackend(SM9PureBackend.VERSION, ex, null);
+        }
+    }
+
     static SM9Backend backend() { return BACKEND; }
 
     static boolean isAvailable() {

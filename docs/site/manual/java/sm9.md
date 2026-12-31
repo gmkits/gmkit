@@ -29,7 +29,7 @@ tag: [SM9, IBE, KEM, KEX, PEM]
 | 启动检查 | 标准包默认结果 | 异常时如何处理 |
 |:--|:--|:--|
 | `SM9.isAvailable()` | `true` | 为 `false` 时停止密码操作，读取 `SM9.nativeLoadErrorMessage()` |
-| `SM9.nativeVersion()` | 包含 `Pure-Java` 和 BC 版本 | 检查实际加载的依赖版本和 JVM 参数 |
+| `SM9.nativeVersion()` | 包含 `Pure-Java` 和 BC API 基线版本 | 检查实际加载的依赖版本和 JVM 参数 |
 | `SM9.capabilityLevel()` | `2`，可使用扩展操作 | `1` 代表旧原生库，`0` 表示后端不可用 |
 | `SM9.nativeAbiVersion()` | `0`，当前使用 Java 实现 | 只有要求原生实现时才检查此值大于 `0` |
 
