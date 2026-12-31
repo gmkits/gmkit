@@ -23,6 +23,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -35,7 +37,8 @@ jobs:
       - run: npm ci
       - name: Verify locked Rollup native package
         run: node -e "require('rollup/parseAst').parseAst('export const value = 1'); console.log('Rollup native parser OK')"
-      - name: Check release version
+      - id: version
+        name: Check release version
         shell: bash
         run: |
           package_version="$(node -p 'require("./packages/ts/package.json").version')"
@@ -45,6 +48,7 @@ jobs:
             tag_version="${GITHUB_REF_NAME#ts-v}"
             test "$tag_version" = "$package_version"
           fi
+          echo "version=$package_version" >> "$GITHUB_OUTPUT"
       - run: npm run type-check -w packages/ts
       - run: npm test -w packages/ts
       - run: npm run lint -w packages/ts
@@ -68,7 +72,8 @@ jobs:
   sync-api-snapshot:
     needs: publish
     if: >-
-      !contains(github.ref_name, '-') &&
+      startsWith(github.ref_name, 'ts-v') &&
+      !contains(needs.publish.outputs.version, '-') &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ts-v')) ||
        (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-latest
@@ -76,13 +81,31 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Dispatch immutable TypeScript API snapshot
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - name: Validate stable tag and dispatch immutable TypeScript API snapshot
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          FULL_REF: ${{ github.ref }}
           TAG_NAME: ${{ github.ref_name }}
+          PACKAGE_VERSION: ${{ needs.publish.outputs.version }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
+          node .github/scripts/should-sync-api-snapshot.mjs \
+            --assert \
+            --target typescript \
+            --event-name "$EVENT_NAME" \
+            --ref-type "$REF_TYPE" \
+            --ref "$FULL_REF" \
+            --ref-name "$TAG_NAME" \
+            --version "$PACKAGE_VERSION" \
+            --publish-input "${PUBLISH_INPUT:-false}"
           gh workflow run docs-api-snapshot.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "$DEFAULT_BRANCH" \

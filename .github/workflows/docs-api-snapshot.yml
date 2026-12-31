@@ -1,12 +1,6 @@
 name: Docs API Snapshot
 
 on:
-  push:
-    tags:
-      - 'ts-v*'
-      - 'java-v*'
-      - '!ts-v*-*'
-      - '!java-v*-*'
   workflow_dispatch:
     inputs:
       mode:
@@ -44,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: docs-production-pipeline
+  group: docs-api-snapshot-${{ inputs.target }}-${{ inputs.mode }}-${{ inputs.ref }}
   cancel-in-progress: false
 
 env:
@@ -77,23 +71,15 @@ jobs:
           INPUT_DEPLOY: ${{ inputs.deploy }}
           INPUT_PUBLISH_MANIFEST: ${{ inputs.publish_manifest }}
         run: |
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            mode=snapshot
-            source_ref="$EVENT_REF"
-            deploy=true
-            publish_manifest=true
-            case "$source_ref" in
-              ts-v*) target=typescript ;;
-              java-v*) target=java ;;
-              *) echo "Unsupported release tag: $source_ref" >&2; exit 1 ;;
-            esac
-          else
-            mode="$INPUT_MODE"
-            target="$INPUT_TARGET"
-            source_ref="$INPUT_REF"
-            deploy="$INPUT_DEPLOY"
-            publish_manifest="$INPUT_PUBLISH_MANIFEST"
+          if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
+            echo "Production API snapshots must be dispatched via workflow_dispatch after package publish: $EVENT_NAME" >&2
+            exit 1
           fi
+          mode="$INPUT_MODE"
+          target="$INPUT_TARGET"
+          source_ref="$INPUT_REF"
+          deploy="$INPUT_DEPLOY"
+          publish_manifest="$INPUT_PUBLISH_MANIFEST"
 
           if [[ "$target" == "typescript" ]]; then prefix=ts-v; else prefix=java-v; fi
           if [[ "$mode" == "snapshot" ]]; then
