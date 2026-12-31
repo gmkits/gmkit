@@ -14,6 +14,14 @@ class SM9PureVectorTest {
     private static final byte[] EMPTY = new byte[0];
     private static final String KE = "0001EDEE3778F441F8DEA3D9FA0ACC4E07EE36C93F9A08618AF4AD85CEDE1C22";
 
+    private static void observed(String id, String outcome, byte[]... parts) {
+        StringBuilder hex = new StringBuilder();
+        for (byte[] part : parts) {
+            for (byte b : part) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+        }
+        System.out.println("SM9CASE " + id + " " + outcome + " " + hex);
+    }
+
     private static byte[] hex(String s) {
         byte[] result = new byte[s.length() / 2];
         assertEquals(2 * result.length, s.length());
@@ -56,6 +64,7 @@ class SM9PureVectorTest {
         backend.verifyInit(ctx);
         backend.verifyUpdate(ctx, message, 0, message.length);
         assertEquals(1, backend.verifyFinish(ctx, expected, master, ALICE));
+        observed("fixed-signature", "pass", ALICE, message, expected);
         backend.signCtxFree(ctx);
         backend.signKeyFree(user);
         backend.signMasterKeyFree(master);
@@ -74,6 +83,7 @@ class SM9PureVectorTest {
         assertArrayEquals(c, Arrays.copyOf(sealed, 65));
         assertArrayEquals(k, Arrays.copyOfRange(sealed, 65, sealed.length));
         assertArrayEquals(k, backend.sm9Call(13, user, 32, BOB, c));
+        observed("fixed-kem", "pass", BOB, c, k);
         backend.encKeyFree(user);
         backend.encMasterKeyFree(master);
     }
@@ -124,6 +134,8 @@ class SM9PureVectorTest {
         assertArrayEquals(hex(s1), backend.sm9Call(22, b, 0, hex(ra), EMPTY));
         assertArrayEquals(hex(key + s2), backend.sm9Call(22, a, 0, hex(rb), hex(s1)));
         assertArrayEquals(hex(key), backend.sm9Call(23, b, 0, hex(s2), EMPTY));
+        observed(hid == 3 ? "fixed-exchange" : "fixed-historical-exchange", "pass",
+            new byte[]{hid}, ALICE, BOB, hex(key), hex(s1), hex(s2));
         backend.encKeyFree(alice);
         backend.encKeyFree(bob);
         backend.encMasterKeyFree(master);
@@ -167,8 +179,11 @@ class SM9PureVectorTest {
         byte[] expected = cipher(scheme, c2, c3);
         assertArrayEquals(expected, backend.sm9Call(10, master, scheme, BOB, message));
         assertArrayEquals(message, backend.sm9Call(11, user, scheme, BOB, expected));
+        String[] profiles = {"xor", "ecb", "zero", "prefix"};
+        observed("fixed-ibe-" + profiles[scheme], "pass", message, hex(c2), hex(c3));
         if (scheme == 3) {
             assertNull(backend.sm9Call(11, user, scheme, BOB, cipher(scheme, c2, CBC_TAG)));
+            observed("fixed-ibe-printed", "reject", message, hex(c2), hex(CBC_TAG));
         }
         backend.encKeyFree(user);
         backend.encMasterKeyFree(master);
@@ -201,6 +216,7 @@ class SM9PureVectorTest {
             assertEquals(2, rounds[0]);
             assertNull(backend.sm9Call(11, user, scheme, BOB, cipher));
             assertEquals(3, rounds[0]);
+            System.out.println("SM9CASE fixed-zero-k1-" + scheme + " pass " + scheme);
             backend.encKeyFree(user);
             backend.encMasterKeyFree(master);
         }

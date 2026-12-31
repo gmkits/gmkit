@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GMSSL_COMMIT: d655c06b3a6b0fe8cff900f293bf0e5aac6eb0a2
+  RUSTUP_TOOLCHAIN: '1.101.0'
 
 jobs:
   verify-release:
@@ -68,71 +68,9 @@ jobs:
 
   build-native-runtimes:
     needs: verify-release
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux-x86_64
-            generator: ''
-          - os: ubuntu-24.04-arm
-            platform: linux-aarch64
-            generator: ''
-          - os: macos-15-intel
-            platform: darwin-x86_64
-            generator: ''
-          - os: macos-latest
-            platform: darwin-aarch64
-            generator: ''
-          - os: windows-2022
-            platform: windows-x86_64
-            generator: 'Visual Studio 17 2022'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            packages/java/pom.xml
-            packages/java/gmkit-sm9/pom.xml
-      - name: Verify single-platform packaging contract
-        shell: pwsh
-        run: ./scripts/test-sm9-native-contract.ps1
-
-      - name: Build and test SM9 native runtime
-        shell: pwsh
-        run: |
-          $scriptArgs = @{
-            Platform = '${{ matrix.platform }}'
-            GmsslRef = $env:GMSSL_COMMIT
-            Test = $true
-          }
-          if ('${{ matrix.generator }}') {
-            $scriptArgs.Generator = '${{ matrix.generator }}'
-          }
-          ./scripts/sm9-native.ps1 @scriptArgs
-      - name: Setup Node for Linux ABI verification
-        if: startsWith(matrix.platform, 'linux-')
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
-      - name: Verify Linux ELF dependencies and GLIBC baseline
-        if: startsWith(matrix.platform, 'linux-')
-        shell: bash
-        run: |
-          node scripts/verify-sm9-linux-abi.mjs \
-            --dir "packages/java/target/sm9-native/${{ matrix.platform }}/runtime" \
-            --max-glibc 2.34
-      - name: Upload native runtime
-        uses: actions/upload-artifact@v7
-        with:
-          name: sm9-native-${{ matrix.platform }}
-          path: packages/java/target/sm9-native/${{ matrix.platform }}/runtime/*
-          if-no-files-found: error
-          retention-days: 3
+    uses: ./.github/workflows/sm9-native.yml
+    with:
+      build_only: true
 
   package-runtime:
     needs:
@@ -163,7 +101,7 @@ jobs:
           node scripts/assemble-sm9-runtime.mjs
           --input native-download
           --output packages/java/gmkit-sm9/target/generated-resources/sm9-runtime
-          --gmssl-commit "$GMSSL_COMMIT"
+          --source-commit "$GITHUB_SHA"
       - name: Build file-repository release
         run: >
           mvn -f packages/java/pom.xml -B -ntp
@@ -176,7 +114,7 @@ jobs:
           node scripts/audit-maven-release.mjs
           --repository "${{ runner.temp }}/maven-release"
           --version "${{ needs.verify-release.outputs.version }}"
-          --gmssl-commit "$GMSSL_COMMIT"
+          --source-commit "$GITHUB_SHA"
       - name: Record aggregate artifact SHA-256 summary
         shell: bash
         run: |
@@ -254,65 +192,22 @@ jobs:
           }
       - name: Compile packaged-runtime smoke test
         run: mvn -f packages/java/pom.xml -B -ntp -pl gmkit-sm9 -DskipTests test-compile
-      - name: Test aggregate JAR on JDK 25 (FFM with native access + Zero-Warning Pure-Java without native access)
-        shell: pwsh
-        run: |
-          $jar = Get-ChildItem -LiteralPath aggregate -Filter 'gmkit-sm9-*.jar' | Select-Object -First 1
-          if (-not $jar) {
-            throw 'gmkit-sm9 aggregate JAR not found'
-          }
-          $testClasses = Resolve-Path 'packages/java/gmkit-sm9/target/test-classes'
-          $classpath = "$($jar.FullName)$([IO.Path]::PathSeparator)$testClasses"
-
-          # 1. JDK 25 授予 --enable-native-access：必须走 Project Panama FFM 且 stderr 零警告
-          $ffmErr = Join-Path $env:RUNNER_TEMP 'sm9-ffm-stderr.log'
-          $pFfm = Start-Process -FilePath 'java' -ArgumentList @(
-            '--enable-native-access=ALL-UNNAMED',
-            '-Dgmkit.sm9.requireNative=true',
-            '-Dgmkit.sm9.expectVersion=FFM',
-            '-cp', $classpath,
-            'cn.gmkit.sm9.SM9PackagedRuntimeSmoke'
-          ) -NoNewWindow -Wait -PassThru -RedirectStandardError $ffmErr
-          $ffmStderrText = if (Test-Path $ffmErr) { (Get-Content -LiteralPath $ffmErr -Raw) } else { '' }
-          if ($pFfm.ExitCode -ne 0) {
-            throw "gmkit-sm9 FFM smoke test failed (exit=$($pFfm.ExitCode)): $ffmStderrText"
-          }
-          if ($ffmStderrText -match 'WARNING:') {
-            throw "Unexpected JVM warning on FFM path: $ffmStderrText"
-          }
-
-          # 2. JDK 25 不传 --enable-native-access 裸跑：自动切入纯 Java 后端且 stderr 零受限警告
-          $pureErr = Join-Path $env:RUNNER_TEMP 'sm9-pure-stderr.log'
-          $pPure = Start-Process -FilePath 'java' -ArgumentList @(
-            '-Dgmkit.sm9.expectVersion=Pure-Java',
-            '-cp', $classpath,
-            'cn.gmkit.sm9.SM9PackagedRuntimeSmoke'
-          ) -NoNewWindow -Wait -PassThru -RedirectStandardError $pureErr
-          $pureStderrText = if (Test-Path $pureErr) { (Get-Content -LiteralPath $pureErr -Raw) } else { '' }
-          if ($pPure.ExitCode -ne 0) {
-            throw "gmkit-sm9 zero-warning Pure-Java smoke test failed (exit=$($pPure.ExitCode)): $pureStderrText"
-          }
-          if ($pureStderrText -match 'WARNING:') {
-            throw "Unexpected JVM restricted warning on plain JDK 25 path: $pureStderrText"
-          }
-      - name: Smoke test aggregate JAR in glibc 2.34 minimum-baseline container
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - name: Require JNI, FFM and zero-warning Pure-Java on JDK 25
+        run: node scripts/test-sm9-packaged.mjs --dir aggregate
+      - name: Confirm JNI on UBI9 and glibc 2.34
         if: startsWith(matrix.platform, 'linux-')
+        run: bash scripts/test-sm9-ubi9.sh
+      - name: Check loader contracts and cross-process interoperability
+        if: matrix.platform == 'linux-x86_64'
         shell: bash
         run: |
-          jar_rel=$(ls aggregate/gmkit-sm9-*.jar | head -n 1)
-          test -n "$jar_rel"
-          docker run --rm \
-            -e LANG=C.UTF-8 \
-            -e LC_ALL=C.UTF-8 \
-            -v "${{ github.workspace }}:/work:ro" \
-            -w /work \
-            eclipse-temurin:17-jre-ubi9-minimal \
-            sh -ec '
-              glibc_ver=$(getconf GNU_LIBC_VERSION)
-              echo "Baseline container libc: $glibc_ver"
-              test "$glibc_ver" = "glibc 2.34"
-              java -Dgmkit.sm9.requireNative=true -Dgmkit.sm9.expectVersion=JNI -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
-            '
+          rustup toolchain install 1.101.0 --profile minimal
+          npm ci
+          node scripts/test-sm9-loader.mjs aggregate/*.jar
+          node scripts/parity-sm9.mjs aggregate/*.jar
 
   maven-central:
     if: >-
@@ -383,7 +278,7 @@ jobs:
           node scripts/audit-maven-release.mjs \
             --repository "${{ runner.temp }}/signed-maven-release" \
             --version "${{ needs.verify-release.outputs.version }}" \
-            --gmssl-commit "$GMSSL_COMMIT" \
+            --source-commit "$GITHUB_SHA" \
             --require-signatures
           expected_sm9_sha="$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/release-summary/gmkit-sm9-aggregate.sha256")"
           actual_sm9_sha="$(sha256sum "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" | awk '{print $1}')"

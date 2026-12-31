@@ -140,7 +140,7 @@ public final class ParityPeer {
             if ("cases".equals(args[1])) {
                 for (String line : Files.readAllLines(dir.resolve("cases.txt"), StandardCharsets.US_ASCII)) {
                     String[] fields = line.split(" ");
-                    System.out.println(fields[0] + (exercise(fields[0], fields[1]) ? " pass" : " reject"));
+                    System.out.println(fields[0] + (exercise(fields[0], fields[1]) ? " pass " : " reject ") + fields[1]);
                 }
                 exchange(System.getProperty("sm9.cli"), true);
                 exchange(System.getProperty("sm9.cli"), false);

@@ -27,18 +27,20 @@ export function withPeer(action) {
       const [sha, file] = line.split(/\s+/)
       assert.equal(digest(readFileSync(join(dir, file))), sha, file)
     }
-    run('javac', ['--release', '8', '-Xlint:-options', '-cp', jar, '-d', dir, 'scripts/sm9/LegacyPeer.java'])
+    const classes = join(dir, 'consumer-classes')
+    mkdirSync(classes)
+    run('javac', ['--release', '8', '-Xlint:-options', '-cp', jar, '-d', classes, 'scripts/sm9/LegacyPeer.java'])
     const data = join(dir, 'data')
     mkdirSync(data)
     function peer(mode, path = data, impl = 'JNI', lib = jar, main = 'LegacyPeer', opts = [], capture = false) {
       if (lib !== jar && process.env.SM9_TEST_LIBRARY && impl !== 'Pure-Java') opts = [...opts, '-Dgmkit.sm9.native.path=' + process.env.SM9_TEST_LIBRARY]
       const policy = impl === 'Pure-Java' ? 'pure' : impl.toLowerCase()
       const output = run('java', ['--enable-native-access=ALL-UNNAMED', '-Dgmkit.sm9.backend=' + policy,
-        ...opts, '-cp', [dir, lib, bc].join(delimiter), main, path, mode, impl], capture ? { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', timeout: 120000 } : { timeout: 120000 })
+        ...opts, '-cp', [classes, lib, bc].join(delimiter), main, path, mode, impl], capture ? { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', timeout: 120000 } : { timeout: 120000 })
     if (capture) process.stdout.write(output)
     return output
     }
-    return action({ dir, jar, data, peer })
+    return action({ dir, jar, data, peer, classes })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

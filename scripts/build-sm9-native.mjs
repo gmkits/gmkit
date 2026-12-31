@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { assemble } from './assemble-sm9-runtime.mjs'
 import { auditBinary, currentCommit, platformFiles, root, rust, verifyBundle } from './sm9-runtime.mjs'
@@ -42,19 +42,18 @@ function maven(args) {
 }
 
 async function build() {
-  if (values.clean) cargo(['clean', '-p', 'gmkit-sm9-ffi'])
-  const args = ['rustc', '--lib', '--release', '--locked', '-p', 'gmkit-sm9-ffi']
+  if (values.clean) cargo(['clean', '-p', 'gmkit-sm9-ffi', ...(os === 'linux' ? ['--target-dir', 'target/ubi8'] : [])])
+  let compiled
   if (os === 'linux') {
-    // Rust std requests -lgcc_s explicitly. Resolve the unwind symbols
-    // statically first, then check the actual ELF imports with readelf.
-    const eh = execFileSync('cc', ['-print-file-name=libgcc_eh.a'], { encoding: 'utf8' }).trim()
-    if (eh === 'libgcc_eh.a') throw new Error('GCC static unwind archive missing')
-    args.push('--', '-Lnative=' + dirname(eh), '-lstatic=gcc_eh', '-Clink-arg=-static-libgcc',
-      '-Clink-arg=-Wl,--exclude-libs,libgcc.a:libgcc_eh.a')
+    // The runner is Ubuntu 24.04. Build on an older libc so
+    // even the static unwinder cannot import newer GLIBC symbols.
+    run('bash', [join(root, 'scripts/build-sm9-ubi8.sh')])
+    compiled = join(rust, 'target/ubi8/release', library)
+  } else {
+    cargo(['build', '--lib', '--release', '--locked', '-p', 'gmkit-sm9-ffi'])
+    const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], { cwd: rust }))
+    compiled = join(metadata.target_directory, 'release', library)
   }
-  cargo(args)
-  const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], { cwd: rust }))
-  const compiled = join(metadata.target_directory, 'release', library)
   await auditBinary(platform, compiled)
   await mkdir(runtime, { recursive: true })
   // Clean only known legacy outputs under the selected platform.

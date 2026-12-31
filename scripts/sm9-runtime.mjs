@@ -26,7 +26,7 @@ export async function properties(commit, targets = platforms) {
     'engine=gmkit-sm9-rs',
     'source.commit=' + commit,
     'cargo.lock.sha256=' + sha256(lock),
-    'linux.build.baseline=ubuntu-24.04',
+    'linux.build.baseline=ubi8',
     'linux.glibc.max=2.34',
     'platforms=' + targets.join(','),
     '',

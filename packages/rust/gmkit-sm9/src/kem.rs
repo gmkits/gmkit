@@ -203,6 +203,7 @@ pub(crate) mod tests {
         let decoded = KemEncapsulation::from_package_der(&package)?;
         assert_eq!(decoded.ciphertext, c);
         assert_eq!(decoded.secret.as_slice(), k);
+        crate::observed("fixed-kem", "pass", &[b"Bob", &c, &k]);
         Ok(())
     }
 

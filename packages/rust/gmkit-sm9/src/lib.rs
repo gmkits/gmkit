@@ -54,3 +54,16 @@ pub use kex::KexSession;
 mod ibe;
 pub use ibe::{DecryptOptions, EncryptOptions, MacMode, MacPolicy, Scheme};
 mod pem;
+
+/// Emit only published test-vector bytes after the matching assertions.
+#[cfg(test)]
+fn observed(id: &str, outcome: &str, parts: &[&[u8]]) {
+    use std::fmt::Write;
+    let mut hex = String::new();
+    for part in parts {
+        for byte in *part {
+            let _ = write!(hex, "{byte:02x}");
+        }
+    }
+    println!("SM9CASE {id} {outcome} {hex}");
+}

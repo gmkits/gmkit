@@ -111,6 +111,11 @@ mod tests {
         assert!(message()?.verify(&m, b"Alice", &expected)?);
         assert!(!message()?.verify(&m, b"Bob", &expected)?);
         assert!(!message()?.verify(&m, b"Alice", &[0; 104])?);
+        crate::observed(
+            "fixed-signature",
+            "pass",
+            &[b"Alice", b"Chinese IBS standard", &expected],
+        );
         let compressed = message()?.sign_compressed(&alice)?;
         assert!(message()?.verify(&m, b"Alice", &compressed)?);
         Ok(())

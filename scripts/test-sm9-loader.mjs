@@ -14,7 +14,10 @@ withPeer(({ dir }) => {
   mkdirSync(classes)
   run('javac', ['--release', '8', '-Xlint:-options', '-cp', lib, '-d', classes, 'scripts/sm9/AbiProbe.java'])
   const old = join(dir, 'native', platformId, file)
-  const cp = [classes, lib].join(delimiter)
+  // Keep the genuine MR classes, but isolate system-path fixtures from any
+  // native resources already present in the release candidate.
+  run('jar', ['xf', lib, 'cn', 'META-INF/versions/22/cn'], { cwd: classes })
+  const cp = [join(classes, 'META-INF/versions/22'), classes].join(delimiter)
   for (const id of readdirSync(join(dir, 'native'))) {
     const folder = join(dir, 'native', id)
     const bridge = readdirSync(folder).find(f => f.includes('gmkitsm9'))
@@ -61,6 +64,8 @@ withPeer(({ dir }) => {
   mkdirSync(join(classes, 'native', platformId), { recursive: true })
   writeFileSync(join(meta, 'sm9-native.properties'), 'bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\n')
   writeFileSync(join(meta, 'sm9-native.sha256'), digest(readFileSync(old)) + '  ' + resource + '\n')
+  for (const backend of ['jni', 'ffm']) check(backend, off, [])
+  writeFileSync(join(classes, resource), 'tampered')
   for (const backend of ['jni', 'ffm']) check(backend, off, [])
   copyFileSync(old, join(classes, resource))
   for (const backend of ['jni', 'ffm']) check(backend, off, [])

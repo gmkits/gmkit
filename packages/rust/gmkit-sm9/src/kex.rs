@@ -238,6 +238,12 @@ mod tests {
         assert_eq!(b.key()?.as_slice(), sk);
         assert_eq!(first, s1);
         assert_eq!(second, s2);
+        let id = if hid == 3 {
+            "fixed-exchange"
+        } else {
+            "fixed-historical-exchange"
+        };
+        crate::observed(id, "pass", &[&[hid], b"Alice", b"Bob", sk, s1, s2]);
         Ok(())
     }
 

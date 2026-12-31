@@ -172,7 +172,7 @@ fn cases(dir: &Path) -> Result<()> {
     for line in fs::read_to_string(dir.join("cases.txt"))?.lines() {
         let (id, value) = line.split_once(' ').ok_or("expected case ID and input")?;
         let accepted = run_case(id, value, &enc, &alice, &bob)?;
-        println!("{id} {}", if accepted { "pass" } else { "reject" });
+        println!("{id} {} {value}", if accepted { "pass" } else { "reject" });
     }
     Ok(())
 }

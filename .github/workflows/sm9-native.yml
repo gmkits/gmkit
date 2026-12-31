@@ -6,35 +6,44 @@ on:
     paths:
       - 'packages/java/gmkit-sm9/**'
       - 'packages/java/pom.xml'
-      - 'scripts/sm9-native.ps1'
-      - 'scripts/test-sm9-native-contract.ps1'
-      - 'scripts/verify-sm9-linux-abi.mjs'
-      - 'scripts/test-sm9-linux-abi.mjs'
+      - 'packages/rust/**'
+      - 'vectors/sm9*'
+      - 'scripts/*sm9*'
+      - 'scripts/sm9/**'
+      - 'scripts/audit-maven-release.mjs'
       - '.github/workflows/sm9-native.yml'
+      - '.github/workflows/publish-java.yml'
   pull_request:
     paths:
       - 'packages/java/gmkit-sm9/**'
       - 'packages/java/pom.xml'
-      - 'scripts/sm9-native.ps1'
-      - 'scripts/test-sm9-native-contract.ps1'
-      - 'scripts/verify-sm9-linux-abi.mjs'
-      - 'scripts/test-sm9-linux-abi.mjs'
+      - 'packages/rust/**'
+      - 'vectors/sm9*'
+      - 'scripts/*sm9*'
+      - 'scripts/sm9/**'
+      - 'scripts/audit-maven-release.mjs'
       - '.github/workflows/sm9-native.yml'
+      - '.github/workflows/publish-java.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      build_only:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: sm9-native-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: sm9-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GMSSL_REF: d655c06b3a6b0fe8cff900f293bf0e5aac6eb0a2
+  RUSTUP_TOOLCHAIN: '1.101.0'
 
 jobs:
   native-test:
-    name: ${{ matrix.platform }}
+    name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -42,22 +51,16 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux-x86_64
-            generator: ''
           - os: ubuntu-24.04-arm
             platform: linux-aarch64
-            generator: ''
           - os: macos-15-intel
             platform: darwin-x86_64
-            generator: ''
           - os: macos-latest
             platform: darwin-aarch64
-            generator: ''
           - os: windows-2022
             platform: windows-x86_64
-            generator: 'Visual Studio 17 2022'
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -66,56 +69,131 @@ jobs:
           cache-dependency-path: |
             packages/java/pom.xml
             packages/java/gmkit-sm9/pom.xml
-
-      - name: Verify single-platform packaging contract
-        shell: pwsh
-        run: ./scripts/test-sm9-native-contract.ps1
-
-      - name: Build and test SM9 JNI runtime
-        shell: pwsh
-        run: |
-          $scriptArgs = @{
-            Platform = '${{ matrix.platform }}'
-            GmsslRef = $env:GMSSL_REF
-            Stage = $true
-            PackageRuntime = $true
-            Test = $true
-          }
-          if ('${{ matrix.generator }}') {
-            $scriptArgs.Generator = '${{ matrix.generator }}'
-          }
-          ./scripts/sm9-native.ps1 @scriptArgs
-
-      - name: Setup Node for Linux ABI verification
-        if: startsWith(matrix.platform, 'linux-')
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22.x'
-
+          node-version: '24.x'
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.101.0 --profile minimal
+      - name: Verify notices and native assembly
+        run: |
+          node scripts/generate-sm9-notices.mjs --check
+          npm run test:sm9-bundle
+      - name: Build and test the Rust JNI and FFM library
+        run: node scripts/build-sm9-native.mjs --platform "${{ matrix.platform }}" --stage --test --package-runtime
       - name: Verify Linux ELF dependencies and GLIBC baseline
         if: startsWith(matrix.platform, 'linux-')
-        shell: bash
-        run: |
-          node --test scripts/test-sm9-linux-abi.mjs
-          node scripts/verify-sm9-linux-abi.mjs \
-            --dir "packages/java/target/sm9-native/${{ matrix.platform }}/runtime" \
-            --max-glibc 2.34
+        run: >
+          node scripts/verify-sm9-linux-abi.mjs
+          --dir "packages/java/target/sm9-native/${{ matrix.platform }}/runtime"
+          --max-glibc 2.34
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sm9-native-${{ matrix.platform }}
+          path: packages/java/target/sm9-native/${{ matrix.platform }}/runtime/*
+          if-no-files-found: error
+          retention-days: 3
 
-      - name: Smoke test packaged JAR in glibc 2.34 minimum-baseline container
-        if: startsWith(matrix.platform, 'linux-')
+  # publish-java consumes the same native artifacts and builds its own single
+  # release candidate. For a PR, assemble one aggregate JAR for every smoke job.
+  aggregate:
+    if: ${{ !inputs.build_only }}
+    needs: native-test
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.candidate.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: |
+            packages/java/pom.xml
+            packages/java/gmkit-sm9/pom.xml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sm9-native-*
+          path: native-download
+      - name: Assemble candidate
+        run: |
+          node scripts/assemble-sm9-runtime.mjs --input native-download --source-commit "$GITHUB_SHA" \
+            --output packages/java/gmkit-sm9/target/generated-resources/sm9-runtime
+          mvn -f packages/java/pom.xml -B -ntp -pl gmkit-sm9 -Psm9-runtime-bundle,release -DskipTests -Dgpg.skip=true package
+      - id: candidate
+        name: Select one aggregate JAR
         shell: bash
         run: |
-          jar_rel=$(ls packages/java/gmkit-sm9/target/gmkit-sm9-*.jar | grep -v -E '(-sources|-javadoc)\.jar$' | head -n 1)
-          test -n "$jar_rel"
-          docker run --rm \
-            -e LANG=C.UTF-8 \
-            -e LC_ALL=C.UTF-8 \
-            -v "${{ github.workspace }}:/work:ro" \
-            -w /work \
-            eclipse-temurin:17-jre-ubi9-minimal \
-            sh -ec '
-              glibc_ver=$(getconf GNU_LIBC_VERSION)
-              echo "Baseline container libc: $glibc_ver"
-              test "$glibc_ver" = "glibc 2.34"
-              java -Dgmkit.sm9.requireNative=true -Dgmkit.sm9.expectVersion=JNI -cp "'"${jar_rel}"':packages/java/gmkit-sm9/target/test-classes" cn.gmkit.sm9.SM9PackagedRuntimeSmoke
-            '
+          mapfile -t jars < <(find packages/java/gmkit-sm9/target -maxdepth 1 -name 'gmkit-sm9-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
+          test "${#jars[@]}" = 1
+          mkdir aggregate
+          cp "${jars[0]}" aggregate/
+          echo "digest=$(sha256sum "${jars[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gmkit-sm9-aggregate
+          path: aggregate/*.jar
+          if-no-files-found: error
+          retention-days: 3
+
+  smoke:
+    name: Aggregate JAR ${{ matrix.platform }}
+    needs: aggregate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-aarch64
+          - os: macos-15-intel
+            platform: darwin-x86_64
+          - os: macos-latest
+            platform: darwin-aarch64
+          - os: windows-2022
+            platform: windows-x86_64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: |
+            packages/java/pom.xml
+            packages/java/gmkit-sm9/pom.xml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - uses: actions/download-artifact@v8
+        with:
+          name: gmkit-sm9-aggregate
+          path: aggregate
+      - name: Verify exact aggregate JAR
+        shell: pwsh
+        run: |
+          $jars = @(Get-ChildItem -LiteralPath aggregate -Filter 'gmkit-sm9-*.jar')
+          if ($jars.Count -ne 1) { throw 'Expected one candidate JAR' }
+          if ((Get-FileHash -LiteralPath $jars[0].FullName -Algorithm SHA256).Hash -ne '${{ needs.aggregate.outputs.digest }}') {
+            throw 'SM9 candidate digest mismatch'
+          }
+      - name: Compile all test classes including the public vector runner
+        run: mvn -f packages/java/pom.xml -B -ntp -pl gmkit-sm9 -DskipTests test-compile
+      - name: Require JNI, FFM and zero-warning Pure-Java on JDK 25
+        run: node scripts/test-sm9-packaged.mjs --dir aggregate
+      - name: Confirm JNI on UBI9 and glibc 2.34
+        if: startsWith(matrix.platform, 'linux-')
+        run: bash scripts/test-sm9-ubi9.sh
+      - name: Check loader contracts and cross-process interoperability
+        if: matrix.platform == 'linux-x86_64'
+        shell: bash
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          npm ci
+          node scripts/test-sm9-loader.mjs aggregate/*.jar
+          node scripts/parity-sm9.mjs aggregate/*.jar

@@ -352,6 +352,13 @@ mod tests {
         )?;
         let expected = Ciphertext { c1: &C1, c2, c3 }.encode(scheme)?;
         assert_eq!(encoded, expected);
+        let id = match scheme {
+            Scheme::Xor => "fixed-ibe-xor",
+            Scheme::Ecb => "fixed-ibe-ecb",
+            Scheme::CbcZeroIv => "fixed-ibe-zero",
+            Scheme::CbcPrefixedIv => "fixed-ibe-prefix",
+        };
+        crate::observed(id, "pass", &[MESSAGE, c2, c3]);
         assert_eq!(
             user.decrypt(
                 b"Bob",
@@ -424,6 +431,11 @@ mod tests {
             )
             .is_err()
         );
+        crate::observed(
+            "fixed-ibe-printed",
+            "reject",
+            &[MESSAGE, &c2, &NO_PREFIX_TAG],
+        );
         Ok(())
     }
 
@@ -462,6 +474,13 @@ mod tests {
             ZERO_NEXT.set(true);
             assert!(bob.decrypt(b"Bob", &encoded, opts).is_err());
             assert!(!ZERO_NEXT.get());
+            let profile = match scheme {
+                Scheme::Xor => 0,
+                Scheme::Ecb => 1,
+                Scheme::CbcZeroIv => 2,
+                Scheme::CbcPrefixedIv => 3,
+            };
+            println!("SM9CASE fixed-zero-k1-{profile} pass {profile}");
             assert!(
                 bob.decrypt(
                     b"Bob",

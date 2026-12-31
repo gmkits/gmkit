@@ -21,6 +21,19 @@ public final class SM9PackagedRuntimeSmoke {
         if (!SM9.isAvailable()) {
             throw new IllegalStateException(SM9.nativeLoadErrorMessage());
         }
+        String expectedBackend = System.getProperty("gmkit.sm9.expectBackend");
+        SM9Backend backend = SM9Dispatcher.backend();
+        String actual = backend instanceof SM9PureBackend ? "Pure-Java"
+                : backend instanceof SM9JniBackend ? "JNI" : "FFM";
+        if (expectedBackend != null && !expectedBackend.equals(actual)) {
+            throw new IllegalStateException("Expected " + expectedBackend + ", got " + actual);
+        }
+        if (SM9.capabilityLevel() != 2 || SM9.nativeAbiVersion() != (backend.isNative() ? 2 : 0)) {
+            throw new IllegalStateException("SM9 v2 required, got " + SM9.nativeVersion());
+        }
+        // Exercise public-key import before generation, also on a cold Java 8 VM.
+        SM9PublicVectorsTest.main(new String[0]);
+        verifyV2();
         String expectedVersion = System.getProperty("gmkit.sm9.expectVersion");
         if (expectedVersion != null && !expectedVersion.trim().isEmpty()) {
             String actualVersion = SM9.nativeVersion();
@@ -109,5 +122,31 @@ public final class SM9PackagedRuntimeSmoke {
         }
 
         System.out.println("SM9 packaged runtime passed: " + SM9.nativePlatform() + " [" + SM9.nativeVersion() + "]");
+    }
+
+    private static void verifyV2() {
+        byte[] message = "sm9-0.11".getBytes(StandardCharsets.UTF_8);
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+             SM9EncKey alice = master.extractKey("Alice");
+             SM9EncKey bob = master.extractKey("Bob");
+             Sm9KemEncapsulation kem = SM9.kemEncapsulate(master, "Bob", 32);
+             SM9KeyExchange a = SM9.keyExchange(alice, "Bob", true, 16, true, true);
+             SM9KeyExchange b = SM9.keyExchange(bob, "Alice", false, 16, true, false)) {
+            if (!Arrays.equals(kem.keyBytes(), SM9.kemDecapsulate(bob, kem.ciphertextBytes(), 32))) {
+                throw new IllegalStateException("SM9 KEM mismatch");
+            }
+            byte[] ra = a.publicPoint(), rb = b.publicPoint();
+            byte[] s1 = b.receive(ra, new byte[0]);
+            b.confirm(a.receive(rb, s1));
+            if (!Arrays.equals(a.keyBytes(), b.keyBytes())) throw new IllegalStateException("SM9 KEX mismatch");
+            for (Sm9CipherScheme scheme : Sm9CipherScheme.values()) {
+                byte[] ct = SM9.encrypt(master, "Bob", message,
+                    new SM9EncryptOptions(scheme, Sm9MacMode.STANDARD_SM3, true));
+                SM9DecryptOptions options = new SM9DecryptOptions(scheme, Sm9DecryptMacPolicy.STRICT_STANDARD_SM3);
+                if (!Arrays.equals(message, SM9.decrypt(bob, ct, options))) {
+                    throw new IllegalStateException("SM9 IBE mismatch " + scheme);
+                }
+            }
+        }
     }
 }
