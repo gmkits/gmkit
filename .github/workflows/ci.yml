@@ -66,7 +66,7 @@ jobs:
         working-directory: .
         env:
           RUSTUP_TOOLCHAIN: 1.101.0
-        run: npm ci && npm run test:sm9-vectors && npm run parity:sm9
+        run: npm ci && npm run test:sm9-vectors && npm run parity:sm9 && npm run test:sm9-bc
 
   ts:
     name: TypeScript / Node ${{ matrix.node }}

@@ -36,6 +36,7 @@
     "studio:verify": "npm run build:ts && npm run type-check -w apps/gmkit-studio && npm run test:unit -w apps/gmkit-studio && npm run build -w apps/gmkit-studio",
     "test:sm9-vectors": "node scripts/test-sm9-vectors.mjs --registered",
     "test:sm9-v1": "node scripts/sm9-peer.mjs",
+    "test:sm9-bc": "node scripts/test-sm9-bc.mjs && node scripts/test-sm9-bc-exchange.mjs",
     "parity:sm9": "node scripts/parity-sm9.mjs"
   },
   "engines": {

@@ -1,6 +1,10 @@
 [package]
 name = "gmkit-sm9"
-description = "GMKit SM9 portable implementation"
+description = "Portable SM9 identity-based signatures, encryption, encapsulation and key exchange"
+repository = "https://github.com/gmkits/gmkit"
+readme = "README.md"
+categories = ["cryptography"]
+keywords = ["sm9", "gmkit", "signature", "kem", "ibe"]
 version.workspace = true
 edition.workspace = true
 license.workspace = true
