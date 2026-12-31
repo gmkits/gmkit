@@ -107,14 +107,14 @@ impl SignMaster {
         let k = guard(k);
         Self {
             secret: Some(Zeroizing::new(k.value.to_slice())),
-            public: G2::one() * k.value,
+            public: G2::generator_mul(k.value),
             base: Arc::default(),
         }
     }
 
     pub fn extract(&self, id: &[u8]) -> Result<SignUser> {
         let x = guard(extract_scalar(&self.secret, id, HID_SIGN)?);
-        let d = guard(G1::one() * x.value);
+        let d = guard(G1::generator_mul(x.value));
         Ok(SignUser {
             private: Zeroizing::new(d.value),
             base: self.base.clone(),
@@ -145,7 +145,7 @@ impl EncMaster {
         let k = guard(k);
         Self {
             secret: Some(Zeroizing::new(k.value.to_slice())),
-            public: G1::one() * k.value,
+            public: G1::generator_mul(k.value),
             base: Arc::default(),
         }
     }
@@ -156,7 +156,7 @@ impl EncMaster {
 
     pub(crate) fn extract_for(&self, id: &[u8], hid: u8) -> Result<EncUser> {
         let x = guard(extract_scalar(&self.secret, id, hid)?);
-        let d = guard(G2::one() * x.value);
+        let d = guard(G2::generator_mul(x.value));
         Ok(EncUser {
             private: Zeroizing::new(d.value),
             base: self.base.clone(),
@@ -168,7 +168,7 @@ impl EncMaster {
 impl EncUser {
     /// Check whether this imported user key belongs to an identity under the embedded master.
     pub fn matches_identity(&self, id: &[u8]) -> Result<bool> {
-        let q = G1::one() * h1(id, HID_ENC)? + self.public;
+        let q = G1::generator_mul(h1(id, HID_ENC)?) + self.public;
         if q.is_zero() {
             return Ok(false);
         }

@@ -120,6 +120,15 @@ impl<T: Coordinate> Point<T> {
         }
     }
 
+    #[inline]
+    fn select_digit(table: &[Self; 16], digit: u8) -> Self {
+        let mut selected = Self::zero();
+        for (i, entry) in (0u8..).zip(table.iter()).skip(1) {
+            selected.conditional_assign(entry, digit.ct_eq(&i));
+        }
+        selected
+    }
+
     // Four-bit fixed windows. The digit is never used as an array address.
     fn scale(self, bytes: &[u8; 32]) -> Self {
         let mut table = Zeroizing::new([Self::zero(); 16]);
@@ -134,11 +143,7 @@ impl<T: Coordinate> Point<T> {
                 for _ in 0..4 {
                     *q = q.double();
                 }
-                let mut selected = Self::zero();
-                for (i, entry) in (0u8..).zip(table.iter()).skip(1) {
-                    selected.conditional_assign(entry, digit.ct_eq(&i));
-                }
-                *q = *q + selected;
+                *q = *q + Self::select_digit(&table, digit);
             }
         }
         *q
@@ -188,7 +193,49 @@ impl<T: Coordinate> Add for Point<T> {
     }
 }
 
+// Fixed-base comb, four teeth eight bits apart. Each row covers four
+// consecutive scalar bytes. The tables hold only public generator multiples
+// and are shared across all identities. Allocation is lazy and bounded.
+struct Comb<T>(Box<[[Point<T>; 16]]>);
+impl<T: Coordinate> Comb<T> {
+    fn new(mut power: Point<T>) -> Self {
+        let mut rows = Vec::with_capacity(8);
+        for _ in 0..8 {
+            let mut row = [Point::zero(); 16];
+            for n in [1, 2, 4, 8] {
+                let (prev, next) = row.split_at_mut(n);
+                for (dest, base) in next.iter_mut().zip(prev) {
+                    *dest = *base + power;
+                }
+                for _ in 0..8 {
+                    power = power.double();
+                }
+            }
+            rows.push(row);
+        }
+        Self(rows.into_boxed_slice())
+    }
+    fn multiply(&self, k: Fr) -> Point<T> {
+        let bytes = Zeroizing::new(k.to_slice());
+        let mut q = Zeroizing::new(Point::zero());
+        for bit in (0..8).rev() {
+            *q = q.double();
+            for (row, chunk) in self.0.iter().zip(bytes.rchunks_exact(4)) {
+                let digit = chunk
+                    .iter()
+                    .fold(0u8, |v, byte| (v << 1) | ((byte >> bit) & 1));
+                *q = *q + Point::select_digit(row, digit);
+            }
+        }
+        *q
+    }
+}
 impl G1 {
+    pub(crate) fn generator_mul(k: Fr) -> Self {
+        static TABLE: std::sync::OnceLock<Comb<Fp>> = std::sync::OnceLock::new();
+        TABLE.get_or_init(|| Comb::new(Self::one())).multiply(k)
+    }
+
     pub(crate) const fn one() -> Self {
         Self::new(
             Fp::from_hex("93de051d62bf718ff5ed0704487d01d6e1e4086909dc3280e8c4e4817c66dddd"),
@@ -208,6 +255,11 @@ impl G1 {
     } // G1 has cofactor one.
 }
 impl G2 {
+    pub(crate) fn generator_mul(k: Fr) -> Self {
+        static TABLE: std::sync::OnceLock<Comb<Fp2>> = std::sync::OnceLock::new();
+        TABLE.get_or_init(|| Comb::new(Self::one())).multiply(k)
+    }
+
     pub(crate) const fn one() -> Self {
         Self::new(
             Fp2(
@@ -301,6 +353,19 @@ encoding!(G2, Fp2, Fp2(Fp::ZERO, Fp::FIVE), 64, 65, 129);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn generator_comb_matches_variable_base() {
+        for k in [
+            Fr::zero(),
+            Fr::one(),
+            -Fr::one(),
+            Fr::from_hash(&[0xa5; 40]).unwrap_or(Fr::zero()),
+        ] {
+            assert!(G1::generator_mul(k) == G1::one() * k);
+            assert!(G2::generator_mul(k) == G2::one() * k);
+        }
+    }
+
     #[test]
     fn jacobian_exceptional_cases_and_order() {
         macro_rules! check {

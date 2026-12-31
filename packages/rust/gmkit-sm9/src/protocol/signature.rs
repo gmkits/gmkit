@@ -60,7 +60,7 @@ impl SignContext {
         let Ok((h, s)) = parse(signature) else {
             return Ok(false);
         };
-        let p = G2::one() * hash + master.public;
+        let p = G2::generator_mul(hash) + master.public;
         if p.is_zero() {
             return Ok(false);
         }

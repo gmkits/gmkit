@@ -107,7 +107,7 @@ impl EncMaster {
         compressed: bool,
         mut random: impl FnMut() -> Result<Fr>,
     ) -> Result<KemEncapsulation> {
-        let q = G1::one() * h1(id, HID_ENC)? + self.public;
+        let q = G1::generator_mul(h1(id, HID_ENC)?) + self.public;
         if q.is_zero() {
             return Err(Error::InvalidKey);
         }

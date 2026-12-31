@@ -69,7 +69,7 @@ impl KexSession {
         if own_id.is_empty() {
             return Err(Error::InvalidInput);
         }
-        let q = G1::one() * h1(peer_id, hid)? + user.public;
+        let q = G1::generator_mul(h1(peer_id, hid)?) + user.public;
         if q.is_zero() {
             return Err(Error::InvalidKey);
         }
