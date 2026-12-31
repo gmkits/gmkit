@@ -5,7 +5,7 @@ package cn.gmkit.sm9;
  */
 final class SM9JniBackend implements SM9Backend {
 
-    static final String VERSION = "GmKit SM9 JNI (GmSSL 3.1.1)";
+    static final String VERSION = SM9Backend.nativeVersion("JNI", 0);
 
     private final boolean available;
     private final int abi;
@@ -49,8 +49,11 @@ final class SM9JniBackend implements SM9Backend {
 
     @Override
     public String version() {
-        return abi == 2 ? "GmKit SM9 JNI (Rust ABI 2)" : VERSION;
+        return SM9Backend.nativeVersion("JNI", nativeAbiVersion());
     }
+
+    @Override
+    public String unavailableVersion() { return VERSION; }
 
     @Override
     public boolean isAvailable() {

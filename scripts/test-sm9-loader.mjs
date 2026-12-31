@@ -52,6 +52,12 @@ withPeer(({ dir }) => {
       const so = join(folder, file)
       writeFileSync(src, code)
       run('cc', ['-shared', '-fPIC', '-o', so, src])
+      if (id === 'empty') {
+        for (const requireNative of [false, true]) {
+          run('java', ['--enable-native-access=ALL-UNNAMED', '-Dgmkit.sm9.backend=auto',
+            '-Dgmkit.sm9.requireNative=' + requireNative, path(so), '-cp', cp, name, off, 'JNI', 'fallback'])
+        }
+      }
       check('jni', off, [path(so)])
       check('ffm', off, [path(so)])
       if (id !== 'partial') check('jni', id === 'three' ? 'true/1/1' : off,

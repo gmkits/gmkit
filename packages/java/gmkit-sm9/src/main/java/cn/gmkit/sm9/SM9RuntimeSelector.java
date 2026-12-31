@@ -49,7 +49,7 @@ final class SM9RuntimeSelector {
 
         if ("ffm".equals(policy)) {
             return SM9Dispatcher.unavailableBackend(
-                "GmKit SM9 FFM (GmSSL 3.1.1)",
+                SM9Backend.nativeVersion("FFM", 0),
                 new SM9Exception("FFM 后端需要以打包后的 Multi-Release JAR 运行于 JDK 22+ / "
                     + "FFM backend requires packaged Multi-Release JAR on JDK 22+"),
                 platformError);

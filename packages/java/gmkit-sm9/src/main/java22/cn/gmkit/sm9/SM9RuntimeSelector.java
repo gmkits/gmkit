@@ -64,7 +64,7 @@ final class SM9RuntimeSelector {
         if ("ffm".equals(policy) || "native".equals(policy) || requireNative) {
             SM9FfmBackend ffm = new SM9FfmBackend(null);
             if (!ffm.isAvailable() && ffm.isMissingCAbiSymbols() && !"ffm".equals(policy)) {
-                return new SM9JniBackend(null);
+                return new SM9JniBackend(ffm.loadError());
             }
             return ffm;
         }
@@ -85,10 +85,9 @@ final class SM9RuntimeSelector {
             return ffm;
         }
         if (ffm.isMissingCAbiSymbols()) {
-            SM9JniBackend jni = new SM9JniBackend(null);
-            if (jni.isAvailable()) {
-                return jni;
-            }
+            // JNI is the last attempted backend. Its failure is primary and
+            // the FFM diagnostic is retained as a suppressed exception.
+            return new SM9JniBackend(ffm.loadError());
         }
         // 仅在未显式指定 native.path、无任何 SecurityException 且确实属于平台无内置原生库时回退 Pure-Java；
         // SHA-256 篡改校验失败或显式路径错误必须保留失败状态（fail-closed）。

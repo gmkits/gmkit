@@ -22,7 +22,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  */
 final class SM9FfmBackend implements SM9Backend {
 
-    static final String VERSION = "GmKit SM9 FFM (GmSSL 3.1.1)";
+    static final String VERSION = SM9Backend.nativeVersion("FFM", 0);
     /** GmSSL SM9 DER 签名约 104~107 字节，预留 128 字节安全输出缓冲上限。 */
     private static final int SM9_MAX_SIGNATURE_SIZE = 128;
 
@@ -314,8 +314,11 @@ final class SM9FfmBackend implements SM9Backend {
 
     @Override
     public String version() {
-        return nativeAbiVersion() == 2 ? "GmKit SM9 FFM (Rust ABI 2)" : VERSION;
+        return SM9Backend.nativeVersion("FFM", nativeAbiVersion());
     }
+
+    @Override
+    public String unavailableVersion() { return VERSION; }
 
     @Override
     public boolean isAvailable() {

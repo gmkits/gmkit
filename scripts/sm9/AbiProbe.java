@@ -15,6 +15,8 @@ public final class AbiProbe {
             throw new AssertionError(result + " " + SM9.nativeVersion() + " " + SM9.nativeLoadErrorMessage());
         }
         if (!SM9.isAvailable() && SM9.nativeLoadErrorMessage() == null) throw new AssertionError("no diagnostic");
+        if (!SM9.isAvailable() && (SM9.nativeVersion().contains("GmSSL")
+                || SM9.nativeVersion().contains("ABI "))) throw new AssertionError(SM9.nativeVersion());
         if (args.length == 2 && backend.nativeAbiVersion() == 1) {
             try (SM9EncMasterKey master = SM9.generateEncMasterKey();
                  SM9EncKey bob = master.extractKey("Bob")) {
@@ -28,6 +30,15 @@ public final class AbiProbe {
             }
         }
         if (args.length > 2) {
+            if ("fallback".equals(args[2])) {
+                Throwable error = backend.loadError();
+                if (error == null || !SM9.nativeLoadErrorMessage().contains("Invalid SM9 library exports")
+                        || error.getSuppressed().length != 1
+                        || !error.getSuppressed()[0].getMessage().contains("FFM C-ABI")) {
+                    throw new AssertionError("Missing JNI or FFM diagnostic", error);
+                }
+                return;
+            }
             if ("late".equals(args[2])) {
                 try { SM9.generateSignMasterKey(); } catch (SM9Exception expected) { return; }
                 throw new AssertionError("missing JNI entry succeeded");

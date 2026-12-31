@@ -32,10 +32,10 @@ final class SM9Dispatcher {
         try {
             if (selected.isAvailable() && Boolean.getBoolean("gmkit.sm9.requireAbiv2")
                     && selected.capabilityLevel() < 2) {
-                selected = unavailableBackend(selected.version(), new SM9Exception("SM9 v2 required"), null);
+                selected = unavailableBackend(selected.unavailableVersion(), new SM9Exception("SM9 v2 required"), null);
             }
         } catch (SecurityException ex) {
-            selected = unavailableBackend(selected.version(), ex, null);
+            selected = unavailableBackend(selected.unavailableVersion(), ex, null);
         }
         BACKEND = selected;
     }
