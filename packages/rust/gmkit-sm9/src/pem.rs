@@ -123,9 +123,8 @@ fn protect(
 ) -> Result<Vec<u8>> {
     let mut salt = [0u8; 16];
     let mut iv = [0u8; 16];
-    getrandom::fill(&mut salt)
-        .and_then(|()| getrandom::fill(&mut iv))
-        .map_err(|_| Error::Randomness)?;
+    crate::random::fill(&mut salt)?;
+    crate::random::fill(&mut iv)?;
     let key = password_key(password, &salt, ROUNDS)?;
     let inner = Zeroizing::new(seq(&[private, &bits(public)?])?);
     let octets = Zeroizing::new(tlv(4, &[&inner])?);

@@ -44,6 +44,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt,clippy
+      - name: Check portable SM9 core without JavaScript bindings
+        run: |
+          rustup target add wasm32-unknown-unknown --toolchain 1.101.0
+          cargo +1.101.0 check --locked -p gmkit-sm9 --target wasm32-unknown-unknown
       - run: cargo +1.101.0 fmt --all --check
       - run: cargo +1.101.0 clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +1.101.0 test --locked --workspace

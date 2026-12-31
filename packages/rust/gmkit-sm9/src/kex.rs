@@ -139,19 +139,21 @@ impl KexSession {
             self.state = State::Ready(key);
             return Ok(Vec::new());
         }
-        let inner = Sm3::new()
-            .chain_update(g2.as_slice())
-            .chain_update(g3.as_slice())
-            .chain_update(ida)
-            .chain_update(idb)
-            .chain_update(ra)
-            .chain_update(rb)
-            .finalize();
+        let inner = Zeroizing::new(<[u8; 32]>::from(
+            Sm3::new()
+                .chain_update(g2.as_slice())
+                .chain_update(g3.as_slice())
+                .chain_update(ida)
+                .chain_update(idb)
+                .chain_update(ra)
+                .chain_update(rb)
+                .finalize(),
+        ));
         let tag = |prefix: u8| -> [u8; 32] {
             Sm3::new()
                 .chain_update([prefix])
                 .chain_update(g1.as_slice())
-                .chain_update(inner)
+                .chain_update(inner.as_ref())
                 .finalize()
                 .into()
         };

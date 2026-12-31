@@ -21,21 +21,27 @@ pub(crate) fn scalar(bytes: &[u8]) -> Result<Fr> {
 pub(crate) fn random_scalar() -> Result<Fr> {
     // Rejection sampling avoids both modulo bias and zero.
     let mut bytes = Zeroizing::new([0u8; 32]);
-    loop {
-        getrandom::fill(bytes.as_mut()).map_err(|_| Error::Randomness)?;
+    // A faulty host that only returns invalid candidates must not hang the caller.
+    for _ in 0..128 {
+        crate::random::fill(bytes.as_mut())?;
         if let Ok(x) = scalar(bytes.as_ref()) {
             return Ok(x);
         }
     }
+    Err(Error::Randomness)
 }
 
 /// GB/T 38635.2 H1/H2. Both reduce exactly the first 40 digest bytes.
 pub(crate) fn hash_scalar(state: Sm3) -> Result<Fr> {
     let mut buf = Zeroizing::new([0u8; 40]);
     let (first, last) = buf.split_at_mut(32);
-    let a = state.clone().chain_update(1u32.to_be_bytes()).finalize();
-    let b = state.chain_update(2u32.to_be_bytes()).finalize();
-    first.copy_from_slice(&a);
+    let a = Zeroizing::new(<[u8; 32]>::from(
+        state.clone().chain_update(1u32.to_be_bytes()).finalize(),
+    ));
+    let b = Zeroizing::new(<[u8; 32]>::from(
+        state.chain_update(2u32.to_be_bytes()).finalize(),
+    ));
+    first.copy_from_slice(a.as_ref());
     last.copy_from_slice(b.get(..8).ok_or(Error::InvalidInput)?);
     Fr::from_hash(buf.as_ref()).ok_or(Error::InvalidKey)
 }

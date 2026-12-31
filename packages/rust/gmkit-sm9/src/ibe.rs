@@ -217,7 +217,7 @@ impl EncMaster {
         }
         let mut iv = [0u8; 16];
         if options.scheme == Scheme::CbcPrefixedIv {
-            getrandom::fill(&mut iv).map_err(|_| Error::Randomness)?;
+            crate::random::fill(&mut iv)?;
         }
         self.encrypt_with(id, plaintext, options, random_scalar, &iv)
     }

@@ -19,7 +19,9 @@ pub(crate) fn kdf(parts: &[&[u8]], len: usize) -> Result<Zeroizing<Vec<u8>>> {
     }
     let mut key = Zeroizing::new(vec![0; len]);
     for (counter, buf) in (1u32..).zip(key.chunks_mut(32)) {
-        let block = state.clone().chain_update(counter.to_be_bytes()).finalize();
+        let block = Zeroizing::new(<[u8; 32]>::from(
+            state.clone().chain_update(counter.to_be_bytes()).finalize(),
+        ));
         buf.copy_from_slice(block.get(..buf.len()).ok_or(Error::InvalidInput)?);
     }
     Ok(key)
