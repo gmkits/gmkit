@@ -100,6 +100,39 @@ int32_t gmkit_sm9_decrypt(
     const uint8_t *in_bytes, int64_t in_len,
     uint8_t *out_bytes, int64_t out_cap, int32_t *out_len);
 
+/* v2: unused inputs have length zero and can be NULL. A call with out=NULL
+ * and an aligned out_len queries a safe upper bound without consuming state.
+ * A failed call writes zero to a valid out_len and no data to out. Only use
+ * the actual byte count on success. Clear output buffers holding secrets.
+ *
+ * open 1..6: import a=pass, b=PEM, handle=flags=0. call 1..6: export
+ * a=pass, b=empty, flags=0 or 256 for compressed public keys. Kinds:
+ * 1/2/3 signing master private/public/user, 4/5/6 encryption equivalents.
+ * Use empty pass for public keys and the matching v1 free for all keys.
+ *
+ * call 10/11: encrypt/decrypt a=id, b=data. Scheme flags: 0 XOR, 1 ECB,
+ * 2 CBC zero IV, 3 CBC prefixed IV. XOR permits 16 legacy or 32 dual read.
+ * Add 256 for compressed encryption. Decryption accepts either point form.
+ * call 12/13: KEM a=id, b=empty/raw C. flags=key length (1..1024), plus
+ * 65536 for compressed encapsulation. Outputs are raw C || key and key.
+ *
+ * open 20: KEX a=self id, b=peer id. flags=key length (1..1024) plus
+ * 65536 for compressed R, 131072 for responder, 262144 for confirmation.
+ * Release this session with close. All KEX call flags must be zero.
+ * call 21: a=b=empty, returns R. call 22: a=peer R, b=empty, returns key
+ * without confirmation. With confirmation, responder 22 returns S1 and
+ * initiator 22 takes b=S1 and returns key || S2. Responder 23 takes a=S2,
+ * b=empty and returns key. S1/S2 are 32 bytes. Actual 22/23 failures are
+ * terminal. Raw points are 65 bytes uncompressed or 33 bytes compressed.
+ */
+int32_t gmkit_sm9_abi_version(void);
+int64_t gmkit_sm9_open(int32_t op, int64_t handle, int32_t flags,
+    const uint8_t *a, int64_t alen, const uint8_t *b, int64_t blen);
+int32_t gmkit_sm9_call(int32_t op, int64_t handle, int32_t flags,
+    const uint8_t *a, int64_t alen, const uint8_t *b, int64_t blen,
+    uint8_t *out, int64_t cap, int64_t *out_len);
+void gmkit_sm9_close(int64_t session);
+
 #ifdef __cplusplus
 }
 #endif

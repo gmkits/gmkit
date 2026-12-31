@@ -157,3 +157,6 @@ macro_rules! ibe {
 }
 ibe!(gmkit_sm9_encrypt, encrypt, CIPHERTEXT_SIZE);
 ibe!(gmkit_sm9_decrypt, decrypt, PLAINTEXT_SIZE);
+
+#[cfg(feature = "panic-test")]
+c_entry! { fn gmkit_sm9_test_panic(h: i64) -> i32 { sign::panic_with_lock(h) } }

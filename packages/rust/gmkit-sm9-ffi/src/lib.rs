@@ -4,9 +4,11 @@
 mod boundary;
 mod files;
 mod handles;
+mod jni;
 mod keys;
 mod sign;
 mod v1;
+mod v2;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use zeroize::Zeroizing;
@@ -45,3 +47,7 @@ fn decrypt(h: i64, id: &[u8], ct: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
 #[cfg(test)]
 #[allow(unsafe_code)]
 mod v1_tests;
+
+#[cfg(test)]
+#[allow(unsafe_code)]
+mod v2_tests;

@@ -12,5 +12,10 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 gmkit-sm9 = { path = "../gmkit-sm9" }
+jni-sys = "0.4.1"
 tempfile = "3"
 zeroize.workspace = true
+
+[features]
+# CI-only library for the independent JVM panic-containment check.
+panic-test = []

@@ -65,3 +65,10 @@ pub(crate) fn verify(h: i64, sig: &[u8], master: i64, id: &[u8]) -> Option<i32> 
     let valid = finish(h, Mode::Verify)?.verify(&mpk, id, sig).ok()?;
     Some(i32::from(valid))
 }
+
+#[cfg(feature = "panic-test")]
+pub(crate) fn panic_with_lock(h: i64) -> Option<i32> {
+    let entry = CONTEXTS.get(h)?;
+    let _active = entry.lock().ok()?;
+    panic!("deliberate panic in the SM9 native boundary test")
+}
