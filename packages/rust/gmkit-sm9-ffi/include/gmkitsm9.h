@@ -102,7 +102,8 @@ int32_t gmkit_sm9_decrypt(
 
 /* v2: unused inputs have length zero and can be NULL. A call with out=NULL
  * and an aligned out_len queries a safe upper bound without consuming state.
- * A failed call writes zero to a valid out_len and no data to out. Only use
+ * A failed call writes zero only to a valid, disjoint out_len and no data to out.
+ * An overlapping out_len is rejected without modifying caller memory. Only use
  * the actual byte count on success. Clear output buffers holding secrets.
  *
  * open 1..6: import a=pass, b=PEM, handle=flags=0. call 1..6: export
@@ -122,8 +123,10 @@ int32_t gmkit_sm9_decrypt(
  * call 21: a=b=empty, returns R. call 22: a=peer R, b=empty, returns key
  * without confirmation. With confirmation, responder 22 returns S1 and
  * initiator 22 takes b=S1 and returns key || S2. Responder 23 takes a=S2,
- * b=empty and returns key. S1/S2 are 32 bytes. Actual 22/23 failures are
- * terminal. Raw points are 65 bytes uncompressed or 33 bytes compressed.
+ * b=empty and returns key. S1/S2 are 32 bytes. All non-query 22/23
+ * failures are terminal, including bad arguments or insufficient capacity.
+ * A failed size query or public-point read does not consume a session.
+ * Raw points are 65 bytes uncompressed or 33 bytes compressed.
  */
 int32_t gmkit_sm9_abi_version(void);
 int64_t gmkit_sm9_open(int32_t op, int64_t handle, int32_t flags,

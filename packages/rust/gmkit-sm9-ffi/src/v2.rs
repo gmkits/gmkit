@@ -9,7 +9,7 @@ use gmkit_sm9::{
 };
 use zeroize::Zeroizing;
 
-use crate::boundary::{bytes, c_entry, copy, valid_buffer, valid_size};
+use crate::boundary::{bytes, c_entry, copy, disjoint, valid_buffer, valid_size};
 use crate::files::PEM_LIMIT;
 use crate::handles::Registry;
 use crate::keys::{ENC_MASTERS, ENC_USERS, Kind, SIGN_MASTERS, SIGN_USERS};
@@ -305,31 +305,37 @@ c_entry! {
 c_entry! {
     fn gmkit_sm9_call(op: i32, h: i64, flags: i32, a: *const u8, alen: i64, b: *const u8,
                       blen: i64, out: *mut u8, cap: i64, len: *mut i64) -> i32 {
-        if !valid_size(len, &[]) {
-            return None;
-        }
-        // SAFETY: The caller provides a writable slot disjoint from both
-        // inputs. Zero it before any fallible work, including pointer checks.
-        unsafe { len.write(0) };
-        // SAFETY: Both input regions are borrowed only during this call.
-        let (a, b) = unsafe { (bytes(a, alen)?, bytes(b, blen)?) };
-        let inputs = [a, b];
-        if !valid_size(len, &inputs) {
-            return None;
-        }
-        if out.is_null() {
-            let Reply::Size(size) = dispatch(op, h, flags, a, b, true)? else { return None };
-            // SAFETY: The size slot was checked above and no output is borrowed.
-            unsafe { len.write(i64::try_from(size).ok()?) };
-            return Some(1);
-        }
-        transfer(op, h, || {
-            if !valid_buffer(out, cap, len, &inputs) {
+        let query = out.is_null();
+        let run = || {
+            // Check raw ranges first. An invalid first argument must not
+            // hide an overlap with the second argument or output buffer.
+            let ranges = [(a, alen), (b, blen), (out.cast_const(), cap)];
+            if !valid_size(len, &[]) || ranges.iter().any(|&(ptr, count)| {
+                !ptr.is_null() && count > 0 && !usize::try_from(count).is_ok_and(|size|
+                    disjoint(len.addr(), size_of::<i64>(), ptr.addr(), size))
+            }) {
+                return None;
+            }
+            // SAFETY: The caller supplies a live writable size slot. We
+            // checked alignment and separation before touching any storage.
+            unsafe { len.write(0) };
+            // SAFETY: Both inputs are borrowed only during this call.
+            let (a, b) = unsafe { (bytes(a, alen)?, bytes(b, blen)?) };
+            if query {
+                let Reply::Size(size) = dispatch(op, h, flags, a, b, true)? else { return None };
+                // SAFETY: The size slot is valid and disjoint from both inputs.
+                unsafe { len.write(i64::try_from(size).ok()?) };
+                return Some(1);
+            }
+            if !valid_buffer(out, cap, len, &[a, b]) {
                 return None;
             }
             let data = call(op, h, flags, a, b)?;
             // SAFETY: Only an authenticated, owned result can reach this copy.
             unsafe { copy(out, cap, len, &data) }
-        })
+        };
+        // A size query is always observational. Real receive/confirm calls
+        // retire on any failure, including invalid pointers and short buffers.
+        if query { run() } else { transfer(op, h, run) }
     }
 }

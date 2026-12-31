@@ -628,7 +628,9 @@ final class SM9FfmBackend implements SM9Backend {
 
     @Override
     public byte[] sm9Call(int op, long handle, int flags, byte[] a, byte[] b) {
+        boolean success = false;
         try (Arena arena = Arena.ofConfined()) {
+            if (a == null || b == null) return null;
             MemorySegment first = copy(arena, a);
             MemorySegment second = copy(arena, b);
             MemorySegment size = arena.allocate(JAVA_LONG);
@@ -643,14 +645,21 @@ final class SM9FfmBackend implements SM9Backend {
                     (long) b.length, output, capacity, size);
                 long length = size.get(JAVA_LONG, 0L);
                 if (status != 1 || length < 1 || length > capacity) return null;
-                return output.asSlice(0, length).toArray(JAVA_BYTE);
+                byte[] result = output.asSlice(0, length).toArray(JAVA_BYTE);
+                success = true;
+                return result;
             } finally {
                 if (output != null) output.fill((byte) 0);
                 if (a.length != 0) first.fill((byte) 0);
                 if (b.length != 0) second.fill((byte) 0);
             }
         } catch (Throwable ex) {
+            success = false;
             throw new SM9Exception("SM9 FFM call failed", ex);
+        } finally {
+            // Native size queries never consume state. This Java operation
+            // still represents an actual receive/confirm attempt.
+            if (!success && (op == 22 || op == 23)) sm9Close(handle);
         }
     }
 

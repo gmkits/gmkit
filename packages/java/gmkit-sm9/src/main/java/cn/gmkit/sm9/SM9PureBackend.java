@@ -1046,13 +1046,14 @@ final class SM9PureBackend implements SM9Backend {
             return null;
         }
         synchronized (session) {
-            boolean keep = false;
+            // Reading the public point never consumes a session, even on
+            // invalid input. Every failed receive or confirm is terminal.
+            boolean keep = op == 21;
             try {
                 if (flags != 0 || a == null || b == null) {
                     return null;
                 }
                 if (op == 21 && a.length == 0 && b.length == 0) {
-                    keep = true;
                     return session.publicPoint();
                 }
                 if (op == 22) {

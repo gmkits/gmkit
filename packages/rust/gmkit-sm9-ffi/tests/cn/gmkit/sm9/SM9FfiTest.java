@@ -41,6 +41,16 @@ public final class SM9FfiTest {
             check(SM9NativeBridgeV2.sm9Call(21, session, 0, empty, empty).length == 65);
             SM9NativeBridgeV2.sm9Close(session);
             check(SM9NativeBridgeV2.sm9Call(21, session, 0, empty, empty) == null);
+            for (int op : new int[]{22, 23}) {
+                for (byte[] invalid : new byte[][]{null, new byte[33]}) {
+                    session = SM9NativeBridgeV2.sm9Open(20, user, 16, id, new byte[]{42});
+                    check(session > 0);
+                    check(SM9NativeBridgeV2.sm9Call(21, session, 0, empty, invalid) == null);
+                    check(SM9NativeBridgeV2.sm9Call(21, session, 0, empty, empty).length == 65);
+                    check(SM9NativeBridgeV2.sm9Call(op, session, 0, empty, invalid) == null);
+                    check(SM9NativeBridgeV2.sm9Call(21, session, 0, empty, empty) == null);
+                }
+            }
         } finally {
             SM9NativeBridge.sm9EncKeyFree(user);
             SM9NativeBridge.sm9EncMasterKeyFree(master);

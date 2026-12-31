@@ -98,6 +98,40 @@ class SM9PureExchangeTest {
     }
 
     @Test
+    void invalidPublicReadIsRetryableButInvalidReceiveAndConfirmAreTerminal() {
+        checkInvalidExchange(backend, alice);
+        if (SM9.isAvailable() && SM9.nativeAbiVersion() == 2) {
+            SM9Backend nativeBackend = SM9Dispatcher.backend();
+            long masterHandle = nativeBackend.encMasterKeyGenerate();
+            long key = nativeBackend.encMasterKeyExtractKey(masterHandle, A);
+            try {
+                checkInvalidExchange(nativeBackend, key);
+            } finally {
+                nativeBackend.encKeyFree(key);
+                nativeBackend.encMasterKeyFree(masterHandle);
+            }
+        }
+    }
+
+    private static void checkInvalidExchange(SM9Backend engine, long key) {
+        for (int op : new int[]{22, 23}) {
+            for (byte[] invalid : new byte[][]{null, new byte[33]}) {
+                long session = engine.sm9Open(20, key, CONFIRM | 32, A, B);
+                assertTrue(session > 0);
+                try {
+                    assertNull(engine.sm9Call(21, session, 1, EMPTY, EMPTY));
+                    assertNull(engine.sm9Call(21, session, 0, null, EMPTY));
+                    assertEquals(65, engine.sm9Call(21, session, 0, EMPTY, EMPTY).length);
+                    assertNull(engine.sm9Call(op, session, 0, EMPTY, invalid));
+                    assertNull(engine.sm9Call(21, session, 0, EMPTY, EMPTY));
+                } finally {
+                    engine.sm9Close(session);
+                }
+            }
+        }
+    }
+
+    @Test
     void confirmedKeyReleasedOnlyOnceEvenWithConcurrentFinish() throws Exception {
         long a = backend.sm9Open(20, alice, CONFIRM | 16, A, B);
         long b = backend.sm9Open(20, bob, RESPONDER | CONFIRM | COMPRESSED | 16, B, A);

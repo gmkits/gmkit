@@ -199,3 +199,75 @@ fn size_queries_never_consume_kex_and_real_receive_cannot_replay() {
     ENC_USERS.remove(bob);
     ENC_MASTERS.remove(h);
 }
+
+#[test]
+fn size_slot_never_overwrites_an_input_or_output() {
+    let mut storage = [0x5454545454545454_i64; 3];
+    let before = storage;
+    let slot = storage.as_mut_ptr().wrapping_add(1);
+    let data = storage.as_mut_ptr().cast::<u8>();
+    // SAFETY: All regions are within storage. Intentional partial aliases
+    // must be rejected before any region is dereferenced.
+    unsafe {
+        for out in [null_mut(), data.wrapping_add(16)] {
+            assert_eq!(
+                gmkit_sm9_call(12, 0, 1, data, 9, null(), 0, out, 8, slot),
+                0
+            );
+            assert_eq!(storage, before);
+            assert_eq!(
+                gmkit_sm9_call(12, 0, 1, null(), 1, data.wrapping_add(15), 1, out, 8, slot),
+                0
+            );
+            assert_eq!(storage, before);
+        }
+        assert_eq!(
+            gmkit_sm9_call(12, 0, 1, null(), 0, null(), 0, data, 9, slot),
+            0
+        );
+        assert_eq!(storage, before);
+    }
+}
+
+#[test]
+fn bad_ffi_arguments_retire_actual_exchanges_but_never_queries() {
+    let h = master();
+    let user = extract(h, b"a");
+    for op in [22, 23] {
+        for bad_len in [false, true] {
+            let session = open(20, user, 16, b"a", b"b").unwrap();
+            let mut size = -1;
+            let mut dst = [0x22_u8; 32];
+            // SAFETY: No null pointer may be read or written on these failures.
+            unsafe {
+                let len = if bad_len { null_mut() } else { &mut size };
+                assert_eq!(
+                    gmkit_sm9_call(op, session, 0, null(), 1, null(), 0, null_mut(), 0, len),
+                    0
+                );
+                assert_eq!(call(21, session, 0, b"", b"").unwrap().len(), 65);
+                assert_eq!(
+                    gmkit_sm9_call(
+                        op,
+                        session,
+                        0,
+                        null(),
+                        1,
+                        null(),
+                        0,
+                        dst.as_mut_ptr(),
+                        32,
+                        len
+                    ),
+                    0
+                );
+            }
+            assert_eq!(size, if bad_len { -1 } else { 0 });
+            assert_eq!(dst, [0x22; 32]);
+            assert!(call(21, session, 0, b"", b"").is_none());
+            close(session);
+        }
+    }
+    ENC_USERS.remove(user);
+    ENC_MASTERS.remove(h);
+}
