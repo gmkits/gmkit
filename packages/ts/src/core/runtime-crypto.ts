@@ -12,7 +12,7 @@
 import { argon2id as nobleArgon2id } from '@noble/hashes/argon2.js';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { ml_kem768, ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
-import { constantTimeEqual } from './utils';
+import { constantTimeEqual, loadBuiltinNodeCrypto } from './utils';
 
 /** 密码算法执行后端策略：`auto` 优先调用宿主原生实现，`pure-ts` 强制走内置纯 TypeScript 实现。 */
 export type CryptoBackendMode = 'auto' | 'pure-ts';
@@ -115,24 +115,8 @@ let cachedNodeCiphers: Set<string> | null = null;
 export function getNodeCrypto(): any | null {
   if (backendMode === 'pure-ts') return null;
   if (cachedNodeCrypto !== undefined) return cachedNodeCrypto;
-  try {
-    const proc = (globalThis as any).process;
-    if (proc?.versions?.node) {
-      if (typeof proc.getBuiltinModule === 'function') {
-        cachedNodeCrypto = proc.getBuiltinModule('node:crypto') ?? null;
-        return cachedNodeCrypto;
-      }
-      const cjsRequire = (globalThis as any).require;
-      if (typeof cjsRequire === 'function') {
-        cachedNodeCrypto = cjsRequire('node:crypto');
-        return cachedNodeCrypto;
-      }
-    }
-  } catch {
-    // 受限沙箱或浏览器环境
-  }
-  cachedNodeCrypto = null;
-  return null;
+  cachedNodeCrypto = loadBuiltinNodeCrypto();
+  return cachedNodeCrypto;
 }
 
 /** 获取宿主 `WebCrypto` `SubtleCrypto` 实例（仅在 `'auto'` 模式下返回）。 */

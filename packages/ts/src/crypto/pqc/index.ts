@@ -126,7 +126,7 @@ function validateContext(context?: Uint8Array): Uint8Array | undefined {
   if (context.length > 255) {
     throw new Error(`Invalid ML-DSA context length: expected at most 255 bytes, received ${context.length}`);
   }
-  return context;
+  return context.length > 0 ? context : undefined;
 }
 
 function isAllZero(bytes: Uint8Array): boolean {
@@ -709,7 +709,7 @@ export async function mlDsa65VerifyAsync(
   if (signature.length !== ML_DSA_65_SIZES.signature) return false;
 
   const subtle = getSubtleCrypto() as any;
-  if (subtle) {
+  if (subtle && !context) {
     try {
       const pubKey = await subtle.importKey(
         'raw-public',
@@ -719,7 +719,7 @@ export async function mlDsa65VerifyAsync(
         ['verify'],
       );
       const ok = await subtle.verify(
-        context ? { name: 'ML-DSA-65', context: toSafeBufferSource(context) } : { name: 'ML-DSA-65' },
+        { name: 'ML-DSA-65' },
         pubKey,
         toSafeBufferSource(signature),
         toSafeBufferSource(message),
@@ -802,7 +802,7 @@ export async function mlDsa87VerifyAsync(
   if (signature.length !== ML_DSA_87_SIZES.signature) return false;
 
   const subtle = getSubtleCrypto() as any;
-  if (subtle) {
+  if (subtle && !context) {
     try {
       const pubKey = await subtle.importKey(
         'raw-public',
@@ -812,7 +812,7 @@ export async function mlDsa87VerifyAsync(
         ['verify'],
       );
       const ok = await subtle.verify(
-        context ? { name: 'ML-DSA-87', context: toSafeBufferSource(context) } : { name: 'ML-DSA-87' },
+        { name: 'ML-DSA-87' },
         pubKey,
         toSafeBufferSource(signature),
         toSafeBufferSource(message),

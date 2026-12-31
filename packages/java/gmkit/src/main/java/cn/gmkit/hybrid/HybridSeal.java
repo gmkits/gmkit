@@ -16,6 +16,7 @@ import cn.gmkit.sm4.SM4Options;
 import cn.gmkit.sm4.SM4Util;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * {@code GMH1} 自描述混合加密信封工具类（与 TypeScript {@code hybridSeal} / {@code hybridOpen} 双向字节级互通）。
@@ -79,29 +80,36 @@ public final class HybridSeal {
     ) {
         byte[] header = buildHeader(suite.suiteId());
         byte[] sealInfo = Bytes.concat(INFO_SEAL_PREFIX, header);
-        byte[] aeadKey = Hkdf.derive(suite.kdfHash(), kemRes.sharedSecret(), nonce, sealInfo, suite.aeadKeyLength());
-        byte[] effectiveAad = buildBoundAad(header, kemRes.ciphertext(), aad);
+        byte[] sharedSecret = kemRes.sharedSecret();
+        byte[] aeadKey = null;
+        try {
+            aeadKey = Hkdf.derive(suite.kdfHash(), sharedSecret, nonce, sealInfo, suite.aeadKeyLength());
+            byte[] effectiveAad = buildBoundAad(header, kemRes.ciphertext(), aad);
 
-        byte[] aeadSealed;
-        if (suite == HybridSealSuite.SM2_MLKEM768_SM4GCM) {
-            SM4CipherResult sm4Res = SM4Util.encrypt(
-                aeadKey,
-                plaintext,
-                SM4Options.builder()
-                    .mode(SM4CipherMode.GCM)
-                    .padding(SM4Padding.NONE)
-                    .iv(nonce)
-                    .aad(effectiveAad)
-                    .tagLength(AesGcm.TAG_LENGTH)
-                    .build());
-            aeadSealed = Bytes.concat(sm4Res.ciphertext(), sm4Res.tag());
-        } else if (suite == HybridSealSuite.X25519_MLKEM768_XCHACHA20POLY1305) {
-            aeadSealed = XChaCha20Poly1305.seal(aeadKey, nonce, plaintext, effectiveAad);
-        } else {
-            aeadSealed = AesGcm.seal(aeadKey, nonce, plaintext, effectiveAad);
+            byte[] aeadSealed;
+            if (suite == HybridSealSuite.SM2_MLKEM768_SM4GCM) {
+                SM4CipherResult sm4Res = SM4Util.encrypt(
+                    aeadKey,
+                    plaintext,
+                    SM4Options.builder()
+                        .mode(SM4CipherMode.GCM)
+                        .padding(SM4Padding.NONE)
+                        .iv(nonce)
+                        .aad(effectiveAad)
+                        .tagLength(AesGcm.TAG_LENGTH)
+                        .build());
+                aeadSealed = Bytes.concat(sm4Res.ciphertext(), sm4Res.tag());
+            } else if (suite == HybridSealSuite.X25519_MLKEM768_XCHACHA20POLY1305) {
+                aeadSealed = XChaCha20Poly1305.seal(aeadKey, nonce, plaintext, effectiveAad);
+            } else {
+                aeadSealed = AesGcm.seal(aeadKey, nonce, plaintext, effectiveAad);
+            }
+
+            return Bytes.concat(header, kemRes.ciphertext(), nonce, aeadSealed);
+        } finally {
+            if (sharedSecret != null) Arrays.fill(sharedSecret, (byte) 0);
+            if (aeadKey != null) Arrays.fill(aeadKey, (byte) 0);
         }
-
-        return Bytes.concat(header, kemRes.ciphertext(), nonce, aeadSealed);
     }
 
     /**
@@ -158,31 +166,38 @@ public final class HybridSeal {
         byte[] nonce = Bytes.copyOfRange(envelope, kemEnd, nonceEnd);
         byte[] aeadSealed = Bytes.copyOfRange(envelope, nonceEnd, envelope.length);
 
-        byte[] sharedSecret = HybridKem.decapsulate(suite.kemSuite(), recipientSecretKey, encapsulatedKey);
-        byte[] sealInfo = Bytes.concat(INFO_SEAL_PREFIX, header);
-        byte[] aeadKey = Hkdf.derive(suite.kdfHash(), sharedSecret, nonce, sealInfo, suite.aeadKeyLength());
-        byte[] effectiveAad = buildBoundAad(header, encapsulatedKey, aad);
+        byte[] sharedSecret = null;
+        byte[] aeadKey = null;
+        try {
+            sharedSecret = HybridKem.decapsulate(suite.kemSuite(), recipientSecretKey, encapsulatedKey);
+            byte[] sealInfo = Bytes.concat(INFO_SEAL_PREFIX, header);
+            aeadKey = Hkdf.derive(suite.kdfHash(), sharedSecret, nonce, sealInfo, suite.aeadKeyLength());
+            byte[] effectiveAad = buildBoundAad(header, encapsulatedKey, aad);
 
-        if (suite == HybridSealSuite.SM2_MLKEM768_SM4GCM) {
-            int ctLen = aeadSealed.length - AesGcm.TAG_LENGTH;
-            byte[] ct = Bytes.copyOfRange(aeadSealed, 0, ctLen);
-            byte[] tag = Bytes.copyOfRange(aeadSealed, ctLen, aeadSealed.length);
-            return SM4Util.decrypt(
-                aeadKey,
-                ct,
-                SM4Options.builder()
-                    .mode(SM4CipherMode.GCM)
-                    .padding(SM4Padding.NONE)
-                    .iv(nonce)
-                    .aad(effectiveAad)
-                    .tag(tag)
-                    .tagLength(AesGcm.TAG_LENGTH)
-                    .build());
+            if (suite == HybridSealSuite.SM2_MLKEM768_SM4GCM) {
+                int ctLen = aeadSealed.length - AesGcm.TAG_LENGTH;
+                byte[] ct = Bytes.copyOfRange(aeadSealed, 0, ctLen);
+                byte[] tag = Bytes.copyOfRange(aeadSealed, ctLen, aeadSealed.length);
+                return SM4Util.decrypt(
+                    aeadKey,
+                    ct,
+                    SM4Options.builder()
+                        .mode(SM4CipherMode.GCM)
+                        .padding(SM4Padding.NONE)
+                        .iv(nonce)
+                        .aad(effectiveAad)
+                        .tag(tag)
+                        .tagLength(AesGcm.TAG_LENGTH)
+                        .build());
+            }
+            if (suite == HybridSealSuite.X25519_MLKEM768_XCHACHA20POLY1305) {
+                return XChaCha20Poly1305.open(aeadKey, nonce, aeadSealed, effectiveAad);
+            }
+            return AesGcm.open(aeadKey, nonce, aeadSealed, effectiveAad);
+        } finally {
+            if (sharedSecret != null) Arrays.fill(sharedSecret, (byte) 0);
+            if (aeadKey != null) Arrays.fill(aeadKey, (byte) 0);
         }
-        if (suite == HybridSealSuite.X25519_MLKEM768_XCHACHA20POLY1305) {
-            return XChaCha20Poly1305.open(aeadKey, nonce, aeadSealed, effectiveAad);
-        }
-        return AesGcm.open(aeadKey, nonce, aeadSealed, effectiveAad);
     }
 
     private static byte[] buildHeader(byte suiteId) {

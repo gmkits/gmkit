@@ -19,6 +19,7 @@ import org.bouncycastle.math.ec.ECPoint;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * 经典椭圆曲线与后量子格密码双保险混合密钥封装工具类（{@code gmkit-hybrid-kem-v1} 跨语言协议）。
@@ -118,31 +119,46 @@ public final class HybridKem {
             byte[] peerPqPub = Bytes.copyOfRange(publicKey, X25519.KEY_LENGTH, publicKey.length);
 
             ByteKeyPair ephX = classicalSeed != null ? X25519.keygen(classicalSeed) : X25519.keygen();
-            byte[] xSs = X25519.sharedSecret(ephX.secretKey(), peerXPub);
-            KemEncapsulation pqEnc = mlKemSeed != null
-                ? MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub, mlKemSeed)
-                : MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub);
-
-            byte[] ikm = Bytes.concat(xSs, pqEnc.sharedSecret());
-            byte[] info = Bytes.concat(INFO_X25519_KEM, ephX.publicKey(), peerXPub);
-            byte[] sharedSecret = Hkdf.derive(HkdfHash.SHA256, ikm, null, info, 32);
-            return new KemEncapsulation(Bytes.concat(ephX.publicKey(), pqEnc.ciphertext()), sharedSecret);
+            byte[] ephSk = ephX.secretKey();
+            byte[] xSs = null;
+            byte[] pqSs = null;
+            byte[] ikm = null;
+            try {
+                xSs = X25519.sharedSecret(ephSk, peerXPub);
+                KemEncapsulation pqEnc = mlKemSeed != null
+                    ? MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub, mlKemSeed)
+                    : MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub);
+                pqSs = pqEnc.sharedSecret();
+                ikm = Bytes.concat(xSs, pqSs);
+                byte[] info = Bytes.concat(INFO_X25519_KEM, ephX.publicKey(), peerXPub);
+                byte[] sharedSecret = Hkdf.derive(HkdfHash.SHA256, ikm, null, info, 32);
+                return new KemEncapsulation(Bytes.concat(ephX.publicKey(), pqEnc.ciphertext()), sharedSecret);
+            } finally {
+                zeroize(ephSk, xSs, pqSs, ikm);
+            }
         }
 
         byte[] peerSm2Pub = Bytes.copyOfRange(publicKey, 0, 65);
         byte[] peerPqPub = Bytes.copyOfRange(publicKey, 65, publicKey.length);
 
         byte[] ephSm2Sk = sampleSm2ScalarBytes(classicalSeed);
-        byte[] ephSm2Pub = sm2PublicFromPrivate(ephSm2Sk);
-        byte[] sm2Ss = sm2EcdhSharedXY(ephSm2Sk, peerSm2Pub, "SM2-MLKEM768 peer");
-        KemEncapsulation pqEnc = mlKemSeed != null
-            ? MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub, mlKemSeed)
-            : MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub);
-
-        byte[] ikm = Bytes.concat(sm2Ss, pqEnc.sharedSecret());
-        byte[] info = Bytes.concat(INFO_SM2_KEM, ephSm2Pub, peerSm2Pub);
-        byte[] sharedSecret = Hkdf.derive(HkdfHash.SM3, ikm, null, info, 32);
-        return new KemEncapsulation(Bytes.concat(ephSm2Pub, pqEnc.ciphertext()), sharedSecret);
+        byte[] sm2Ss = null;
+        byte[] pqSs = null;
+        byte[] ikm = null;
+        try {
+            byte[] ephSm2Pub = sm2PublicFromPrivate(ephSm2Sk);
+            sm2Ss = sm2EcdhSharedXY(ephSm2Sk, peerSm2Pub, "SM2-MLKEM768 peer");
+            KemEncapsulation pqEnc = mlKemSeed != null
+                ? MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub, mlKemSeed)
+                : MlKem.encapsulate(MlKemVariant.ML_KEM_768, peerPqPub);
+            pqSs = pqEnc.sharedSecret();
+            ikm = Bytes.concat(sm2Ss, pqSs);
+            byte[] info = Bytes.concat(INFO_SM2_KEM, ephSm2Pub, peerSm2Pub);
+            byte[] sharedSecret = Hkdf.derive(HkdfHash.SM3, ikm, null, info, 32);
+            return new KemEncapsulation(Bytes.concat(ephSm2Pub, pqEnc.ciphertext()), sharedSecret);
+        } finally {
+            zeroize(ephSm2Sk, sm2Ss, pqSs, ikm);
+        }
     }
 
     /**
@@ -164,28 +180,46 @@ public final class HybridKem {
             byte[] pqSk = Bytes.copyOfRange(secretKey, X25519.KEY_LENGTH, secretKey.length);
             byte[] ephXPub = Bytes.copyOfRange(ciphertext, 0, X25519.KEY_LENGTH);
             byte[] pqCt = Bytes.copyOfRange(ciphertext, X25519.KEY_LENGTH, ciphertext.length);
-
-            byte[] ownXPub = X25519.publicFromPrivate(xSk);
-            byte[] xSs = X25519.sharedSecret(xSk, ephXPub);
-            byte[] pqSs = MlKem.decapsulate(MlKemVariant.ML_KEM_768, pqSk, pqCt);
-
-            byte[] ikm = Bytes.concat(xSs, pqSs);
-            byte[] info = Bytes.concat(INFO_X25519_KEM, ephXPub, ownXPub);
-            return Hkdf.derive(HkdfHash.SHA256, ikm, null, info, 32);
+            byte[] xSs = null;
+            byte[] pqSs = null;
+            byte[] ikm = null;
+            try {
+                byte[] ownXPub = X25519.publicFromPrivate(xSk);
+                xSs = X25519.sharedSecret(xSk, ephXPub);
+                pqSs = MlKem.decapsulate(MlKemVariant.ML_KEM_768, pqSk, pqCt);
+                ikm = Bytes.concat(xSs, pqSs);
+                byte[] info = Bytes.concat(INFO_X25519_KEM, ephXPub, ownXPub);
+                return Hkdf.derive(HkdfHash.SHA256, ikm, null, info, 32);
+            } finally {
+                zeroize(xSk, pqSk, xSs, pqSs, ikm);
+            }
         }
 
         byte[] sm2Sk = Bytes.copyOfRange(secretKey, 0, 32);
         byte[] pqSk = Bytes.copyOfRange(secretKey, 32, secretKey.length);
         byte[] ephSm2Pub = Bytes.copyOfRange(ciphertext, 0, 65);
         byte[] pqCt = Bytes.copyOfRange(ciphertext, 65, ciphertext.length);
+        byte[] sm2Ss = null;
+        byte[] pqSs = null;
+        byte[] ikm = null;
+        try {
+            byte[] ownSm2Pub = sm2PublicFromPrivate(sm2Sk);
+            sm2Ss = sm2EcdhSharedXY(sm2Sk, ephSm2Pub, "SM2-MLKEM768 ephemeral");
+            pqSs = MlKem.decapsulate(MlKemVariant.ML_KEM_768, pqSk, pqCt);
+            ikm = Bytes.concat(sm2Ss, pqSs);
+            byte[] info = Bytes.concat(INFO_SM2_KEM, ephSm2Pub, ownSm2Pub);
+            return Hkdf.derive(HkdfHash.SM3, ikm, null, info, 32);
+        } finally {
+            zeroize(sm2Sk, pqSk, sm2Ss, pqSs, ikm);
+        }
+    }
 
-        byte[] ownSm2Pub = sm2PublicFromPrivate(sm2Sk);
-        byte[] sm2Ss = sm2EcdhSharedXY(sm2Sk, ephSm2Pub, "SM2-MLKEM768 ephemeral");
-        byte[] pqSs = MlKem.decapsulate(MlKemVariant.ML_KEM_768, pqSk, pqCt);
-
-        byte[] ikm = Bytes.concat(sm2Ss, pqSs);
-        byte[] info = Bytes.concat(INFO_SM2_KEM, ephSm2Pub, ownSm2Pub);
-        return Hkdf.derive(HkdfHash.SM3, ikm, null, info, 32);
+    private static void zeroize(byte[]... buffers) {
+        for (byte[] buf : buffers) {
+            if (buf != null) {
+                Arrays.fill(buf, (byte) 0);
+            }
+        }
     }
 
     private static BigInteger parseSm2Scalar(byte[] scalarBytes, String label) {
