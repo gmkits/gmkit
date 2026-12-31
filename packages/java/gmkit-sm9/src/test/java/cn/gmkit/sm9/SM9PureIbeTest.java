@@ -80,6 +80,7 @@ class SM9PureIbeTest {
             byte[] der = authenticatedCipher(sealed, n);
             assertEquals(LIMIT + 149, der.length);
             byte[] result = backend.sm9Call(11, user, 3, ID, der);
+            System.out.println("SM9CASE padded-" + n + (result == null ? " reject" : " pass"));
             if (n == LIMIT) {
                 assertNotNull(result);
                 assertArrayEquals(new byte[n], result);

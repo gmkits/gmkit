@@ -584,7 +584,7 @@ mod tests {
         ] {
             let ct = Ciphertext {
                 c1: &C1,
-                c2: &vec![42; len],
+                c2: &vec![0; len],
                 c3: &[0; 32],
             }
             .encode(Scheme::Xor)?;
@@ -595,6 +595,7 @@ mod tests {
                     .len(),
                 len
             );
+            println!("SM9CASE der-outer-{len} pass");
         }
         // The eight corresponding inner OCTET STRING headers are checked in der::tests.
         Ok(())
@@ -632,6 +633,8 @@ mod tests {
                 parts.c3,
             )?;
             let result = user.decrypt(b"Bob", &encoded, read);
+            let outcome = if result.is_ok() { "pass" } else { "reject" };
+            println!("SM9CASE padded-{size} {outcome}");
             if size == MAX_PT {
                 assert_eq!(result?, data);
             } else {

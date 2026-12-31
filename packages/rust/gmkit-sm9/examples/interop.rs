@@ -158,8 +158,111 @@ fn main() -> Result<()> {
         Some("produce") => produce(dir),
         Some("consume") => consume(dir, false),
         Some("consume-v1") => consume(dir, true),
+        Some("cases") => cases(dir),
         Some("kex-initiator") => kex(dir, true),
         Some("kex-responder") => kex(dir, false),
         _ => Err("unknown interop action".into()),
+    }
+}
+
+fn cases(dir: &Path) -> Result<()> {
+    let enc = master(dir)?;
+    let alice = enc.extract(ALICE)?;
+    let bob = EncUser::from_pem(&fs::read(dir.join("enc-user.pem"))?, PASS)?;
+    for line in fs::read_to_string(dir.join("cases.txt"))?.lines() {
+        let (id, value) = line.split_once(' ').ok_or("expected case ID and input")?;
+        let accepted = run_case(id, value, &enc, &alice, &bob)?;
+        println!("{id} {}", if accepted { "pass" } else { "reject" });
+    }
+    Ok(())
+}
+
+fn blob(raw: Vec<u8>) -> Result<bool> {
+    use gmkit_sm9::{KemEncapsulation, kem_from_der, kem_to_der};
+    // GB/T 41389-2022 A.6. Compare both wire and archive bytes, then decode.
+    let key = hex_literal::hex!("4ff5cf86d2ad40c8f4bac98d76abdbde0c0e2f0a829d3f911ef5b2bce0695480");
+    let der = kem_to_der(&raw)?;
+    check(der == [&[3, 0x42, 0][..], &raw].concat())?;
+    check(kem_from_der(&der)? == raw)?;
+    let pair = KemEncapsulation {
+        ciphertext: raw,
+        secret: zeroize::Zeroizing::new(key.to_vec()),
+    };
+    let archive = pair.to_package_der()?;
+    check(archive.as_slice() == [&[0x30, 0x66, 4, 32][..], &key, &der].concat())?;
+    let decoded = KemEncapsulation::from_package_der(&archive)?;
+    Ok(decoded.ciphertext == pair.ciphertext && decoded.secret.as_slice() == key)
+}
+
+fn run_case(
+    id: &str,
+    value: &str,
+    enc: &EncMaster,
+    alice: &EncUser,
+    bob: &EncUser,
+) -> Result<bool> {
+    use gmkit_sm9::{Error, MAX_SINGLE_IBE_CIPHERTEXT_BYTES};
+    if id == "kem-blob" {
+        return blob(from_hex(value)?);
+    }
+    if id.starts_with("kem-reject-") {
+        return Ok(bob.decapsulate(BOB, &from_hex(value)?, 32).is_ok());
+    }
+    if id == "der-too-large" {
+        let len = value.parse::<usize>()?;
+        check(len <= MAX_SINGLE_IBE_CIPHERTEXT_BYTES + 1)?;
+        return Ok(bob
+            .decrypt(BOB, &vec![0; len], DecryptOptions::default())
+            .is_ok());
+    }
+    let (operation, parameter) = id.split_once('-').ok_or("unknown case")?;
+    match operation {
+        "kem" => {
+            let len = value.parse()?;
+            let pair = match enc.encapsulate(BOB, len, false) {
+                Err(Error::InvalidInput) => return Ok(false),
+                result => result?,
+            };
+            Ok(pair.secret.len() == len
+                && bob.decapsulate(BOB, &pair.ciphertext, len)? == pair.secret)
+        }
+        "kex" => {
+            let len = value.parse()?;
+            let mut a = match KexSession::new(alice, ALICE, BOB, true, len, true) {
+                Err(Error::InvalidInput) => return Ok(false),
+                result => result?,
+            };
+            let mut b = KexSession::new(bob, BOB, ALICE, false, len, true)?;
+            let s1 = b.receive(&a.public()?)?;
+            a.receive(&b.public()?)?;
+            let s2 = a.confirm(&s1)?;
+            b.confirm(&s2)?;
+            Ok(a.key()?.len() == len && a.key()? == b.key()?)
+        }
+        "ibe" | "tamper" => {
+            let (_, scheme) = MODES
+                .into_iter()
+                .find(|(name, _)| *name == parameter)
+                .ok_or("unknown scheme")?;
+            let data = from_hex(value)?;
+            let mut ct = enc.encrypt(
+                BOB,
+                &data,
+                EncryptOptions {
+                    scheme,
+                    ..Default::default()
+                },
+            )?;
+            let opts = DecryptOptions {
+                scheme,
+                ..Default::default()
+            };
+            if operation == "tamper" {
+                *ct.last_mut().ok_or("empty ciphertext")? ^= 1;
+                return Ok(bob.decrypt(BOB, &ct, opts).is_ok());
+            }
+            Ok(bob.decrypt(BOB, &ct, opts)? == data)
+        }
+        _ => Err("unknown case".into()),
     }
 }

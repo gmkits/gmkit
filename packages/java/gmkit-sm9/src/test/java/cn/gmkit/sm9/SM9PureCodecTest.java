@@ -104,6 +104,7 @@ class SM9PureCodecTest {
             assertEquals(n + width + 2, octets.length);
             assertEquals(width == 0 ? n : 128 + width, octets[1] & 255);
             assertEquals(n, new DerReader(octets, 0, octets.length).readOctetString().length);
+            System.out.println("SM9CASE der-inner-" + n + " pass");
         }
         int[] boundaries = {20, 21, 147, 148, 65426, 65427, 16777105, 16777106};
         for (int i = 0; i < boundaries.length; i++) {
@@ -113,6 +114,7 @@ class SM9PureCodecTest {
             int width = (i + 1) / 2;
             assertEquals(width == 0 ? 127 : 128 + width, der[1] & 255);
             assertEquals(n, SM9PureIbe.options(0, false).parse(der).c2.length);
+            System.out.println("SM9CASE der-outer-" + n + " pass");
         }
         for (byte[] raw : new byte[][]{
             {4, (byte) 0x80}, {4, (byte) 0x81, 1, 0}, {4, (byte) 0x82, 0, (byte) 128},

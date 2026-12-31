@@ -24,9 +24,10 @@ M2/pure/api public-vector tamper-cbc-prefix 6b7697115aeeacf99fc602dccb966c947280
 M2/pure/api public-vector tamper-cbc-zero 6af94dc9165ac2676caba5d13a51954abf908896cf00fa6bb84fa3e7c7e8b7b7 reject
 M2/pure/api public-vector tamper-ecb 7cad7667e6a537255824db50e7dc482e9a94eb444c70ea49b4e321fd7d34cbb7 reject
 M2/pure/api public-vector tamper-xor d3fe2cb84f2e4face201023bc4ecff4c4892b6f701b07d85a243913f470a3743 reject
-M2/pure/unit internal-deterministic-hook fixed-exchange 37628fdfee30fa64420ae4067f71766890f4b5298821dc435e0fca0e54d34fd3 pass
+M2/pure/unit internal-deterministic-hook fixed-exchange e19b68f3bf9e3af873a8331c42c855bffe28aa4cedee1587374990d6f8ff5f85 pass
 M2/pure/unit internal-deterministic-hook fixed-ibe-ecb fef388dfcfb79deeab649936fe6c35efefcf867b3ecdb88cdf44575239a144a8 pass
-M2/pure/unit internal-deterministic-hook fixed-ibe-prefix a14c805c507d2c33f2959008ed60a7013159dba5ea0cacbcb57d49d306a7264f pass
+M2/pure/unit internal-deterministic-hook fixed-ibe-prefix a9de8bf0792f2f2758eec83bd440f7132c15e89f53f2922cc9166ec69a028a46 pass
+M2/pure/unit internal-deterministic-hook fixed-ibe-printed 132af21ac6d85518ee4b561490c133060cc8b9804ecf1291591680bc66ffa3a9 reject
 M2/pure/unit internal-deterministic-hook fixed-ibe-xor a39fd4c269fabad11b8097e49b68e64357fe028182ee7b91c816a5e52be967e2 pass
 M2/pure/unit internal-deterministic-hook fixed-ibe-zero 96ae76da547abfeeed99d08e70fd956acf4456c2259e5cbcd2322085432c0e81 pass
 M2/pure/unit internal-deterministic-hook fixed-kem 1fed3a7509826dae31c57839dcb5861d93a7a2389b43f840857810388f62096f pass
@@ -34,7 +35,7 @@ M2/pure/unit internal-deterministic-hook fixed-signature 60e2aac7716701d6ea8bf2d
 M2/pure/unit internal-deterministic-hook fixed-zero-k1 f283f9064abeb623494833eb9801c283a8439eef904e1a16a1d08c3a24a27f31 pass
 M2/pure/unit internal-deterministic-hook padded-16777216 6e4f3e7907e3af23a317b5093ae1683ae6e60bb35f556bf42a8b12a8e9abcb17 pass
 M2/pure/unit internal-deterministic-hook padded-16777217 27dab4b1d8c9e6746a4562a704ad0e6e8eadd57ec9274923bcc6760e164d8559 reject
-M2/pure/unit internal-historical-hid02 fixed-historical-exchange ad7de544225dda7de42914ffef45af111042709bdeff51700e89ea2e88699da3 pass
+M2/pure/unit internal-historical-hid02 fixed-historical-exchange 75ad5612928fd1fdf2c139d7ac14f7899cace8bc51df03171f8a1f6b93c6f0d6 pass
 M2/pure/unit public-vector der-inner-127 5f405c64b44d23d3053c6538f6cf07772c152527e36d79eb0ce7a3cbd11b0ef5 pass
 M2/pure/unit public-vector der-inner-128 b5637e61eb2df94c9df645163fc41b4bf9f28fdc242d112d7c8b84e153d5a033 pass
 M2/pure/unit public-vector der-inner-16777215 c9273bc3cc8d4ea6ea21ba75cb95aa340a726a5f30c20eb3fa380bf2d3d88a4a pass
@@ -73,9 +74,10 @@ M2/rust/api public-vector tamper-cbc-prefix 6b7697115aeeacf99fc602dccb966c947280
 M2/rust/api public-vector tamper-cbc-zero 6af94dc9165ac2676caba5d13a51954abf908896cf00fa6bb84fa3e7c7e8b7b7 reject
 M2/rust/api public-vector tamper-ecb 7cad7667e6a537255824db50e7dc482e9a94eb444c70ea49b4e321fd7d34cbb7 reject
 M2/rust/api public-vector tamper-xor d3fe2cb84f2e4face201023bc4ecff4c4892b6f701b07d85a243913f470a3743 reject
-M2/rust/unit internal-deterministic-hook fixed-exchange 37628fdfee30fa64420ae4067f71766890f4b5298821dc435e0fca0e54d34fd3 pass
+M2/rust/unit internal-deterministic-hook fixed-exchange e19b68f3bf9e3af873a8331c42c855bffe28aa4cedee1587374990d6f8ff5f85 pass
 M2/rust/unit internal-deterministic-hook fixed-ibe-ecb fef388dfcfb79deeab649936fe6c35efefcf867b3ecdb88cdf44575239a144a8 pass
-M2/rust/unit internal-deterministic-hook fixed-ibe-prefix a14c805c507d2c33f2959008ed60a7013159dba5ea0cacbcb57d49d306a7264f pass
+M2/rust/unit internal-deterministic-hook fixed-ibe-prefix a9de8bf0792f2f2758eec83bd440f7132c15e89f53f2922cc9166ec69a028a46 pass
+M2/rust/unit internal-deterministic-hook fixed-ibe-printed 132af21ac6d85518ee4b561490c133060cc8b9804ecf1291591680bc66ffa3a9 reject
 M2/rust/unit internal-deterministic-hook fixed-ibe-xor a39fd4c269fabad11b8097e49b68e64357fe028182ee7b91c816a5e52be967e2 pass
 M2/rust/unit internal-deterministic-hook fixed-ibe-zero 96ae76da547abfeeed99d08e70fd956acf4456c2259e5cbcd2322085432c0e81 pass
 M2/rust/unit internal-deterministic-hook fixed-kem 1fed3a7509826dae31c57839dcb5861d93a7a2389b43f840857810388f62096f pass
@@ -83,7 +85,7 @@ M2/rust/unit internal-deterministic-hook fixed-signature 60e2aac7716701d6ea8bf2d
 M2/rust/unit internal-deterministic-hook fixed-zero-k1 f283f9064abeb623494833eb9801c283a8439eef904e1a16a1d08c3a24a27f31 pass
 M2/rust/unit internal-deterministic-hook padded-16777216 6e4f3e7907e3af23a317b5093ae1683ae6e60bb35f556bf42a8b12a8e9abcb17 pass
 M2/rust/unit internal-deterministic-hook padded-16777217 27dab4b1d8c9e6746a4562a704ad0e6e8eadd57ec9274923bcc6760e164d8559 reject
-M2/rust/unit internal-historical-hid02 fixed-historical-exchange ad7de544225dda7de42914ffef45af111042709bdeff51700e89ea2e88699da3 pass
+M2/rust/unit internal-historical-hid02 fixed-historical-exchange 75ad5612928fd1fdf2c139d7ac14f7899cace8bc51df03171f8a1f6b93c6f0d6 pass
 M2/rust/unit public-vector der-inner-127 5f405c64b44d23d3053c6538f6cf07772c152527e36d79eb0ce7a3cbd11b0ef5 pass
 M2/rust/unit public-vector der-inner-128 b5637e61eb2df94c9df645163fc41b4bf9f28fdc242d112d7c8b84e153d5a033 pass
 M2/rust/unit public-vector der-inner-16777215 c9273bc3cc8d4ea6ea21ba75cb95aa340a726a5f30c20eb3fa380bf2d3d88a4a pass

@@ -47,6 +47,20 @@ jobs:
       - run: cargo +1.101.0 fmt --all --check
       - run: cargo +1.101.0 clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +1.101.0 test --locked --workspace
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: npm
+      - name: Verify SM9 vectors and isolated peers
+        working-directory: .
+        env:
+          RUSTUP_TOOLCHAIN: 1.101.0
+        run: npm ci && npm run test:sm9-vectors && npm run parity:sm9
 
   ts:
     name: TypeScript / Node ${{ matrix.node }}

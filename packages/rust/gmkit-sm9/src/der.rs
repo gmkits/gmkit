@@ -105,12 +105,13 @@ mod tests {
             (16_777_215, &[4, 131, 255, 255, 255]),
             (16_777_216, &[4, 132, 1, 0, 0, 0]),
         ] {
-            let data = vec![7; len];
+            let data = vec![0; len];
             let der = tlv(4, &[&data])?;
             assert!(der.starts_with(head));
             let mut reader = Reader::new(&der);
             assert_eq!(reader.take(4)?, data);
             reader.finish()?;
+            println!("SM9CASE der-inner-{len} pass");
         }
         for malformed in [
             &[4, 0x80][..],

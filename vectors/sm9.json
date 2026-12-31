@@ -752,14 +752,15 @@
       "bytes": 16,
       "first": "Alice",
       "second": "Bob",
-      "note": "Printed B1 transcript ends in 02 on page 22. Use declared 03 for public exchange."
+      "note": "Printed B1 transcript ends in 02 on page 22. Use declared 03 for public exchange.",
+      "key": "68b20d3077ea6e2b825315836fdbc633"
     },
     "expect": "pass"
   },
   {
     "id": "fixed-historical-exchange",
     "sourceCategory": "historical-standard-vector",
-    "source": "GM/T 0044.5-2016 B.2 p.9-13",
+    "source": "GM/T 0044.5-2016 B.2 p.9-17",
     "suite": "internal-historical-hid02",
     "targets": [
       "M2/rust/unit",
@@ -767,7 +768,8 @@
     ],
     "input": {
       "hid": 2,
-      "bytes": 16
+      "bytes": 16,
+      "key": "c5c13a8f59a97cdeae64f16a2272a9e7"
     },
     "expect": "pass"
   },
@@ -803,8 +805,8 @@
   },
   {
     "id": "fixed-ibe-prefix",
-    "sourceCategory": "standard-vector",
-    "source": "GB/T 38635.2-2020 A.5 p.36",
+    "sourceCategory": "project-fixture",
+    "source": "GMKit recomputation over the entire prefixed C2 of GB/T 38635.2-2020 A.5 p.36",
     "suite": "internal-deterministic-hook",
     "targets": [
       "M2/rust/unit",
@@ -812,7 +814,8 @@
     ],
     "input": {
       "scheme": "cbc-prefix",
-      "message": "Chinese IBE standard"
+      "message": "Chinese IBE standard",
+      "c3": "97dba4373f1bfd6849aa030868394ff0af58aedf8548ffc736c199376aba9a34"
     },
     "expect": "pass"
   },
@@ -911,6 +914,22 @@
     ],
     "input": {
       "bytes": 256
+    },
+    "expect": "reject"
+  },
+  {
+    "id": "fixed-ibe-printed",
+    "sourceCategory": "standard-vector",
+    "source": "GB/T 38635.2-2020 A.5 p.36",
+    "suite": "internal-deterministic-hook",
+    "targets": [
+      "M2/rust/unit",
+      "M2/pure/unit"
+    ],
+    "input": {
+      "scheme": "cbc-prefix",
+      "message": "Chinese IBE standard",
+      "c3": "12af121de3795aa514d0c6e7949ce479807e8b03140dca09d18dd075e47eb03c"
     },
     "expect": "reject"
   }
