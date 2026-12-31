@@ -45,8 +45,10 @@ final class SM9Dispatcher {
 
     static SM9Backend javaBackend() {
         try {
-            // 在报告可用前解析 BC 的 SM9 类型，避免手工 classpath 缺依赖时延迟到首次签名才失败。
-            if (SM9PureMath.P1.isInfinity() || SM9PureMath.P2.isInfinity()) {
+            // BC 1.86 已有 SM9Curve 和生成元，但缺少 1.87 的 g1FromUncompressed 等方法。
+            // 用公开生成元走一次实际解码，避免因依赖降级而在首次业务调用才抛 NoSuchMethodError。
+            SM9PureMath.G1Point generator = SM9PureMath.G1Point.fromOctets(SM9PureMath.P1.toUncompressedOctets());
+            if (!SM9PureMath.P1.equalsAffine(generator) || SM9PureMath.P2.isInfinity()) {
                 throw new SM9Exception("Invalid BC SM9 generator");
             }
             return new SM9PureBackend();
