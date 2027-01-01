@@ -26,8 +26,14 @@ mod host {
         }
 
         pub(super) fn fill(&self, bytes: &mut [u8]) -> Result<()> {
+            // A callback that reports success without touching the destination
+            // must not inadvertently reuse bytes from a previous draw.
+            bytes.zeroize();
             let written = self.0.get().and_then(|source| source(bytes).ok());
-            if written != Some(bytes.len()) {
+            // Reject a stuck zero source for nonce/key-sized requests. This
+            // is a fault check, not a substitute for trusting the host CSPRNG.
+            let all_zero = bytes.len() >= 12 && bytes.iter().fold(0u8, |a, b| a | b) == 0;
+            if written != Some(bytes.len()) || all_zero {
                 bytes.zeroize();
                 return Err(Error::Randomness);
             }
@@ -69,7 +75,12 @@ mod tests {
         assert_eq!(source.install(|_| Ok(0)), Err(Error::State));
         source.fill(&mut bytes)?;
         assert_eq!(bytes, [0x5a; 32]);
-        let failures: [host::Fill; 4] = [
+        let failures: [host::Fill; 6] = [
+            |buf| Ok(buf.len()),
+            |buf| {
+                buf.fill(0);
+                Ok(buf.len())
+            },
             |_| Ok(0),
             |buf| {
                 buf.fill(1);
@@ -81,6 +92,7 @@ mod tests {
         for failure in failures {
             let bad = host::Source::new();
             bad.install(failure)?;
+            bytes.fill(0xa5);
             assert_eq!(bad.fill(&mut bytes), Err(Error::Randomness));
             assert_eq!(bytes, [0; 32]);
         }

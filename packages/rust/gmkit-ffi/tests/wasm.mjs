@@ -166,7 +166,8 @@ try {
   ciphertext[65] ^= 1;
   call('sm2_decrypt', [sk, ciphertext], message.length, -2);
 
-  for (const fill of [undefined, bytes => secureFill(bytes) - 1, () => { throw new Error('host'); }]) {
+  for (const fill of [undefined, bytes => bytes.length, bytes => bytes.fill(0).length,
+    bytes => secureFill(bytes) - 1, () => { throw new Error('host'); }]) {
     const bad = load(fill);
     bad.call('sm2_generate', [], 32, -4);
     bad.call('sm2_sign', [sk, id, message], 64, -4);
