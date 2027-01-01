@@ -48,6 +48,23 @@ class GmMessageTest {
     }
 
     @Test
+    void detachedDigestExample() {
+        // #region java-message-example
+        // 1. 准备原文和分离摘要
+        byte[] content = "GMKit".getBytes(StandardCharsets.UTF_8);
+        byte[] wire = GmMessage.digested(Profile.SM2, content, true).encoded();
+
+        // 2. 解析消息并验证原文的成功断言。核对摘要无法替代验签。
+        GmMessage message = GmMessage.parse(wire);
+        assertTrue(message.verifyDigest(content));
+
+        // 3. 篡改原文后验证失败断言
+        content[0] ^= 1;
+        assertFalse(message.verifyDigest(content));
+        // #endregion java-message-example
+    }
+
+    @Test
     void registryMatchesSharedDerValues() throws Exception {
         List<String> rows = Files.readAllLines(VECTORS.resolve("oid.csv"), StandardCharsets.UTF_8);
         Set<String> found = new HashSet<>();

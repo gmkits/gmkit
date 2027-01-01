@@ -269,6 +269,7 @@ public final class SM9 {
      * @param keyLengthBytes 密钥字节数
      * @param compressed 是否压缩点
      * @return 需关闭的封装结果
+     * @throws SM9Exception 参数无效、密钥已关闭或密钥封装失败
      */
     public static Sm9KemEncapsulation kemEncapsulateForId(SM9EncMasterKey master, byte[] identityData,
                                                            int keyLengthBytes, boolean compressed) {

@@ -297,10 +297,11 @@ public final class SM9EncMasterKey implements AutoCloseable {
 
     /**
      * 按原始标识进行 IBE 加密。
-     * @param plaintext 明文
+     * @param plaintext 1 字节至 16 MiB 明文
      * @param identityData 非空标识字节
      * @param options 加密参数
      * @return DER 密文
+     * @throws SM9Exception 参数无效、密钥已关闭或加密失败
      */
     public byte[] encryptForId(byte[] plaintext, byte[] identityData, SM9EncryptOptions options) {
         byte[] idBytes = SM9Checks.requireNonEmpty(identityData, "identityData").clone();

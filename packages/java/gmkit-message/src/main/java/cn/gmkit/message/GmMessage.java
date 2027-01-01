@@ -52,7 +52,8 @@ public final class GmMessage {
      * 解析单个完整 DER ContentInfo。拒绝尾随数据、非规范编码及未知协议。
      *
      * @param der 完整 DER 编码
-     * @return 构造或解析后的消息
+     * @return 结构已校验的消息，调用方仍需按类型验签、验证摘要或鉴别解密
+     * @throws IllegalArgumentException 编码不规范、超出资源限制或消息结构及算法不受支持
      */
     public static GmMessage parse(byte[] der) {
         try {

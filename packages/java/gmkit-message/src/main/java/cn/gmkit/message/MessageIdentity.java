@@ -142,7 +142,8 @@ public final class MessageIdentity {
     /**
      * 直接读取标识中的二进制数据。
      *
-     * @return 用于 SM9 密码运算的字节，与用于传输的标识 DER 分开。
+     * @return 用于 SM9 密码运算的原始标识字节副本
+     * @throws IllegalStateException 当前是没有 identityData 字段的 SM2 证书标识
      */
     public byte[] identityData() {
         if (identityData == null) throw new IllegalStateException("SM2 has no identityData");
@@ -156,6 +157,12 @@ public final class MessageIdentity {
      */
     public byte[] encoded() { return encode(value); }
 
+    /**
+     * 比较协议和完整标识的 DER 编码。SM9 的有效期和扩展字段也参与比较。
+     *
+     * @param other 待比较的对象
+     * @return 仅当协议和编码均相同时返回 true
+     */
     @Override
     public boolean equals(Object other) {
         if (!(other instanceof MessageIdentity)) return false;
@@ -163,6 +170,11 @@ public final class MessageIdentity {
         return profile == that.profile && Arrays.equals(encoded(), that.encoded());
     }
 
+    /**
+     * 按协议和完整标识的 DER 编码计算散列值。
+     *
+     * @return 与 {@link #equals(Object)} 一致的散列值
+     */
     @Override
     public int hashCode() {
         return 31 * profile.hashCode() + Arrays.hashCode(encoded());

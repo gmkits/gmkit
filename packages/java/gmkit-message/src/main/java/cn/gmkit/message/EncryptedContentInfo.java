@@ -119,7 +119,7 @@ public final class EncryptedContentInfo {
     /**
      * 读取算法参数中的初始向量。
      *
-     * @return IV 或 nonce。
+     * @return CBC 的 IV 或 GCM、CCM 的 nonce 副本。SM9 XOR 返回 {@code null}。
      */
     public byte[] iv() { return iv == null ? null : iv.clone(); }
     /**
