@@ -10,7 +10,8 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["sm2", "sm3", "sm4", "zuc", "sm9"]
+default = ["sm2", "sm3", "sm4-simd", "zuc", "sm9"]
+sm4-simd = ["sm4", "gmcrypto-core/sm4-bitsliced-simd"]
 sm2 = ["dep:sm2", "dep:primeorder", "sm3"]
 sm3 = ["dep:sm3", "dep:hmac", "dep:hkdf", "dep:pbkdf2"]
 sm4 = ["dep:sm4", "dep:cbc", "dep:ecb", "dep:cfb-mode", "dep:ofb", "dep:ctr", "dep:gmcrypto-core"]
@@ -43,3 +44,8 @@ getrandom = "0.4"
 hex = "0.4"
 hex-literal = "1"
 serde_json = "1"
+
+[[bench]]
+name = "sm4"
+harness = false
+required-features = ["sm4"]
