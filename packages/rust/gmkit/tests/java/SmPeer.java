@@ -6,6 +6,9 @@ import cn.gmkit.core.SM4CipherMode;
 import cn.gmkit.core.SM4Padding;
 import cn.gmkit.integration.SM2Sm4Hybrid;
 import cn.gmkit.integration.SM2Sm4HybridPayload;
+import cn.gmkit.kdf.Hkdf;
+import cn.gmkit.kdf.HkdfHash;
+import cn.gmkit.kdf.Pbkdf2;
 import cn.gmkit.sm2.SM2;
 import cn.gmkit.sm2.SM2Ciphertexts;
 import cn.gmkit.sm2.SM2KeyExchangeOptions;
@@ -48,6 +51,32 @@ public final class SmPeer {
 
     private static void check(boolean passed, String operation) {
         if (!passed) throw new AssertionError(operation);
+    }
+
+    // The Rust peer verifies each HMAC using its independently derived key.
+    private static void sendProofAndClear(byte[] key) throws IOException {
+        try {
+            write(new SM3().hmac(key, MESSAGE));
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private static void sendKeyProofs(byte[] key) throws IOException {
+        try {
+            write(new SM3().hmac(key, MESSAGE));
+            byte[] prk = Hkdf.extract(HkdfHash.SM3, key, AAD);
+            try {
+                write(new SM3().hmac(prk, MESSAGE));
+                sendProofAndClear(Hkdf.expand(HkdfHash.SM3, prk, MESSAGE, 42));
+            } finally {
+                Arrays.fill(prk, (byte) 0);
+            }
+            sendProofAndClear(Hkdf.derive(HkdfHash.SM3, key, null, null, 42));
+            sendProofAndClear(Pbkdf2.derive(HkdfHash.SM3, key, MESSAGE, 1000, 40));
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 
     private static void receive(String rustPublic, String javaPrivate) throws IOException {
@@ -119,13 +148,7 @@ public final class SmPeer {
         OUT.flush();
         check(SM.confirmResponder(exchange.s2(), read()), "Rust S2 confirmation");
         receive(rustPublic, local.privateKey());
-        // Confirm the KDF output without sending the shared key.
-        byte[] key = exchange.key();
-        try {
-            write(new SM3().hmac(key, MESSAGE));
-        } finally {
-            Arrays.fill(key, (byte) 0);
-        }
+        sendKeyProofs(exchange.key());
         send(rustPublic, local.privateKey());
         OUT.flush();
     }

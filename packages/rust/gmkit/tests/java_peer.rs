@@ -58,7 +58,13 @@ fn send(writer: &mut impl Write, local: &PrivateKey, peer: &PublicKey) -> Result
 }
 
 fn receive(mut response: &[u8], local: &PrivateKey, peer: &PublicKey, key: &[u8]) -> Result<()> {
-    assert!(sm3::verify_hmac(key, MESSAGE, &read(&mut response)?)?);
+    let prk = sm3::hkdf_extract(key, AAD)?;
+    let okm = sm3::hkdf_expand(prk.as_slice(), MESSAGE, 42)?;
+    let default_salt = sm3::hkdf(key, &[], &[], 42)?;
+    let password_key = sm3::pbkdf2(key, MESSAGE, 1000, 40)?;
+    for derived in [key, prk.as_slice(), &okm, &default_salt, &password_key] {
+        assert!(sm3::verify_hmac(derived, MESSAGE, &read(&mut response)?)?);
+    }
     for format in SIGNATURES {
         let signature = read(&mut response)?;
         assert!(peer.verify(MESSAGE, JAVA, &signature, format)?);
@@ -121,7 +127,7 @@ fn java_and_rust() -> Result<()> {
     );
     receive(&output.stdout, &local, &peer, confirmed.key.as_bytes())?;
     println!(
-        "GMKit Rust/Java peer passed: SM2 signatures, ciphertexts, key confirmation, SM4-GCM/CCM envelopes"
+        "GMKit Rust/Java peer passed: SM2 signatures, ciphertexts, key confirmation, HKDF-SM3, PBKDF2-SM3, SM4-GCM/CCM envelopes"
     );
     Ok(())
 }
