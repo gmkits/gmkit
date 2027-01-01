@@ -363,6 +363,7 @@ name = "gmkit-ffi"
 version = "0.11.0"
 dependencies = [
  "gmkit",
+ "gmkit-message",
  "zeroize",
 ]
 

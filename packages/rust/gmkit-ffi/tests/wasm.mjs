@@ -81,7 +81,38 @@ function load(fill) {
 }
 
 const { call, api, view, start, capacity } = load(secureFill);
+// Every public one-shot prototype must match its Wasm export, including
+// methods not directly called by this low-level host. GMKIT_IN and GMKIT_OUT
+// each expand to two parameters. Buffer management is Wasm-only.
+const header = await readFile(new URL('../include/gmkit.h', import.meta.url), 'utf8');
+const declared = new Set();
+for (const [, name, params] of header.matchAll(/^int32_t (gmkit_v1_\w+)\(([^;]*)\);/gm)) {
+  assert.ok(!declared.has(name), 'duplicate C declaration for ' + name);
+  declared.add(name);
+  const arity = (params.match(/\buint32_t\b/g) ?? []).length +
+    2 * (params.match(/\bGMKIT_(IN|OUT)\b/g) ?? []).length;
+  assert.equal(api[name]?.length, arity, name + ' header/Wasm arity');
+}
+const wasmOnly = new Set(['gmkit_v1_buffer', 'gmkit_v1_capacity', 'gmkit_v1_clear']);
+assert.deepEqual(declared, new Set(Object.keys(api).filter(
+  name => name.startsWith('gmkit_v1_') && !wasmOnly.has(name))));
 const abc = utf8('abc');
+const empty = new Uint8Array();
+const sm9Digest = new Uint8Array(await readFile(
+  new URL('../../../../vectors/messages/sm9-b6.der', import.meta.url)));
+assert.deepEqual(call('message_digest', [9, 0, abc], sm9Digest.length), sm9Digest);
+assert.deepEqual(call('message_info', [sm9Digest], 3), Uint8Array.of(9, 7, 2));
+call('message_info', [sm9Digest], 2, -3);
+call('message_info', [Uint8Array.of(...sm9Digest, 0)], 3, -1);
+call('message_data', [258, abc], 32, -1);
+call('message_digest', [2, 256, abc], 128, -1);
+call('message_digest_verify', [9, 0, sm9Digest, abc], 1, -1);
+call('message_digest_verify', [2, 0, sm9Digest, empty], 1, -1);
+assert.deepEqual(call('message_digest_verify', [9, 0, sm9Digest, empty], 1), Uint8Array.of(1));
+assert.deepEqual(call('message_read_digest', [9, sm9Digest], 3), abc);
+sm9Digest[sm9Digest.length - 1] ^= 1;
+call('message_read_digest', [9, sm9Digest], 32, -2);
+call('message_digest_verify', [9, 0, sm9Digest, empty], 1, -2);
 const digest = hex('66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0');
 assert.deepEqual(call('sm3', [abc], 32), digest);
 assert.deepEqual(call('sm3', [new Uint8Array()], 32),
@@ -155,6 +186,12 @@ const sk = call('sm2_generate', [], 32);
 try {
   const pk = call('sm2_public', [sk], 65);
   assert.equal(pk[0], 4);
+  const issuer = hex('3000');
+  const signer = call('message_sm2_identifier', [issuer, hex('80')], 8);
+  assert.deepEqual(signer, hex('3006300002020080'));
+  call('message_sm2_identifier', [issuer, hex('0001')], 8, -1);
+  call('message_sm2_sign', [1, 2, sk, id, signer, message], 512, -1);
+  call('message_sm2_sign', [0, 1, sk, id, signer, message], 16, -3);
   const signature = call('sm2_sign', [sk, id, message], 64);
   assert.deepEqual(call('sm2_verify', [pk, id, message, signature], 1), Uint8Array.of(1));
   call('sm2_verify', [pk, abc, message, signature], 1, -2);
@@ -172,6 +209,9 @@ try {
     bad.call('sm2_generate', [], 32, -4);
     bad.call('sm2_sign', [sk, id, message], 64, -4);
     bad.call('sm2_encrypt', [pk, message], message.length + 97, -4);
+    bad.call('message_sm2_sign', [0, 1, sk, id, signer, message], 512, -4);
+    bad.call('message_sm2_seal', [8, pk, signer, message], 512, -4);
+    bad.call('message_encrypt_cbc', [2, new Uint8Array(16), message], 512, -4);
     assert.deepEqual(bad.call('sm3', [abc], 32), digest);
   }
 } finally {
@@ -199,4 +239,4 @@ api.gmkit_v1_clear();
 assert.ok(view().every(byte => byte === 0));
 api.memory.grow(1);
 assert.deepEqual(call('sm3', [abc], 32), digest);
-console.log('GMKit Wasm ABI v1 passed (SM2/3/4/9, ZUC, bounds, cleanup and host entropy)');
+console.log('GMKit Wasm ABI v1 passed (SM2/3/4/9, DER messages, ZUC, bounds, cleanup and host entropy)');

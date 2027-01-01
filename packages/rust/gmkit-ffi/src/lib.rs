@@ -46,6 +46,16 @@ fn sm9_error(error: sm9::Error) -> Error {
     }
 }
 
+// Keep encrypted user key failures indistinguishable across the raw and
+// message APIs, including malformed keys and incorrect passwords.
+fn sign_user(pem: &[u8], password: &[u8]) -> gmkit::Result<sm9::SignUser> {
+    sm9::SignUser::from_pem(pem, password).map_err(|_| Error::AuthenticationFailed)
+}
+
+fn enc_user(pem: &[u8], password: &[u8]) -> gmkit::Result<sm9::EncUser> {
+    sm9::EncUser::from_pem(pem, password).map_err(|_| Error::AuthenticationFailed)
+}
+
 fn region(ptr: *const u8, len: u32) -> Option<std::ops::Range<usize>> {
     if len == 0 {
         return Some(0..0);
@@ -136,6 +146,9 @@ macro_rules! export {
         }
     };
 }
+
+mod message;
+pub use message::*;
 
 export!(gmkit_v1_sm3() [data:n] {
     Ok(Zeroizing::new(sm3::digest(data).to_vec()))
@@ -258,7 +271,7 @@ export!(gmkit_v1_sm9_verify() [pem:p,id:i,data:n,sig:s] {
     verified(ctx.verify(&master,id,sig).map_err(sm9_error)?)
 });
 export!(gmkit_v1_sm9_sign() [pem:p,password:w,data:n] {
-    let key=sm9::SignUser::from_pem(pem,password).map_err(|_|Error::AuthenticationFailed)?;
+    let key=sign_user(pem,password)?;
     let mut ctx=sm9::SignContext::new();
     ctx.update(data).map_err(sm9_error)?;
     ctx.sign(&key).map(Zeroizing::new).map_err(sm9_error)
@@ -268,7 +281,7 @@ export!(gmkit_v1_sm9_encrypt() [pem:p,id:i,data:n] {
     key.encrypt(id,data,sm9::EncryptOptions::default()).map(Zeroizing::new).map_err(sm9_error)
 });
 export!(gmkit_v1_sm9_decrypt() [pem:p,password:w,id:i,data:n] {
-    let key=sm9::EncUser::from_pem(pem,password).map_err(|_|Error::AuthenticationFailed)?;
+    let key=enc_user(pem,password)?;
     key.decrypt(id,data,sm9::DecryptOptions::default()).map(Zeroizing::new).map_err(sm9_error)
 });
 

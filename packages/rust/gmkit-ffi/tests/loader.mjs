@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { GmkitError, loadGmkit } from '../js/gmkit.mjs';
+import {
+  AgreementField, GmkitError, MessageAttrs, MessageContent, MessageFamily, MessageKind, loadGmkit,
+} from '../js/gmkit.mjs';
 
 const path = process.argv[2] ??
   new URL('../../target/wasm32-unknown-unknown/release/gmkit_ffi.wasm', import.meta.url);
@@ -23,10 +25,91 @@ assert.throws(() => gm.hkdfSm3(8161, abc, empty, empty), error(-1));
 assert.equal(gm.memory, undefined);
 assert.ok(Object.isFrozen(gm));
 
+const { Attached, Detached } = MessageContent;
+const { AuthEnvelopedData, EnvelopedData } = MessageKind;
+for (const family of [MessageFamily.SM2, MessageFamily.SM9]) {
+  const cbcKey = new Uint8Array(16);
+  const encrypted = gm.messageEncryptCbc(family, cbcKey, abc);
+  assert.deepEqual(gm.messageInfo(encrypted), Uint8Array.of(family, MessageKind.EncryptedData, 2));
+  assert.deepEqual(gm.messageDecryptCbc(family, cbcKey, encrypted), abc);
+  assert.throws(() => gm.messageDecryptCbc(family === 2 ? 9 : 2, cbcKey, encrypted), error(-1));
+  for (const value of [empty, abc, new Uint8Array(128), new Uint8Array(65536)]) {
+    const data = gm.messageData(family, value);
+    assert.deepEqual(gm.messageInfo(data), Uint8Array.of(family, MessageKind.Data, 0));
+    assert.deepEqual(gm.messageReadData(family, data), value);
+    const digest = gm.messageDigest(family, Attached, value);
+    assert.deepEqual(gm.messageInfo(digest),
+      Uint8Array.of(family, MessageKind.DigestedData, family === MessageFamily.SM2 ? 1 : 2));
+    assert.deepEqual(gm.messageReadDigest(family, digest), value);
+    assert.equal(gm.messageDigestVerify(family, Attached, digest, empty), true);
+    const detached = gm.messageDigest(family, Detached, value);
+    assert.equal(gm.messageDigestVerify(family, Detached, detached, value), true);
+    assert.equal(gm.messageDigestVerify(family, Detached, detached, utf8('different')), false);
+    assert.throws(() => gm.messageReadDigest(family, detached), GmkitError);
+    assert.throws(() => gm.messageDigestVerify(family, Attached, digest, abc), error(-1));
+    assert.throws(() => gm.messageReadData(family, digest), error(-1));
+  }
+}
+assert.throws(() => gm.messageData(3, abc), error(-1));
+assert.throws(() => gm.messageDigest(2, 2, abc), error(-1));
+assert.throws(() => gm.messageSm9Identifier(abc, hex('ff')), error(-1));
+assert.throws(() => gm.messageSm2Identifier(hex('3000'), new Uint8Array(21).fill(1)), error(-1));
+
 const id = utf8('身份标识');
 const sk = gm.sm2Generate();
 try {
   const pk = gm.sm2Public(sk);
+  const issuer = hex('3000');
+  const signer = gm.messageSm2Identifier(issuer, hex('01'));
+  const other = gm.messageSm2Identifier(issuer, hex('02'));
+  const certificate = new Uint8Array(await readFile(
+    new URL('../../../../vectors/messages/sm2-cert.der', import.meta.url)));
+  assert.deepEqual(gm.messageSm2CertIdentifier(certificate),
+    gm.messageSm2Identifier(hex('300f310d300b06035504030c04526f6f74'), hex('02')));
+  const agreement = gm.messageSm2Agreement(pk, certificate, id);
+  assert.deepEqual(gm.messageInfo(agreement), Uint8Array.of(2, MessageKind.KeyAgreementInfo, 1));
+  assert.deepEqual(gm.messageAgreementField(2, AgreementField.Point, agreement), pk);
+  assert.deepEqual(gm.messageAgreementField(2, AgreementField.Certificate, agreement), certificate);
+  assert.deepEqual(gm.messageAgreementField(2, AgreementField.UserId, agreement), id);
+  assert.throws(() => gm.messageAgreementField(2, AgreementField.Hid, agreement), error(-1));
+  assert.throws(() => gm.messageAgreementField(9, AgreementField.Point, agreement), error(-1));
+  for (const attrs of [MessageAttrs.None, MessageAttrs.Digest]) {
+    const attached = gm.messageSm2Sign(Attached, attrs, sk, id, signer, abc);
+    assert.deepEqual(gm.messageInfo(attached), Uint8Array.of(2, MessageKind.SignedData, 1));
+    assert.equal(gm.messageSm2Verify(Attached, pk, id, signer, attached, empty), true);
+    assert.equal(gm.messageSm2Verify(Attached, pk, empty, signer, attached, empty), false);
+    assert.deepEqual(gm.messageSm2ReadSigned(pk, id, signer, attached), abc);
+    assert.throws(() => gm.messageSm2ReadSigned(pk, id, other, attached), GmkitError);
+
+    const detached = gm.messageSm2Sign(Detached, attrs, sk, id, signer, abc);
+    assert.equal(gm.messageSm2Verify(Detached, pk, id, signer, detached, abc), true);
+    assert.equal(gm.messageSm2Verify(Detached, pk, id, signer, detached, empty), false);
+    assert.throws(() => gm.messageSm2ReadSigned(pk, id, signer, detached), GmkitError);
+  }
+  const recipientKey = gm.sm2Generate();
+  try {
+    const recipientPublic = gm.sm2Public(recipientKey);
+    const sealed = gm.messageSm2Seal(AuthEnvelopedData, recipientPublic, other, abc);
+    assert.deepEqual(gm.messageInfo(sealed), Uint8Array.of(2, AuthEnvelopedData, 1));
+    assert.deepEqual(gm.messageSm2Open(AuthEnvelopedData, recipientKey, other, sealed), abc);
+    assert.throws(() => gm.messageSm2Open(AuthEnvelopedData, recipientKey, signer, sealed), GmkitError);
+    assert.throws(() => gm.messageSm2Open(EnvelopedData, recipientKey, other, sealed), error(-1));
+    sealed[sealed.length - 1] ^= 1;
+    assert.throws(() => gm.messageSm2Open(AuthEnvelopedData, recipientKey, other, sealed), error(-2));
+
+    const ordinary = gm.messageSm2Seal(EnvelopedData, recipientPublic, other, abc);
+    assert.deepEqual(gm.messageInfo(ordinary), Uint8Array.of(2, EnvelopedData, 2));
+    assert.deepEqual(gm.messageSm2Open(EnvelopedData, recipientKey, other, ordinary), abc);
+    assert.throws(() => gm.messageSm2Open(AuthEnvelopedData, recipientKey, other, ordinary), error(-1));
+    assert.throws(() => gm.messageSm2Seal(264, recipientPublic, other, abc), error(-1));
+
+    const both = gm.messageSm2SignAndSeal(MessageAttrs.Digest, sk, id, signer, recipientPublic, other, abc);
+    assert.deepEqual(gm.messageInfo(both), Uint8Array.of(2, MessageKind.SignedAndEnvelopedData, 1));
+    assert.deepEqual(gm.messageSm2OpenSigned(pk, id, signer, recipientKey, other, both), abc);
+    assert.throws(() => gm.messageSm2OpenSigned(pk, id, other, recipientKey, other, both), error(-2));
+  } finally {
+    recipientKey.fill(0);
+  }
   const sig = gm.sm2Sign(sk, id, abc);
   assert.equal(gm.sm2Verify(pk, id, abc, sig), true);
   assert.equal(gm.sm2Verify(pk, empty, abc, sig), false);
@@ -90,6 +173,18 @@ assert.equal(gm.sm9Verify(master, utf8('Bob'), message, sig), false);
 const point = hex('041EDEE2C3F465914491DE44CEFB2CB434AB02C308D9DC5E2067B4FED5AAAC8A0F' +
   '1C9B4C435ECA35AB83BB734174C0F78FDE81A53374AFF3B3602BBC5E37BE9A4C');
 assert.deepEqual(gm.sm9KemFromDer(gm.sm9KemToDer(point)), point);
+const validStart = utf8('20260101000000Z');
+const initiator = gm.messageSm9Identifier(utf8('Alice'), validStart);
+const responder = gm.messageSm9Identifier(utf8('Bob'), validStart);
+for (const hid of [3, 2]) {
+  const agreement = gm.messageSm9Agreement(hid, point, initiator, responder);
+  assert.deepEqual(gm.messageInfo(agreement), Uint8Array.of(9, MessageKind.KeyAgreementInfo, 2));
+  assert.deepEqual(gm.messageAgreementField(9, AgreementField.Point, agreement), point);
+  assert.deepEqual(gm.messageAgreementField(9, AgreementField.Initiator, agreement), initiator);
+  assert.deepEqual(gm.messageAgreementField(9, AgreementField.Responder, agreement), responder);
+  assert.deepEqual(gm.messageAgreementField(9, AgreementField.Hid, agreement), Uint8Array.of(hid));
+}
+assert.throws(() => gm.messageSm9Agreement(259, point, initiator, responder), error(-1));
 
 for (const n of [0x100000000, -1, 0.5, NaN, Infinity, '8', 8n]) {
   assert.throws(() => gm.hkdfSm3(n, abc, empty, empty), TypeError);

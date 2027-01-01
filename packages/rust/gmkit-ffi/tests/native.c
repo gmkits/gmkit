@@ -11,6 +11,69 @@ static void check_zero(const uint8_t *p, uint32_t n) {
     for (uint32_t i=0; i<n; ++i) assert(p[i] == 0);
 }
 
+static void check_messages(const uint8_t *sk, const uint8_t *pk) {
+    static const uint8_t abc[] = {'a','b','c'};
+    static const uint8_t name[] = {0x30,0x00};
+    static const uint8_t serial[] = {0x80};
+    static const uint8_t expected[] = {0x30,0x06,0x30,0x00,0x02,0x02,0x00,0x80};
+    uint8_t der[1024], info[3], out[32], identifier[sizeof expected];
+    int32_t n = gmkit_v1_message_data(GMKIT_MSG_SM2, BUF(abc), BUF(der));
+    assert(n > 0);
+    assert(gmkit_v1_message_info(der, n, BUF(info)) == 3);
+    assert(info[0] == GMKIT_MSG_SM2 && info[1] == GMKIT_MSG_DATA && info[2] == 0);
+    assert(gmkit_v1_message_read_data(GMKIT_MSG_SM2, der, n, BUF(out)) == 3);
+    assert(!memcmp(out, abc, sizeof abc));
+    assert(gmkit_v1_message_read_data(GMKIT_MSG_SM9, der, n, BUF(out)) == GMKIT_INVALID);
+    check_zero(BUF(out));
+    n = gmkit_v1_message_digest(GMKIT_MSG_SM9, GMKIT_MSG_ATTACHED, BUF(abc), BUF(der));
+    assert(n == 89);
+    assert(gmkit_v1_message_info(der, n, BUF(info)) == 3);
+    assert(info[0] == GMKIT_MSG_SM9 && info[1] == GMKIT_MSG_DIGESTED && info[2] == 2);
+    assert(gmkit_v1_message_digest_verify(GMKIT_MSG_SM9, GMKIT_MSG_ATTACHED,
+        der, n, EMPTY, BUF(out)) == 1 && out[0] == 1);
+    assert(gmkit_v1_message_read_digest(GMKIT_MSG_SM9, der, n, BUF(out)) == 3);
+    assert(!memcmp(out, abc, sizeof abc));
+    der[n - 1] ^= 1;
+    assert(gmkit_v1_message_read_digest(GMKIT_MSG_SM9, der, n, BUF(out)) == GMKIT_AUTH_FAILED);
+    check_zero(BUF(out));
+
+    assert(gmkit_v1_message_sm2_identifier(BUF(name), BUF(serial), BUF(identifier)) == 8);
+    assert(!memcmp(identifier, expected, sizeof expected));
+    n = gmkit_v1_message_sm2_sign(GMKIT_MSG_ATTACHED, GMKIT_MSG_DIGEST_ATTR,
+        sk, 32, EMPTY, BUF(identifier), BUF(abc), BUF(der));
+    assert(n > 0);
+    assert(gmkit_v1_message_sm2_verify(GMKIT_MSG_ATTACHED, pk, 65, EMPTY,
+        BUF(identifier), der, n, EMPTY, BUF(out)) == 1 && out[0] == 1);
+    assert(gmkit_v1_message_sm2_read_signed(pk, 65, EMPTY, BUF(identifier), der, n, BUF(out)) == 3);
+    assert(!memcmp(out, abc, sizeof abc));
+    assert(gmkit_v1_message_sm2_read_signed(pk, 65, BUF(abc), BUF(identifier),
+        der, n, BUF(out)) == GMKIT_AUTH_FAILED);
+    check_zero(BUF(out));
+
+    n = gmkit_v1_message_sm2_seal(GMKIT_MSG_AUTH_ENVELOPED, pk, 65,
+        BUF(identifier), BUF(abc), BUF(der));
+    assert(n > 0);
+    assert(gmkit_v1_message_info(der, n, BUF(info)) == 3);
+    assert(info[0] == GMKIT_MSG_SM2 && info[1] == GMKIT_MSG_AUTH_ENVELOPED && info[2] == 1);
+    assert(gmkit_v1_message_sm2_open(GMKIT_MSG_AUTH_ENVELOPED, sk, 32,
+        BUF(identifier), der, n, BUF(out)) == 3);
+    assert(!memcmp(out, abc, sizeof abc));
+    der[n - 1] ^= 1;
+    assert(gmkit_v1_message_sm2_open(GMKIT_MSG_AUTH_ENVELOPED, sk, 32,
+        BUF(identifier), der, n, BUF(out)) == GMKIT_AUTH_FAILED);
+    check_zero(BUF(out));
+
+    n = gmkit_v1_message_sm2_sign_and_seal(GMKIT_MSG_NO_ATTRS, sk, 32, EMPTY,
+        BUF(identifier), pk, 65, BUF(identifier), BUF(abc), BUF(der));
+    assert(n > 0);
+    assert(gmkit_v1_message_sm2_open_signed(pk, 65, EMPTY, BUF(identifier),
+        sk, 32, BUF(identifier), der, n, BUF(out)) == 3);
+    assert(!memcmp(out, abc, sizeof abc));
+    assert(gmkit_v1_message_sm2_open_signed(pk, 65, BUF(abc), BUF(identifier),
+        sk, 32, BUF(identifier), der, n, BUF(out)) == GMKIT_AUTH_FAILED);
+    check_zero(BUF(out));
+}
+
 int main(void) {
     static const uint8_t abc[] = {'a','b','c'};
     static const uint8_t digest[] = {
@@ -35,6 +98,7 @@ int main(void) {
     check_zero(out,32);
     assert(gmkit_v1_sm2_generate(BUF(sk)) == 32);
     assert(gmkit_v1_sm2_public(BUF(sk), BUF(pk)) == 65 && pk[0] == 4);
+    check_messages(sk, pk);
     assert(gmkit_v1_sm2_sign(BUF(sk), EMPTY, BUF(abc), BUF(sig)) == 64);
     assert(gmkit_v1_sm2_verify(BUF(pk), EMPTY, BUF(abc), BUF(sig), BUF(out)) == 1 && out[0] == 1);
     sig[0] ^= 1;

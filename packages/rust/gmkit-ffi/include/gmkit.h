@@ -67,6 +67,108 @@ int32_t gmkit_v1_sm9_sign(GMKIT_IN(pem), GMKIT_IN(password), GMKIT_IN(data), GMK
 int32_t gmkit_v1_sm9_encrypt(GMKIT_IN(pem), GMKIT_IN(id), GMKIT_IN(data), GMKIT_OUT);
 int32_t gmkit_v1_sm9_decrypt(GMKIT_IN(pem), GMKIT_IN(password), GMKIT_IN(id), GMKIT_IN(data), GMKIT_OUT);
 
+/* DER ContentInfo extensions. The family selects GB/T 35275-2026 (SM2) or
+ * GB/T 47471-2026 (SM9). These local codes are NOT algorithm or OID arcs. */
+enum gmkit_message_family { GMKIT_MSG_SM2 = 2, GMKIT_MSG_SM9 = 9 };
+enum gmkit_message_kind {
+    GMKIT_MSG_DATA = 1, GMKIT_MSG_SIGNED, GMKIT_MSG_ENVELOPED,
+    GMKIT_MSG_SIGNED_AND_ENVELOPED, GMKIT_MSG_ENCRYPTED, GMKIT_MSG_AGREEMENT,
+    GMKIT_MSG_DIGESTED, GMKIT_MSG_AUTH_ENVELOPED
+};
+enum gmkit_message_content { GMKIT_MSG_ATTACHED = 0, GMKIT_MSG_DETACHED = 1 };
+enum gmkit_message_attrs { GMKIT_MSG_NO_ATTRS = 0, GMKIT_MSG_DIGEST_ATTR = 1 };
+enum gmkit_agreement_field {
+    GMKIT_AGREEMENT_POINT = 1, GMKIT_AGREEMENT_CERTIFICATE, GMKIT_AGREEMENT_USER_ID,
+    GMKIT_AGREEMENT_INITIATOR, GMKIT_AGREEMENT_RESPONDER, GMKIT_AGREEMENT_HID
+};
+
+/* Returns three individual bytes: family, kind, inner version (0 if absent).
+ * This is structural information only. No digest, signature or trust check. */
+int32_t gmkit_v1_message_info(GMKIT_IN(der), GMKIT_OUT);
+int32_t gmkit_v1_message_data(uint32_t family, GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_read_data(uint32_t family, GMKIT_IN(der), GMKIT_OUT);
+/* For all verify methods, pass external_len=0 for attached content.
+ * In detached mode external is the original content, possibly empty.
+ * Success writes a single 01 byte. Read methods check attached content
+ * before returning its bytes. A digest alone does not authenticate a sender. */
+int32_t gmkit_v1_message_digest(uint32_t family, uint32_t detached, GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_digest_verify(uint32_t family, uint32_t detached,
+    GMKIT_IN(der), GMKIT_IN(external), GMKIT_OUT);
+int32_t gmkit_v1_message_read_digest(uint32_t family, GMKIT_IN(der), GMKIT_OUT);
+
+/* Identifier helpers return DER. SM2 uses the issuer Name DER and a positive,
+ * minimal unsigned big-endian serial (up to 20 DER integer value bytes,
+ * including any sign padding). SM9 takes binary identityData
+ * and validStart as ASCII GeneralizedTime YYYYMMDDhhmmssZ. */
+int32_t gmkit_v1_message_sm2_identifier(GMKIT_IN(issuer), GMKIT_IN(serial), GMKIT_OUT);
+int32_t gmkit_v1_message_sm2_cert_identifier(GMKIT_IN(certificate), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_identifier(GMKIT_IN(id), GMKIT_IN(valid_start), GMKIT_OUT);
+
+/* Public KeyAgreementInfo fields only. Points have their raw point encodings.
+ * The certificate and both SM9 identifiers are DER. hid is a single byte
+ * (3 for the default). No session, peer authentication or key release here.
+ * Fields 1,2,3 apply to SM2, and 1,4,5,6 to SM9. */
+int32_t gmkit_v1_message_sm2_agreement(GMKIT_IN(point), GMKIT_IN(certificate),
+    GMKIT_IN(id), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_agreement(uint32_t hid, GMKIT_IN(point),
+    GMKIT_IN(initiator), GMKIT_IN(responder), GMKIT_OUT);
+int32_t gmkit_v1_message_agreement_field(uint32_t family, uint32_t field, GMKIT_IN(der), GMKIT_OUT);
+
+/* All identifier parameters are complete DER values. Verifiers provide their
+ * expected signer identifier and trusted public key. No certificate/IRL trust
+ * processing occurs. SM2 id is separate and retains the v1 empty-id default.
+ * attrs=1 signs a DER SET with a messageDigest attribute. */
+int32_t gmkit_v1_message_sm2_sign(uint32_t detached, uint32_t attrs,
+    GMKIT_IN(sk), GMKIT_IN(id), GMKIT_IN(identifier), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm2_verify(uint32_t detached, GMKIT_IN(pk), GMKIT_IN(id),
+    GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_IN(external), GMKIT_OUT);
+int32_t gmkit_v1_message_sm2_read_signed(GMKIT_IN(pk), GMKIT_IN(id),
+    GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_sign(uint32_t detached, uint32_t attrs,
+    GMKIT_IN(pem), GMKIT_IN(password), GMKIT_IN(identifier), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_verify(uint32_t detached, GMKIT_IN(pem),
+    GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_IN(external), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_read_signed(GMKIT_IN(pem), GMKIT_IN(identifier),
+    GMKIT_IN(der), GMKIT_OUT);
+
+/* EncryptedData with no recipient metadata. CBC is SM4-CBC-PKCS7 and
+ * requires independent authentication before decrypting. SM9 uses direct
+ * SM9 XOR/SM3 with an externally supplied Identifier. */
+int32_t gmkit_v1_message_encrypt_cbc(uint32_t family, GMKIT_IN(key), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_decrypt_cbc(uint32_t family, GMKIT_IN(key), GMKIT_IN(der), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_encrypt(GMKIT_IN(pem), GMKIT_IN(identifier), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_decrypt(GMKIT_IN(pem), GMKIT_IN(password),
+    GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_OUT);
+
+/* Single recipient. Choose the expected kind independently of the wire data.
+ * GMKIT_MSG_AUTH_ENVELOPED uses SM4-GCM, a random 12-byte nonce, a 16-byte MAC
+ * and no attributes. GMKIT_MSG_ENVELOPED uses SM4-CBC-PKCS7 and requires
+ * independent authentication before opening. SM9 seal uses KEM (public C only).
+ * Open never falls back from authenticated to ordinary envelopes. */
+int32_t gmkit_v1_message_sm2_seal(uint32_t kind, GMKIT_IN(pk),
+    GMKIT_IN(identifier), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm2_open(uint32_t kind, GMKIT_IN(sk),
+    GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_seal(uint32_t kind, GMKIT_IN(pem),
+    GMKIT_IN(identifier), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_open(uint32_t kind, GMKIT_IN(pem),
+    GMKIT_IN(password), GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_OUT);
+
+/* SignedAndEnvelopedData, one signer and one recipient. SM2 uses v1.
+ * SM9 requires the expected version (1 signs the plaintext, 2 signs
+ * DER(recipientInfos) || DER(encryptedContentInfo)). Open returns verified
+ * plaintext only. Provide independent, trusted signer and recipient IDs. */
+int32_t gmkit_v1_message_sm2_sign_and_seal(uint32_t attrs, GMKIT_IN(sign_sk),
+    GMKIT_IN(id), GMKIT_IN(signer), GMKIT_IN(enc_pk), GMKIT_IN(recipient), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm2_open_signed(GMKIT_IN(sign_pk), GMKIT_IN(id), GMKIT_IN(signer),
+    GMKIT_IN(dec_sk), GMKIT_IN(recipient), GMKIT_IN(der), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_sign_and_seal(uint32_t version, uint32_t attrs,
+    GMKIT_IN(sign_user_pem), GMKIT_IN(password), GMKIT_IN(signer),
+    GMKIT_IN(enc_master_pem), GMKIT_IN(recipient), GMKIT_IN(data), GMKIT_OUT);
+int32_t gmkit_v1_message_sm9_open_signed(uint32_t version,
+    GMKIT_IN(sign_master_pem), GMKIT_IN(signer), GMKIT_IN(dec_user_pem),
+    GMKIT_IN(password), GMKIT_IN(recipient), GMKIT_IN(der), GMKIT_OUT);
+
 #ifdef __wasm32__
 uint8_t *gmkit_v1_buffer(void);
 uint32_t gmkit_v1_capacity(void);

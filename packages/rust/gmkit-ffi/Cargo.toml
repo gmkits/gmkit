@@ -11,4 +11,5 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 gmkit = { path = "../gmkit", version = "0.11.0" }
+gmkit-message = { path = "../gmkit-message", version = "0.11.0" }
 zeroize.workspace = true
