@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 0.11.0 - 候选版本
+## 0.11.0 - 2027-01-01
 
 - `gmkit-sm9` 新增 `SM9.kemEncapsulate`、`SM9.kemDecapsulate` 与 `SM9.keyExchange`。密钥长度按字节指定，范围为 1–1024。双向确认模式下，双方各自验证对端确认值后才能读取密钥。
 - 带选项的 IBE 支持 XOR、SM4-ECB、零 IV CBC 和前置 IV CBC。单次明文上限 16 MiB，默认使用标准 SM3 认证。无选项入口保留 1–255 字节和旧版 HMAC 写入格式，v2 后端同时读取该范围内的标准与旧版未压缩 XOR 密文。

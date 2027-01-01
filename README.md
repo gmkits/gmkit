@@ -2,7 +2,7 @@
 
 GMKit 是面向 Java 与 TypeScript/JavaScript 的多语言密码工具库仓库。项目在覆盖国密标准算法（`SM2`、`SM3`、`SM4`、`ZUC`、`SM9`）的基础上，针对 256 位素数域椭圆曲线数学风险与量子计算迁移需求，原生提供 **256 位现代认证加密（AEAD）**、**SHA-3 / SHAKE / HKDF / Argon2id 密钥派生** 以及 **NIST FIPS 203/204 后量子与经典+格密码双保险混合加密**，并通过共享向量库 [`vectors/interop.json`](vectors/interop.json) 保证 Java 与 TypeScript 字节级互通。
 
-当前 Java 候选版本为 `0.11.0`，TypeScript 保持 `0.10.3`。新增的 `aead`、`kdf`、`pqc`、`hybrid` 模块直接采用 **`1.0` Bytes-First（原始字节优先）稳定 API 契约**；`0.x` 历史国密兼容入口在 `1.0.0` 切分前继续可用。详细演进计划见 [`docs/specs/plans/2026-12-31-v1.0-roadmap.md`](docs/specs/plans/2026-12-31-v1.0-roadmap.md) 与 [`docs/API_STABILITY.md`](docs/API_STABILITY.md)。
+当前 Java 最新版本为 `0.11.0`，TypeScript 保持 `0.10.3`。新增的 `aead`、`kdf`、`pqc`、`hybrid` 模块直接采用 **`1.0` Bytes-First（原始字节优先）稳定 API 契约**；`0.x` 历史国密兼容入口在 `1.0.0` 切分前继续可用。详细演进计划见 [`docs/specs/plans/2026-12-31-v1.0-roadmap.md`](docs/specs/plans/2026-12-31-v1.0-roadmap.md) 与 [`docs/API_STABILITY.md`](docs/API_STABILITY.md)。
 
 ## 仓库拓扑
 
