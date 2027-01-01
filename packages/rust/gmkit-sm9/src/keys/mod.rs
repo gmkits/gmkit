@@ -98,6 +98,18 @@ pub struct SignUser {
     base: Arc<OnceLock<Gt>>,
 }
 
+impl SignUser {
+    /// Check a signing identity against the user key and its embedded public master.
+    /// Also works after importing a PEM that carries no identity string.
+    pub fn matches_identity(&self, id: &[u8]) -> Result<bool> {
+        let public = G2::generator_mul(h1(id, HID_SIGN)?) + self.public;
+        if public.is_zero() {
+            return Ok(false);
+        }
+        Ok(guard(pairing(*self.private, public)).value == self.public_pairing())
+    }
+}
+
 impl SignMaster {
     pub fn generate() -> Result<Self> {
         Ok(Self::from_scalar(random_scalar()?))
@@ -181,6 +193,9 @@ mod tests {
     use super::*;
     #[test]
     fn private_binding() -> Result<()> {
+        let signer = SignMaster::generate()?.extract(b"Alice")?;
+        assert!(signer.matches_identity(b"Alice")?);
+        assert!(!signer.matches_identity(b"Bob")?);
         let master = EncMaster::generate()?;
         let bob = master.extract(b"Bob")?;
         assert!(bob.matches_identity(b"Bob")?);
