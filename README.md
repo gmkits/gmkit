@@ -1,6 +1,6 @@
 # GMKit — 国密、256 位现代密码与后量子混合加密多语言工具库
 
-GMKit 是面向 Java 与 TypeScript/JavaScript 的多语言密码工具库仓库。项目在覆盖国密标准算法（`SM2`、`SM3`、`SM4`、`ZUC`、`SM9`）的基础上，针对 256 位素数域椭圆曲线数学风险与量子计算迁移需求，原生提供 **256 位现代认证加密（AEAD）**、**SHA-3 / SHAKE / HKDF / Argon2id 密钥派生** 以及 **NIST FIPS 203/204 后量子与经典+格密码双保险混合加密**，并通过共享向量库 [`vectors/interop.json`](vectors/interop.json) 保证 Java 与 TypeScript 字节级互通。
+GMKit 提供 Java、TypeScript/JavaScript 和独立的 [Rust 国密库](packages/rust/README.md)。项目在覆盖国密标准算法（`SM2`、`SM3`、`SM4`、`ZUC`、`SM9`）的基础上，针对 256 位素数域椭圆曲线数学风险与量子计算迁移需求，原生提供 **256 位现代认证加密（AEAD）**、**SHA-3 / SHAKE / HKDF / Argon2id 密钥派生** 以及 **NIST FIPS 203/204 后量子与经典+格密码双保险混合加密**，并通过共享向量库 [`vectors/interop.json`](vectors/interop.json) 保证 Java 与 TypeScript 字节级互通。
 
 当前 Java 最新版本为 `0.11.0`，TypeScript 保持 `0.10.3`。新增的 `aead`、`kdf`、`pqc`、`hybrid` 模块直接采用 **`1.0` Bytes-First（原始字节优先）稳定 API 契约**；`0.x` 历史国密兼容入口在 `1.0.0` 切分前继续可用。详细演进计划见 [`docs/specs/plans/2026-12-31-v1.0-roadmap.md`](docs/specs/plans/2026-12-31-v1.0-roadmap.md) 与 [`docs/API_STABILITY.md`](docs/API_STABILITY.md)。
 
@@ -11,7 +11,7 @@ gmkit/
 ├── packages/
 │   ├── ts/             # npm: gmkitx（零运行时依赖；Node 24+ 与 WebCrypto 原生优先，支持多子路径导出）
 │   ├── java/           # Java 8+，Maven 主包 gmkit 与独立包 gmkit-sm9，均依赖 BC
-│   └── rust/           # 独立 SM9 库、可选 JNI / FFM 桥接和 Wasm 适配器
+│   └── rust/           # 国密算法库、独立 SM9 库、C ABI、Wasm 和可选 JNI / FFM 桥接
 ├── apps/
 │   └── gmkit-studio/   # Vue 3 + Vite 本地交互式密码工作台
 ├── docs/
@@ -37,7 +37,7 @@ gmkit/
 - **TypeScript (`gmkitx`)**：运行时自动识别宿主能力——在 Node.js（18~24+）优先调用原生 `node:crypto`（含 OpenSSL 3 `SM3-HKDF`、`AES-GCM`、`ChaCha20-Poly1305`、`SHA-3`/`SHAKE`、`X25519` 以及 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`）；在浏览器与 Edge Worker 的 `*Async` 接口优先调用 `WebCrypto`（`crypto.subtle`）；宿主未提供的算法自动无缝回退至内联的纯 TypeScript 实现。
 - **Java 主包** `cn.gmkit:gmkit` 使用 Java 8 基线和多版本 JAR。主包按 JVM 版本使用可用的 JCA 实现，例如 JDK 11 的 ChaCha20-Poly1305 和 JDK 25 的 ML-KEM、ML-DSA、HKDF。实际性能取决于 Provider、JVM 和硬件。
 - **Java SM9** 只需引入 `cn.gmkit:gmkit-sm9`。与主包一样，Maven 会传递引入 `org.bouncycastle:bcprov-jdk18on:1.87`。标准 JAR 不含原生库，默认使用 Java 后端。BC 提供群运算、配对等原语，GMKit 实现 SM9 协议、压缩点与兼容格式。接入和升级请看 [Java SM9 手册](docs/site/manual/java/sm9.md)。
-- **Rust SM9** 在[独立工作区](packages/rust/README.md)实现，可直接由 Rust 应用调用。可选的 JNI 和 FFM 桥接共用 Rust 动态库。Wasm 目前仅支持公开 KEM 密文点与 DER 之间的转换。
+- **Rust** 可在本地直接依赖 [gmkit](packages/rust/gmkit/README.md) 使用 SM2、SM3、SM4、ZUC、SM9 和 SM2 + SM4 混合加密。另提供 [C ABI 与 Wasm](packages/rust/gmkit-ffi/README.md)。当前未发布到 crates.io，Java 标准包不依赖 Rust。
 
 ## 常用验证命令
 

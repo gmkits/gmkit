@@ -1,6 +1,6 @@
 # 共享互操作测试向量
 
-`vectors/` 存放 Java 与 TypeScript 共用的跨语言互操作向量。它用于固定协议边界，而不是声明两个语言拥有相同公共 API。
+`vectors/` 存放 Java、TypeScript 和 Rust 使用的互操作向量。各语言按支持范围验证协议和字节格式。
 
 ## 文件
 
@@ -12,6 +12,7 @@
 
 - TypeScript：`packages/ts/test/interop-compliance.test.ts`
 - Java：`packages/java/gmkit/src/test/java/cn/gmkit/InteropComplianceTest.java`
+- Rust 通过 [interop.rs](../packages/rust/gmkit/tests/interop.rs) 验证 SM2、SM3、SM4、ZUC 和 HKDF-SM3，并核对 [51 个用例 ID](../packages/rust/gmkit/tests/interop.ids)。SM9 使用独立清单。
 
 Java 测试通过 Maven test resources 将根级 `vectors/` 挂载到 classpath；TypeScript 测试直接从 monorepo 根读取 JSON。
 
