@@ -74,6 +74,40 @@ fn encrypted_data_keeps_keys_external() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn low_level_extensions_do_not_change_high_level_decryption() -> Result<()> {
+    let key = sm4::generate_key()?;
+    for family in [Sm2, Sm9] {
+        let original = encrypt(family, key.as_slice(), b"attached")?;
+        let mut view = Envelope::from_der(&original)?;
+        let data = view.content;
+        for content in [
+            EncryptedContentInfo {
+                shared_info1: Some(b""),
+                ..data
+            },
+            EncryptedContentInfo {
+                shared_info2: Some(b"second"),
+                ..data
+            },
+            EncryptedContentInfo {
+                content_type: Kind::DigestedData,
+                ..data
+            },
+            EncryptedContentInfo {
+                ciphertext: None,
+                ..data
+            },
+        ] {
+            view.content = content;
+            let wire = view.to_der()?;
+            assert_eq!(Envelope::from_der(&wire)?.content, content);
+            assert_eq!(decrypt(&wire, key.as_slice()), Err(Error::Unsupported));
+        }
+    }
+    Ok(())
+}
+
 fn recipients(input: &[u8]) -> Result<der::Reader<'_>> {
     let set = Envelope::from_der(input)?
         .recipients

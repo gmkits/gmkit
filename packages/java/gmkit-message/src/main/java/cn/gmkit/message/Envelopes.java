@@ -22,6 +22,7 @@ import static cn.gmkit.message.Der.*;
 /**
  * 国标加密消息与数字信封。默认推荐鉴别信封。
  * 普通 CBC 数字信封和对称 EncryptedData 需要上层另行保证完整性。
+ * 解密和开封仅支持无共享信息且密文内嵌的 Data。其他内容可用 {@link EncryptedContentInfo#from(GmMessage)} 读取。
  */
 public final class Envelopes {
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -54,16 +55,22 @@ public final class Envelopes {
         return GmMessage.wrap(profile, MessageType.ENCRYPTED_DATA, seq(integer(2), cbc(profile, key, plaintext)));
     }
 
+    private static EncryptedContentInfo encryptedData(GmMessage message) {
+        require(message.type() == MessageType.ENCRYPTED_DATA, "EncryptedData");
+        EncryptedContentInfo content = parts(message).content;
+        content.requireAttachedData();
+        return content;
+    }
+
     /**
-     * 解密对称 EncryptedData。
+     * 解密对称 EncryptedData。仅接受无共享信息且密文内嵌的 Data。
      *
      * @param message 已解析消息
      * @param key 16 字节 SM4 密钥
      * @return 明文副本
      */
     public static byte[] decrypt(GmMessage message, byte[] key) {
-        require(message.type() == MessageType.ENCRYPTED_DATA, "EncryptedData");
-        return parts(message).content.decrypt(key, null, null);
+        return encryptedData(message).decrypt(key, null, null);
     }
 
     /**
@@ -81,15 +88,14 @@ public final class Envelopes {
     }
 
     /**
-     * 解密 SM9 IBE EncryptedData。
+     * 解密 SM9 IBE EncryptedData。仅接受无共享信息且密文内嵌的 Data。
      *
      * @param message 已解析消息
      * @param key SM9 用户解密私钥
      * @return 明文副本
      */
     public static byte[] decryptSm9(GmMessage message, SM9EncKey key) {
-        require(message.type() == MessageType.ENCRYPTED_DATA, "EncryptedData");
-        EncryptedContentInfo content = parts(message).content;
+        EncryptedContentInfo content = encryptedData(message);
         require(GmOids.SM9_XOR.equals(content.algorithm()), "SM9 EncryptedData");
         return key.decrypt(content.ciphertext(), SM9DecryptOptions.defaults());
     }
@@ -280,7 +286,7 @@ public final class Envelopes {
     }
 
     private static byte[] open(GmMessage message, RecipientKey key, Verifier[] verifiers, Parts parts) {
-        require(parts.content.type() == MessageType.DATA, "Data");
+        parts.content.requireAttachedData();
         byte[] contentKey = null;
         byte[] plaintext = null;
         boolean accepted = false;

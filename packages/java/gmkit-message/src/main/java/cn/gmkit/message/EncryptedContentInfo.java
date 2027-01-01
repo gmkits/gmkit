@@ -81,8 +81,14 @@ public final class EncryptedContentInfo {
         return options.padding(SM4Padding.NONE).aad(aad).tagLength(length).tag(tag).build();
     }
 
+    // 低层解析保留嵌套内容、分离密文和共享信息。高层解密没有处理这些字段的上下文。
+    void requireAttachedData() {
+        require(type == MessageType.DATA && ciphertext != null && sharedInfo1 == null && sharedInfo2 == null,
+                "attached Data without shared information");
+    }
+
     byte[] decrypt(byte[] key, byte[] aad, byte[] tag) {
-        require(ciphertext != null && !GmOids.SM9_XOR.equals(algorithm), "attached SM4 ciphertext");
+        require(!GmOids.SM9_XOR.equals(algorithm), "SM4 ciphertext");
         SM4CipherMode mode = GmOids.SM4_CBC.equals(algorithm) ? SM4CipherMode.CBC
                 : GmOids.SM4_GCM.equals(algorithm) ? SM4CipherMode.GCM : SM4CipherMode.CCM;
         return new SM4().decrypt(key, ciphertext, options(mode, iv, aad, tagLength, tag));

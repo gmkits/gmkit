@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import cn.gmkit.core.SM2SignatureInputFormat;
 import cn.gmkit.core.SM4CipherMode;
@@ -23,6 +24,7 @@ import cn.gmkit.sm9.SM9KeyExchange;
 import cn.gmkit.sm9.SM9SignKey;
 import cn.gmkit.sm9.SM9SignMasterKey;
 import org.bouncycastle.asn1.ASN1Sequence;
+import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.DERSet;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.util.encoders.Hex;
@@ -108,6 +110,66 @@ class GmMessageTest {
             ASN1Sequence info = ASN1Sequence.getInstance(symmetric.fields().getObjectAt(1));
             assertTrue(tagged(info.getObjectAt(2), p == Profile.SM2 ? 0 : 2));
         }
+    }
+
+    @Test
+    void encryptedDataPreservesUnsupportedFieldsForInspectionOnly() {
+        byte[] key = new byte[16];
+        for (Profile profile : Profile.values()) {
+            GmMessage symmetric = Envelopes.encrypt(profile, key, MESSAGE);
+            assertAttachedDataOnly(symmetric, m -> Envelopes.decrypt(m, key));
+        }
+        try (SM9EncMasterKey enc = SM9.generateEncMasterKey();
+             SM9EncKey bob = enc.extractKeyForId(MESSAGE)) {
+            GmMessage direct = Envelopes.encryptSm9(enc, BOB, MESSAGE);
+            assertAttachedDataOnly(direct, m -> Envelopes.decryptSm9(m, bob));
+        }
+    }
+
+    private static void assertAttachedDataOnly(GmMessage message, Consumer<GmMessage> decrypt) {
+        Profile p = message.profile();
+        ASN1Sequence info = ASN1Sequence.getInstance(message.fields().getObjectAt(1));
+        GmMessage detached = GmMessage.wrap(p, MessageType.ENCRYPTED_DATA,
+                seq(integer(2), seq(info.getObjectAt(0), info.getObjectAt(1))));
+        assertNull(EncryptedContentInfo.from(detached).ciphertext());
+        assertThrows(IllegalArgumentException.class, () -> decrypt.accept(detached));
+
+        GmMessage nested = GmMessage.wrap(p, MessageType.ENCRYPTED_DATA, seq(integer(2),
+                seq(oid(p.oid(MessageType.DIGESTED_DATA)), info.getObjectAt(1), info.getObjectAt(2))));
+        assertEquals(MessageType.DIGESTED_DATA, EncryptedContentInfo.from(nested).type());
+        assertThrows(IllegalArgumentException.class, () -> decrypt.accept(nested));
+
+        // An empty shared field is still present. SM9 places it before the ciphertext.
+        for (int i = 0; i < 2; i++) {
+            byte[] value = i == 0 ? BINARY_ID : new byte[0];
+            ASN1Sequence shared = p == Profile.SM2
+                    ? seq(info.getObjectAt(0), info.getObjectAt(1), info.getObjectAt(2), implicit(i + 1, octets(value)))
+                    : seq(info.getObjectAt(0), info.getObjectAt(1), implicit(i, octets(value)), info.getObjectAt(2));
+            GmMessage tagged = GmMessage.wrap(p, MessageType.ENCRYPTED_DATA, seq(integer(2), shared));
+            EncryptedContentInfo parsed = EncryptedContentInfo.from(tagged);
+            assertArrayEquals(value, i == 0 ? parsed.sharedInfo1() : parsed.sharedInfo2());
+            assertThrows(IllegalArgumentException.class, () -> decrypt.accept(tagged));
+        }
+    }
+
+    @Test
+    void sm9IbeC2LimitAppliesBeforeDecryption() {
+        try (SM9EncMasterKey enc = SM9.generateEncMasterKey()) {
+            GmMessage direct = Envelopes.encryptSm9(enc, BOB, MESSAGE);
+            ASN1Sequence cipher = ASN1Sequence.getInstance(read(EncryptedContentInfo.from(direct).ciphertext()));
+            int limit = SM9.MAX_SINGLE_IBE_PLAINTEXT_BYTES;
+            // Exercise the wire validator without encrypting or re-encoding a 16 MiB message.
+            Recipient.validateIbe(withC2(cipher, limit), false);
+            assertThrows(IllegalArgumentException.class, () -> Recipient.validateIbe(withC2(cipher, limit + 1), false));
+            assertThrows(IllegalArgumentException.class, () -> Recipient.validateIbe(withC2(cipher, 0), false));
+            Recipient.validateIbe(withC2(cipher, 16), true);
+            assertThrows(IllegalArgumentException.class, () -> Recipient.validateIbe(withC2(cipher, 17), true));
+        }
+    }
+
+    private static ASN1Sequence withC2(ASN1Sequence cipher, int length) {
+        return seq(cipher.getObjectAt(0), cipher.getObjectAt(1), cipher.getObjectAt(2),
+                new DEROctetString(new byte[length]));
     }
 
     @Test
@@ -201,6 +263,12 @@ class GmMessageTest {
         GmMessage ordinary = Envelopes.seal(MESSAGE, first, second);
         assertArrayEquals(MESSAGE, Envelopes.open(ordinary, firstKey));
         assertArrayEquals(MESSAGE, Envelopes.open(ordinary, secondKey));
+        ASN1Sequence info = ASN1Sequence.getInstance(ordinary.fields().getObjectAt(2));
+        GmMessage shared = GmMessage.wrap(Profile.SM2, MessageType.ENVELOPED_DATA,
+                seq(integer(2), ordinary.fields().getObjectAt(1),
+                        seq(info.getObjectAt(0), info.getObjectAt(1), info.getObjectAt(2), implicit(1, octets(MESSAGE)))));
+        assertArrayEquals(MESSAGE, EncryptedContentInfo.from(shared).sharedInfo1());
+        assertThrows(IllegalArgumentException.class, () -> Envelopes.open(shared, firstKey));
         assertThrows(IllegalArgumentException.class, () -> Envelopes.openAuthenticated(ordinary, firstKey));
         Signer signer = Signer.sm2(A, a.privateKey(), "Alice");
         Verifier verifier = Verifier.sm2(A, a.publicKey(), "Alice");

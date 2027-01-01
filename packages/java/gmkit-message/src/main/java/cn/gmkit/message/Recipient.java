@@ -15,6 +15,7 @@ import cn.gmkit.sm9.SM9KeyPackage;
 import cn.gmkit.sm9.Sm9KemEncapsulation;
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1EncodableVector;
+import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1Set;
 import org.bouncycastle.asn1.DERSet;
@@ -134,7 +135,7 @@ public final class Recipient {
         require(number(cipher.getObjectAt(0)) == 0, "SM9 EnType");
         SM9KeyPackage.toDer(bits(cipher.getObjectAt(1)));
         require(bytes(cipher.getObjectAt(2)).length == 32, "SM9 C3");
-        int length = bytes(cipher.getObjectAt(3)).length;
-        require(key ? length == 16 : length > 0, "SM9 C2");
+        int length = ASN1OctetString.getInstance(cipher.getObjectAt(3)).getOctets().length;
+        require(key ? length == 16 : length > 0 && length <= SM9.MAX_SINGLE_IBE_PLAINTEXT_BYTES, "SM9 C2");
     }
 }
