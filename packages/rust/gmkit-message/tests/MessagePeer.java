@@ -36,6 +36,17 @@ class MessagePeer {
         if (!ok) throw new AssertionError("message interoperability");
     }
 
+    // Synthetic sequences only. The test policy never trusts these fields.
+    static GmMessage exchangeMaterials(GmMessage generated) throws IOException {
+        byte[] credentials = HexFormat.of().parseHex("a0053003020101");
+        byte[] revocations = HexFormat.of().parseHex("a1053003020102");
+        GmMessage signed = exchange(Signatures.withMaterials(generated, credentials, revocations));
+        check(Signatures.signerIdentities(signed).size() == 1);
+        check(Arrays.equals(credentials, Signatures.credentials(signed)));
+        check(Arrays.equals(revocations, Signatures.revocations(signed)));
+        return signed;
+    }
+
     static void run(Profile p, Signer signer, Verifier verifier, Recipient recipient,
                     RecipientKey receiver, GmMessage agreement) throws IOException {
         byte[] msg = read(), key = read(), attrs = read();
@@ -47,6 +58,9 @@ class MessagePeer {
                 check(verifier.verify(exchange(signer.sign(msg, detached, signedAttrs)), external));
             }
         }
+        GmMessage signed = exchangeMaterials(signer.sign(msg, false, true));
+        check(Signatures.verifyWithPolicy(signed, null, ignored -> false, verifier)
+                == Signatures.VerificationResult.UNTRUSTED);
         check(Arrays.equals(msg, Envelopes.decrypt(exchange(Envelopes.encrypt(p, key, msg)), key)));
         check(Arrays.equals(msg, Envelopes.open(exchange(Envelopes.seal(msg, recipient)), receiver)));
         for (SM4CipherMode mode : new SM4CipherMode[]{SM4CipherMode.GCM, SM4CipherMode.CCM}) {
@@ -55,8 +69,12 @@ class MessagePeer {
             check(Arrays.equals(msg, Envelopes.openAuthenticated(received, receiver, mode, aad)));
         }
         for (int version = 1; version <= (p == Profile.SM2 ? 1 : 2); ++version) {
-            var received = exchange(Envelopes.signAndSeal(signer, version, true, msg, recipient));
+            var generated = Envelopes.signAndSeal(signer, version, true, msg, recipient);
+            var received = exchange(generated);
             check(Arrays.equals(msg, Envelopes.openSigned(received, receiver, verifier, version)));
+            var augmented = exchangeMaterials(generated);
+            check(Arrays.equals(received.encoded(), Signatures.withMaterials(augmented, null, null).encoded()));
+            check(Arrays.equals(msg, Envelopes.openSigned(augmented, receiver, verifier, version)));
         }
         check(Arrays.equals(agreement.encoded(), exchange(agreement).encoded()));
     }

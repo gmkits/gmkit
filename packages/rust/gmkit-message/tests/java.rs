@@ -13,6 +13,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+// Synthetic opaque sequences exercise transport, not a certificate chain.
+const CREDENTIALS: &[u8] = b"\xa0\x05\x30\x03\x02\x01\x01";
+const REVOCATIONS: &[u8] = b"\xa1\x05\x30\x03\x02\x01\x02";
 const MESSAGE: &[u8] = b"Rust/Java\0\xff";
 const TIME: &str = "20260101000000Z";
 const KEY: &[u8] = b"test-only-sm4key";
@@ -82,13 +85,25 @@ impl Pipe {
                 self.push(&sign(&[s], MESSAGE, detached, attrs)?);
             }
         }
+        let signed = sign(&[s], MESSAGE, false, true)?;
+        self.push(&with_materials(
+            &signed,
+            Some(CREDENTIALS),
+            Some(REVOCATIONS),
+        )?);
         self.push(&encrypt(f, KEY, MESSAGE)?);
         self.push(&seal(f, &[r], MESSAGE)?);
         for opts in [AuthOptions::default(), ccm()] {
             self.push(&seal_auth_with(f, &[r], MESSAGE, opts)?);
         }
         for version in 1..=if f == Family::Sm2 { 1 } else { 2 } {
-            self.push(&sign_and_seal(&[s], &[r], version, MESSAGE, true)?);
+            let envelope = sign_and_seal(&[s], &[r], version, MESSAGE, true)?;
+            self.push(&envelope);
+            self.push(&with_materials(
+                &envelope,
+                Some(CREDENTIALS),
+                Some(REVOCATIONS),
+            )?);
         }
         self.push(&agreement.encode()?);
         Ok(())
@@ -123,16 +138,28 @@ fn receive(
             assert_eq!(verify(&[v], field(input), external)?, MESSAGE);
         }
     }
+    let decision = verify_with_policy(&[v], field(input), None, |signed| {
+        assert_eq!(signed.credentials, Some(CREDENTIALS));
+        assert_eq!(signed.revocations, Some(REVOCATIONS));
+        assert_eq!(signed.content, Some(MESSAGE));
+        false
+    })?;
+    assert_eq!(decision, VerificationResult::Untrusted);
     assert_eq!(decrypt(field(input), KEY)?.as_slice(), MESSAGE);
     assert_eq!(open(field(input), r)?.as_slice(), MESSAGE);
     for opts in [AuthOptions::default(), ccm()] {
         assert_eq!(open_auth_with(field(input), r, opts)?.as_slice(), MESSAGE);
     }
     for version in 1..=if f == Family::Sm2 { 1 } else { 2 } {
-        assert_eq!(
-            open_signed(&[v], r, version, field(input))?.as_slice(),
-            MESSAGE
-        );
+        let original = field(input);
+        let augmented = field(input);
+        let envelope = SignedEnvelopeInfo::parse(augmented)?;
+        assert_eq!(envelope.credentials, Some(CREDENTIALS));
+        assert_eq!(envelope.revocations, Some(REVOCATIONS));
+        assert_eq!(with_materials(augmented, None, None)?, original);
+        for wire in [original, augmented] {
+            assert_eq!(open_signed(&[v], r, version, wire)?.as_slice(), MESSAGE);
+        }
     }
     assert_eq!(AgreementInfo::parse(field(input))?, *agreement);
     Ok(())
