@@ -5,6 +5,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod device;
 #[cfg(all(feature = "sm2", feature = "sm4"))]
 pub mod hybrid;
 #[cfg(feature = "sm2")]
