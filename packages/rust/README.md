@@ -1,16 +1,18 @@
 # GMKit Rust 工作区
 
-应用可以直接依赖 [gmkit](gmkit/README.md)。只需要 SM9 时也可以使用 [gmkit-sm9](gmkit-sm9/README.md)。两个 crate 均可独立测试，运行无需 JVM。当前沿用工作区版本，未发布到 crates.io。
+应用可以直接依赖 [gmkit](gmkit/README.md)。只需要 SM9 时也可以使用 [gmkit-sm9](gmkit-sm9/README.md)。收发 SM2 或 SM9 国标消息时使用 [gmkit-message](gmkit-message/README.md)。这些 crate 可独立测试，运行无需 JVM。当前沿用工作区版本，未发布到 crates.io。
 
 | 目录 | 职责 |
 | --- | --- |
 | [gmkit](gmkit/README.md) | 按需启用 SM2、SM3、SM4、ZUC、SM9，提供混合加密和设备接口 |
+| [gmkit-asn1](gmkit-asn1/src/lib.rs) | 受长度、嵌套和节点数限制的 DER 读写，提供受限 BER 转换 |
+| [gmkit-message](gmkit-message/README.md) | GB/T 35275—2026 和 GB/T 47471—2026 各八类消息，独立处理协议、版本、标识、签名和信封 |
 | [gmkit-ffi](gmkit-ffi/README.md) | C ABI v1、裸 Wasm、浏览器和 Node 的 JS 加载器，统一管理调用缓冲区 |
 | [gmkit-sm9](gmkit-sm9/README.md) | 项目自有的 SM9 协议、数学运算、密钥和编码实现 |
 | `gmkit-sm9-ffi/` | 既有的 SM9 C 句柄、JNI 和 FFM 接口 |
 | [gmkit-sm9-wasm](gmkit-sm9-wasm/README.md) | 仅处理 SM9 公开 KEM 密文点的轻量 Wasm 转换器 |
 
-`gmkit-ffi → gmkit → gmkit-sm9` 是全套构建的依赖方向。两个原有适配器分别直接依赖 `gmkit-sm9`。核心 crate 禁止自身使用 unsafe，原始指针留在适配层。Java 标准包使用 BC 和 GMKit 的 Java 实现，保持独立构建和发布。
+`gmkit-ffi` 依赖 `gmkit` 和 `gmkit-message`。后者基于 `gmkit` 和 `gmkit-asn1`，因此只使用算法的应用无需引入消息模块。两个原有适配器分别直接依赖 `gmkit-sm9`。核心 crate 禁止自身使用 unsafe，原始指针留在适配层。Java 标准包使用 BC 和 GMKit 的 Java 实现，保持独立构建和发布。
 
 ## 实现来源
 
@@ -39,7 +41,10 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 cargo test --locked -p gmkit --no-default-features --features sm2,sm4,zuc --test interop
-bash gmkit/tests/java/run.sh
+cargo test --locked -p gmkit-message --no-default-features
+mvn -o -B -ntp -f ../java/pom.xml -pl gmkit-message -am compile
+cargo test --locked -p gmkit-message --test java -- --ignored
+GMKIT_JAVA_CLASSES=../java/gmkit/target/classes bash gmkit/tests/java/run.sh
 bash gmkit-ffi/tests/native.sh
 cargo build --locked --release --target wasm32-unknown-unknown -p gmkit-ffi -p gmkit-sm9-wasm
 node gmkit-sm9-wasm/tests/smoke.mjs
@@ -51,6 +56,7 @@ python3 tests/package.py
 ```
 
 - [共享向量](../../vectors/interop.json)中有 51 项由 [Rust 清单](gmkit/tests/interop.ids) 逐一检查。Java 双进程测试单独运行，覆盖不同编码的 SM2 签名和密文、双方确认、HKDF、PBKDF2 和 GCM / CCM 混合加密。私钥及协商密钥保留在各自进程内。
+- [消息互通测试](gmkit-message/tests/java.rs)单独启动 Java 对端，两端分别生成和接收八类消息。测试用的一次性密钥经进程管道传递，显式空 ID、二进制标识、分离内容、带属性签名、KEM 和两种签封版本均单独验证。OID 和标准附录样例见[共享清单](../../vectors/messages/README.md)。
 - [BC 对照测试](gmkit-ffi/tests/sm4-peer.mjs)用 25 组 GCM 和 49 组 CCM 参数核对 Wasm 与 Java，检查解密、篡改拒绝和输出清理。浏览器用 Web Crypto 提供随机数，与原生 Rust 双向交换 SM9 签名和 XOR 密文。
 - 在仓库根目录执行 `npm run test:sm9-vectors`、`npm run parity:sm9`、`npm run test:sm9-bc`，可复核 SM9 向量、历史兼容、纯 Java 与 BC 的独立对照。BC 对端需要显式统一编码与交换用的 HID，不能假定所有默认参数均相同。
 - 要缩小交付文件，可用 Binaryen 134 执行 `wasm-opt --all-features -Oz --strip-debug --strip-producers target/wasm32-unknown-unknown/release/gmkit_ffi.wasm -o target/gmkit_ffi.min.wasm`。以上四个 `gmkit-ffi/tests/*.mjs` 测试均可传入优化后文件的路径。
@@ -81,7 +87,7 @@ SM9 性能测试默认在内存中生成一次性测试密钥。设置 `GMKIT_SM
 | Rust 软件算法 | 覆盖当前 Java 主包中的国密算法和独立 SM9 协议，按字节对齐 | Java 的非国密 AEAD、通用哈希、PQC 与混合 PQC 未迁移。SM1、SM7 仍需 SDK 和设备验收 |
 | C 与 Wasm | 一次性 ABI、JS 加载器和真实浏览器互通 | 多步会话、完整 SM9 密钥生命周期和 KEM 封装解封尚未进入通用 ABI。原有 SM9 句柄 ABI 保持独立 |
 | M4 / M5 | 已有裸 Wasm、压缩后回归和 Chromium 实测 | `gmkitx/sm9` 正式子路径、TypeDoc 搜索、密钥对象序列化与销毁、单份 npm 候选包的 Node 18/20/22/24 ESM / CJS 与浏览器验收仍是独立工作 |
-| 发布准备 | `tests/package.py` 在离线环境打包并用独立应用消费两个解包后的 crate | 当前 `publish = false`。发布前核实包名、版本和许可证，先发布 `gmkit-sm9`，等索引可解析再发布 `gmkit`。通用 C ABI 本轮实机仅覆盖 macOS arm64，Linux、Windows 等仍需对应产物和实机验证 |
+| 发布准备 | `tests/package.py` 在离线环境打包并用独立应用消费四个解包后的 crate | 当前 `publish = false`。发布前核实包名、版本和许可证，按依赖关系先发布 `gmkit-sm9`、`gmkit-asn1`，再发布 `gmkit`，最后发布 `gmkit-message`。通用 C ABI 本轮实机仅覆盖 macOS arm64，Linux、Windows 等仍需对应产物和实机验证 |
 | 标准和安全 | 保留历史向量来源、严格区分原始 KEM 点与含秘密的密钥包 | 旧方案标注的 GM/T 0044.5-2025 全文核对仍待完成。互通验证不提供认证或独立审计结论，常量时间与临时副本清理仍需专项评估 |
 
 在仓库根目录运行 `node scripts/generate-sm9-notices.mjs --suite-stdout` 可生成通用原生库与 Wasm 的第三方说明。原有 Java SM9 许可证清单由 `--check` 单独核对。

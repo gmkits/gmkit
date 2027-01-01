@@ -1,8 +1,10 @@
 # GMKit Java (`cn.gmkit`)
 
-GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn.gmkit:gmkit` 提供 SM2、SM3、SM4、ZUC、认证加密、摘要与密钥派生、后量子密码和 GMH1 混合加密。`cn.gmkit:gmkit-sm9` 提供 SM9 标识密码。
+GMKit Java 的 0.11.0 版本提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn.gmkit:gmkit` 提供 SM2、SM3、SM4、ZUC、认证加密、摘要与密钥派生、后量子密码和 GMH1 混合加密。`cn.gmkit:gmkit-sm9` 提供 SM9 标识密码。
 
 > 当前 `0.x` 版本尚未完成独立第三方安全审计。主包使用 `GmkitException`，独立 SM9 包使用 `SM9Exception`。
+
+本分支另外提供 [gmkit-message](gmkit-message/README.md)，支持 GB/T 35275—2026 和 GB/T 47471—2026 各八类消息。该模块尚未发布，需要同一份源码里的 gmkit、gmkit-sm9 和 BC 1.87，使用 Java 8 即可运行。
 
 ## Maven 依赖
 
@@ -58,6 +60,7 @@ java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.11.0.jar \
 | `cn.gmkit.pqc` | `MlKem`, `MlKemVariant`, `MlDsa`, `MlDsaVariant`, `X25519`, `ByteKeyPair` | NIST FIPS 203/204 后量子 KEM/签名与 RFC 7748 X25519 |
 | `cn.gmkit.hybrid` | `HybridKem`, `HybridKemSuite`, `HybridSeal`, `HybridSealSuite` | `SM2-MLKEM768` / `X25519-MLKEM768` 混合 KEM 与跨语言 `GMH1` 混合信封 |
 | `cn.gmkit.sm9`（`gmkit-sm9`） | `SM9`, `SM9SignMasterKey`, `SM9EncMasterKey` | 标识签名、IBE、KEM、密钥交换与文件或内存 PEM |
+| `cn.gmkit.message`（`gmkit-message`） | `GmMessage`, `Signatures`, `Envelopes`, `AgreementInfo` | SM2 与 SM9 消息的 DER 编解码、签验、加解密、协商字段与受限 BER 读取 |
 
 ## 快速验证
 

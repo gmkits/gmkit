@@ -10,7 +10,7 @@ GMKit 提供 Java、TypeScript/JavaScript 和独立的 [Rust 国密库](packages
 gmkit/
 ├── packages/
 │   ├── ts/             # npm: gmkitx（零运行时依赖；Node 24+ 与 WebCrypto 原生优先，支持多子路径导出）
-│   ├── java/           # Java 8+，Maven 主包 gmkit 与独立包 gmkit-sm9，均依赖 BC
+│   ├── java/           # Java 8+，基础包 gmkit、标识密码包 gmkit-sm9、消息包 gmkit-message
 │   └── rust/           # 国密算法库、独立 SM9 库、C ABI、Wasm 和可选 JNI / FFM 桥接
 ├── apps/
 │   └── gmkit-studio/   # Vue 3 + Vite 本地交互式密码工作台
@@ -18,7 +18,7 @@ gmkit/
 │   ├── site/           # VuePress 文档站点与 CI 实测代码片段
 │   ├── specs/plans/    # 1.0.0 架构与破坏性演进路线图规范
 │   └── API_STABILITY.md
-└── vectors/            # Java ↔ TypeScript 的 70 组共享向量及单独的 SM9 向量
+└── vectors/            # Java ↔ TypeScript 共享向量、SM9 向量及国标消息样例
 ```
 
 ## 算法与模块矩阵
@@ -26,11 +26,14 @@ gmkit/
 | 类别 | 算法 / 协议 | Java (`cn.gmkit`) | TypeScript (`gmkitx`) | 关键说明 |
 |:--|:--|:--|:--|:--|
 | 国密公钥与标识 | `SM2` / `SM9` | `cn.gmkit.sm2` / `gmkit-sm9` | `gmkitx/gm`（仅 SM2） | SM2 固定 256 位 `sm2p256v1`；SM9 独立包提供标识签名、IBE、KEM、密钥交换与 PEM |
+| 国标消息（源码） | GB/T 35275—2026 与 GB/T 47471—2026 | [gmkit-message](packages/java/gmkit-message/README.md) | [独立 Wasm 加载器](packages/rust/gmkit-ffi/README.md) | [Rust 与 Java](packages/rust/gmkit-message/README.md) 均可处理数据、签名、数字信封、签封、加密、密钥协商信息、摘要及鉴别数字信封 |
 | 国密杂凑与对称 | `SM3` / `SM4` / `ZUC` | `cn.gmkit.{sm3,sm4,zuc}` | `gmkitx/gm` | SM3 摘要与 HMAC；SM4-GCM/CCM/CBC 等；ZUC-128 / EEA3 / EIA3 |
 | 256 位现代 AEAD | `AES-256-GCM` / `ChaCha20-Poly1305` / `XChaCha20-Poly1305` | `cn.gmkit.aead` | `gmkitx/aead` | 弥补 SM4 无 256 位密钥限制；支持合并 `seal/open` 与分离标签 |
 | 现代杂凑与 KDF | `SHA-2` / `SHA-3` / `SHAKE` / `HKDF` / `PBKDF2` / `Argon2id` | `cn.gmkit.{hash,kdf}` | `gmkitx/kdf`、`sha` | `HKDF` 与 `PBKDF2` 同时支持 `SM3`、`SHA-2`、`SHA3-256`；`Argon2id` v0x13 |
 | 后量子与现代协商 | `ML-KEM-768/1024` / `ML-DSA-65/87` / `X25519` | `cn.gmkit.pqc` | `gmkitx/pqc` | NIST FIPS 203 格密钥封装、FIPS 204 格数字签名、RFC 7748 密钥协商 |
 | 抗 ECC 风险混合加密 | `SM2-MLKEM768` / `X25519-MLKEM768` + `GMH1` 信封 | `cn.gmkit.hybrid` | `gmkitx/hybrid` | 经典 ECDH + 格密码 KEM 双保险组合，头部与 KEM 密文强绑定防降级 |
+
+消息模块尚未发布，现有 Java 0.11.0 和 npm 包不包含该功能。两端共享 [48 项 OID 和公开样例](vectors/messages/README.md)。应用应单独校验证书、标识和吊销状态。
 
 ### 运行时与依赖
 
