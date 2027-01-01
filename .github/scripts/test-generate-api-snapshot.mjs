@@ -238,10 +238,11 @@ test('工作流 YAML 不再出现 !contains(github.ref_name, "-")、tag 抢跑�
   assert.equal(releaseWf.includes('PINNED_COMMIT: ${{ inputs.commit }}'), true);
   assert.equal(releaseWf.includes('refs/tags/$SIBLING_TAG^{commit}'), true);
 
-  // publish-java.yml 在上传 Maven Central 前核对重打包的 gmkit-sm9 主 JAR 与受测 Java 候选 JAR 的 SHA-256 一致
-  assert.equal(publishJava.includes('gmkit-sm9-candidate.sha256'), true);
+  // 只有通过候选包矩阵且重建哈希一致的 Java 制品才能发布并同步 API。
+  assert.equal(publishJava.includes('for module in gmkit gmkit-sm9 gmkit-message; do'), true);
+  assert.equal(publishJava.includes('test-java-packaged.mjs --dir candidate'), true);
   assert.equal(publishJava.includes('--java-only --dir candidate'), true);
   assert.equal(publishJava.includes('sm9-runtime-bundle'), false);
   assert.match(publishJava, /sync-api-snapshot:[\s\S]+?- maven-central[\s\S]+?-f sync_site=true/u);
-  assert.equal(publishJava.includes('test "$actual_sm9_sha" = "$expected_sm9_sha"'), true);
+  assert.match(publishJava, /--require-signatures[\s\S]*?release-summary\/\$module-candidate\.sha256[\s\S]*?test "\$\(sha256sum "\$jar".*? = "\$expected"[\s\S]*?-Prelease,central-publish/u);
 });

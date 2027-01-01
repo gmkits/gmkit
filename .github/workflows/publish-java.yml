@@ -106,14 +106,14 @@ jobs:
         env:
           VERSION: ${{ needs.verify-release.outputs.version }}
         run: |
-          jar="gmkit-sm9-$VERSION.jar"
-          cmp "$RUNNER_TEMP/maven-release/cn/gmkit/gmkit-sm9/$VERSION/$jar" "packages/java/gmkit-sm9/target/$jar"
-          mkdir -p "$RUNNER_TEMP/release-summary"
+          mkdir -p "$RUNNER_TEMP/release-summary" "$RUNNER_TEMP/candidate"
           git rev-parse HEAD > "$RUNNER_TEMP/release-summary/source.commit"
-          sha256sum "packages/java/gmkit-sm9/target/$jar" | awk '{print $1}' > "$RUNNER_TEMP/release-summary/gmkit-sm9-candidate.sha256"
-          message_jar="gmkit-message-$VERSION.jar"
-          cmp "$RUNNER_TEMP/maven-release/cn/gmkit/gmkit-message/$VERSION/$message_jar" "packages/java/gmkit-message/target/$message_jar"
-          sha256sum "packages/java/gmkit-message/target/$message_jar" | awk '{print $1}' > "$RUNNER_TEMP/release-summary/gmkit-message-candidate.sha256"
+          for module in gmkit gmkit-sm9 gmkit-message; do
+            jar="$module-$VERSION.jar"
+            cmp "$RUNNER_TEMP/maven-release/cn/gmkit/$module/$VERSION/$jar" "packages/java/$module/target/$jar"
+            cp "packages/java/$module/target/$jar" "$RUNNER_TEMP/candidate/$jar"
+            sha256sum "$RUNNER_TEMP/candidate/$jar" | awk '{print $1}' > "$RUNNER_TEMP/release-summary/$module-candidate.sha256"
+          done
       - name: Upload release SHA-256 summary
         uses: actions/upload-artifact@v7
         with:
@@ -121,17 +121,17 @@ jobs:
           path: ${{ runner.temp }}/release-summary/
           if-no-files-found: error
           retention-days: 90
-      - name: Upload Java-only SM9 candidate
+      - name: Upload audited Java candidate JARs
         uses: actions/upload-artifact@v7
         with:
-          name: gmkit-sm9-java-candidate
-          path: packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar
+          name: gmkit-java-candidate
+          path: ${{ runner.temp }}/candidate/
           if-no-files-found: error
           retention-days: 30
 
   test-packaged-runtime:
     needs: [verify-release, package-runtime]
-    name: SM9 Java candidate / ${{ matrix.os }} / JDK ${{ matrix.java }}
+    name: Java candidate / ${{ matrix.os }} / JDK ${{ matrix.java }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -157,7 +157,7 @@ jobs:
             packages/java/gmkit-sm9/pom.xml
       - uses: actions/download-artifact@v8
         with:
-          name: gmkit-sm9-java-candidate
+          name: gmkit-java-candidate
           path: candidate
       - uses: actions/download-artifact@v8
         with:
@@ -180,8 +180,10 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - name: Run Java and BC from the downloaded JAR without native libraries
+      - name: Run SM9 and BC from the downloaded JAR without native libraries
         run: node scripts/test-sm9-packaged.mjs --java-only --dir candidate
+      - name: Exercise all downloaded JARs on the classpath and on JPMS when available
+        run: node scripts/test-java-packaged.mjs --dir candidate --version "${{ needs.verify-release.outputs.version }}"
 
   maven-central:
     if: >-
@@ -251,26 +253,14 @@ jobs:
             --source-commit "$GITHUB_SHA" \
             --require-signatures
           version="${{ needs.verify-release.outputs.version }}"
-          cmp "$RUNNER_TEMP/signed-maven-release/cn/gmkit/gmkit-sm9/$version/gmkit-sm9-$version.jar" \
-            "packages/java/gmkit-sm9/target/gmkit-sm9-$version.jar"
-          expected_sm9_sha="$(cat "$GITHUB_WORKSPACE/release-summary/gmkit-sm9-candidate.sha256")"
-          actual_sm9_sha="$(sha256sum "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" | awk '{print $1}')"
-          test -n "$expected_sm9_sha"
-          test "$actual_sm9_sha" = "$expected_sm9_sha"
-          message_jar="gmkit-message-$version.jar"
-          cmp "$RUNNER_TEMP/signed-maven-release/cn/gmkit/gmkit-message/$version/$message_jar" "packages/java/gmkit-message/target/$message_jar"
-          expected_message_sha="$(cat "$GITHUB_WORKSPACE/release-summary/gmkit-message-candidate.sha256")"
-          actual_message_sha="$(sha256sum "packages/java/gmkit-message/target/$message_jar" | awk '{print $1}')"
-          test -n "$expected_message_sha"
-          test "$actual_message_sha" = "$expected_message_sha"
-          sha256sum \
-            "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}.jar" \
-            "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}-sources.jar" \
-            "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" \
-            "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}-sources.jar" \
-            "packages/java/gmkit-message/target/gmkit-message-${{ needs.verify-release.outputs.version }}.jar" \
-            "packages/java/gmkit-message/target/gmkit-message-${{ needs.verify-release.outputs.version }}-sources.jar" \
-            > "${{ runner.temp }}/audited-jars.sha256"
+          for module in gmkit gmkit-sm9 gmkit-message; do
+            jar="packages/java/$module/target/$module-$version.jar"
+            cmp "$RUNNER_TEMP/signed-maven-release/cn/gmkit/$module/$version/$module-$version.jar" "$jar"
+            expected="$(cat "$GITHUB_WORKSPACE/release-summary/$module-candidate.sha256")"
+            test -n "$expected"
+            test "$(sha256sum "$jar" | awk '{print $1}')" = "$expected"
+            sha256sum "$jar" "packages/java/$module/target/$module-$version-sources.jar"
+          done > "${{ runner.temp }}/audited-jars.sha256"
       - name: Publish to Maven Central and verify bit-for-bit reproducible JARs
         shell: bash
         env:

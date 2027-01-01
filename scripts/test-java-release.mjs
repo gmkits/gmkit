@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,27 +42,27 @@ test('Central publishes the same Java candidate that passed every smoke job', ()
   const packaged = workflow.slice(workflow.indexOf('  package-runtime:'), workflow.indexOf('  test-packaged-runtime:'))
   const smoke = workflow.slice(workflow.indexOf('  test-packaged-runtime:'), workflow.indexOf('  maven-central:'))
   const central = workflow.slice(workflow.indexOf('  maven-central:'), workflow.indexOf('  sync-api-snapshot:'))
-  assert.ok(packaged.includes('name: gmkit-sm9-java-candidate'))
-  assert.ok(smoke.includes('name: gmkit-sm9-java-candidate'))
+  assert.ok(packaged.includes('name: gmkit-java-candidate'))
+  assert.ok(packaged.includes('path: ${{ runner.temp }}/candidate/'))
+  assert.ok(smoke.includes('name: gmkit-java-candidate'))
   for (const job of [packaged, central]) {
-    assert.ok(job.includes('gmkit-sm9-candidate.sha256'))
-    assert.ok(job.includes('gmkit-message-candidate.sha256'))
+    assert.ok(job.includes(`for module in ${javaModules.join(' ')}; do`))
+    assert.ok(job.includes('release-summary/$module-candidate.sha256'))
     assert.ok(job.includes('release-summary/source.commit'))
   }
-  const hashes = central.slice(central.indexOf('test "$actual_message_sha" = "$expected_message_sha"'),
-    central.indexOf('> "${{ runner.temp }}/audited-jars.sha256"'))
-  for (const name of javaModules) {
-    const path = `packages/java/${name}/target/${name}-` + '${{ needs.verify-release.outputs.version }}'
-    assert.ok(hashes.includes(`"${path}.jar"`))
-    assert.ok(hashes.includes(`"${path}-sources.jar"`))
-  }
+  assert.ok(packaged.includes('cmp "$RUNNER_TEMP/maven-release/cn/gmkit/$module/$VERSION/$jar" "packages/java/$module/target/$jar"'))
+  assert.ok(packaged.includes('cp "packages/java/$module/target/$jar" "$RUNNER_TEMP/candidate/$jar"'))
+  assert.ok(packaged.includes('sha256sum "$RUNNER_TEMP/candidate/$jar"'))
+  assert.ok(central.includes('cmp "$RUNNER_TEMP/signed-maven-release/cn/gmkit/$module/$version/$module-$version.jar" "$jar"'))
+  assert.ok(central.includes('sha256sum "$jar" "packages/java/$module/target/$module-$version-sources.jar"'))
   for (const os of ['ubuntu-24.04', 'ubuntu-24.04-arm', 'macos-15-intel', 'macos-latest', 'windows-2022']) {
     assert.ok(smoke.includes(os))
   }
   for (const jdk of ['8', '17', '21', '25']) assert.ok(smoke.includes(`'${jdk}'`))
   assert.match(smoke, /--candidate candidate --summary release-summary[\s\S]*?--source-commit "\$GITHUB_SHA"[\s\S]*?test-compile[\s\S]*?matrix\.java[\s\S]*?test-sm9-packaged\.mjs --java-only --dir candidate/u)
+  assert.ok(smoke.includes('test-java-packaged.mjs --dir candidate --version "${{ needs.verify-release.outputs.version }}"'))
   assert.match(central, /needs:[\s\S]*?- test-packaged-runtime[\s\S]*?environment: maven-central/u)
-  assert.match(central, /--require-signatures[\s\S]*?test "\$actual_sm9_sha" = "\$expected_sm9_sha"[\s\S]*?-Prelease,central-publish[\s\S]*?sha256sum -c/u)
+  assert.match(central, /--require-signatures[\s\S]*?test "\$\(sha256sum "\$jar".*? = "\$expected"[\s\S]*?audited-jars\.sha256[\s\S]*?-Prelease,central-publish[\s\S]*?sha256sum -c/u)
   assert.doesNotMatch(central, /-Dgpg\.skip/u)
 })
 
@@ -89,18 +90,30 @@ test('smoke accepts only the release version, source revision and exact candidat
   const dir = join(summary, 'candidate')
   await mkdir(dir)
   const revision = 'd'.repeat(40)
-  const jar = join(dir, 'gmkit-sm9-1.2.3.jar')
   await writeFile(join(summary, 'source.commit'), revision + '\n')
-  await writeFile(join(summary, 'gmkit-sm9-candidate.sha256'),
-    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')
-  await writeFile(jar, 'abc')
-  await verifyCandidate(dir, summary, '1.2.3', revision)
-  await assert.rejects(verifyCandidate(dir, summary, '1.2.4', revision), /exactly one candidate/u)
+  for (const name of javaModules) {
+    const hash = createHash('sha256').update(name).digest('hex')
+    await writeFile(join(summary, `${name}-candidate.sha256`), hash + '\n')
+    await writeFile(join(dir, `${name}-1.2.3.jar`), name)
+  }
+  const verify = () => verifyCandidate(dir, summary, '1.2.3', revision)
+  await verify()
+  await assert.rejects(verifyCandidate(dir, summary, '1.2.4', revision), /exactly the candidate JARs/u)
   await assert.rejects(verifyCandidate(dir, summary, '1.2.3', 'e'.repeat(40)), /source mismatch/u)
-  await writeFile(jar, 'abcd')
-  await assert.rejects(verifyCandidate(dir, summary, '1.2.3', revision), /SHA-256 mismatch/u)
+  for (const name of javaModules) {
+    const jar = join(dir, `${name}-1.2.3.jar`)
+    await writeFile(jar, 'changed')
+    await assert.rejects(verify(), /SHA-256 mismatch/u)
+    await rm(jar)
+    await assert.rejects(verify(), /exactly the candidate JARs/u)
+    const stale = join(dir, `${name}-1.2.2.jar`)
+    await writeFile(stale, name)
+    await assert.rejects(verify(), /exactly the candidate JARs/u)
+    await rm(stale)
+    await writeFile(jar, name)
+  }
   await writeFile(join(dir, 'extra.jar'), 'abc')
-  await assert.rejects(verifyCandidate(dir, summary, '1.2.3', revision), /exactly one candidate/u)
+  await assert.rejects(verify(), /exactly the candidate JARs/u)
 })
 
 test('published POMs must inherit BC and keep the message dependencies and BOM in lockstep', async t => {

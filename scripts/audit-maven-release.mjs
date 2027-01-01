@@ -79,11 +79,16 @@ async function verifyRuntimeJar(jarFile, label, requiredEntries) {
       throw new Error(`${label} 发布 JAR 缺少必需的条目：${requiredEntry}`)
     }
   }
-  if (label === 'gmkit-sm9' || label === 'gmkit-message') checkJavaOnly(listing, label)
-  if (label === 'gmkit-sm9') {
+  if (label === 'gmkit-sm9' || label === 'gmkit-message') {
+    checkJavaOnly(listing, label)
     const moduleInfo = execFileSync('jar', ['--describe-module', '--file', jarFile, '--release', '9'], { encoding: 'utf8' })
-    if (!/^requires org\.bouncycastle\.provider\s*$/mu.test(moduleInfo)) {
-      throw new Error('SM9 module must require org.bouncycastle.provider')
+    const directives = moduleInfo.split(/\r?\n/u).map(line => line.trim())
+    const required = ['requires org.bouncycastle.provider']
+    if (label === 'gmkit-message') {
+      required.push('exports cn.gmkit.message', 'requires cn.gmkit transitive', 'requires cn.gmkit.sm9 transitive')
+    }
+    for (const directive of required) {
+      if (!directives.includes(directive)) throw new Error(`${label} missing JPMS directive: ${directive}`)
     }
   }
   const leakedJava = listing.filter((entry) => entry.endsWith('.java'))
@@ -152,18 +157,21 @@ export function checkJavaOnly(listing, label) {
   }
 }
 
-// The smoke test must see exactly the JAR whose bytes will be checked again before Central.
+// The smoke test must see exactly the JARs whose bytes will be checked again before Central.
 export async function verifyCandidate(directory, summary, version, sourceCommit) {
-  const name = `gmkit-sm9-${version}.jar`
+  const names = javaModules.map(name => `${name}-${version}.jar`)
   const files = await readdir(directory, { withFileTypes: true })
-  if (files.length !== 1 || !files[0].isFile() || files[0].name !== name) {
-    throw new Error(`Expected exactly one candidate: ${name}`)
+  if (files.length !== names.length || files.some(file => !file.isFile() || !names.includes(file.name))) {
+    throw new Error(`Expected exactly the candidate JARs: ${names.join(', ')}`)
   }
   const revision = await readFile(join(summary, 'source.commit'), 'utf8')
-  if (revision.trim() !== sourceCommit) throw new Error('SM9 candidate source mismatch')
-  const expected = await readFile(join(summary, 'gmkit-sm9-candidate.sha256'), 'utf8')
-  const actual = createHash('sha256').update(await readFile(join(directory, name))).digest('hex')
-  if (actual !== expected.trim()) throw new Error('SM9 candidate SHA-256 mismatch')
+  if (revision.trim() !== sourceCommit) throw new Error('Java candidate source mismatch')
+  for (const module of javaModules) {
+    const expected = await readFile(join(summary, `${module}-candidate.sha256`), 'utf8')
+    const jar = await readFile(join(directory, `${module}-${version}.jar`))
+    const actual = createHash('sha256').update(jar).digest('hex')
+    if (actual !== expected.trim()) throw new Error(`${module} candidate SHA-256 mismatch`)
+  }
 }
 
 async function main() {
@@ -234,10 +242,12 @@ async function main() {
   const messageTypes = ['GmMessage', 'Envelopes', 'Signatures', 'AgreementInfo']
   await verifyRuntimeJar(join(groupDir, 'gmkit-message', version, `gmkit-message-${version}.jar`), 'gmkit-message', [
     'META-INF/LICENSE',
+    'META-INF/versions/9/module-info.class',
     ...messageTypes.map(name => `cn/gmkit/message/${name}.class`),
   ])
   await verifySourcesJar(join(groupDir, 'gmkit-message', version, `gmkit-message-${version}-sources.jar`), 'gmkit-message', [
     'META-INF/LICENSE',
+    'META-INF/versions/9/module-info.java',
     ...messageTypes.map(name => `cn/gmkit/message/${name}.java`),
   ])
 
