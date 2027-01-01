@@ -39,6 +39,10 @@ on:
       deploy:
         required: true
         type: boolean
+      require_packages:
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       deploy:
@@ -137,12 +141,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # A main push may precede publication. Explicit deploys must wait or fail.
+      # A main push or the first half of a dual release may precede sibling publication.
+      # Explicit manual workflow_dispatch deploys must wait or fail.
       - name: Check published npm and Maven artifacts
         id: packages
         if: github.event_name == 'push' || inputs.deploy
         env:
-          DOCS_DEPLOY_REQUIRED: ${{ inputs.deploy || false }}
+          DOCS_DEPLOY_REQUIRED: ${{ (github.event_name == 'workflow_dispatch' && inputs.deploy) || (github.event_name == 'workflow_call' && inputs.deploy && inputs.require_packages) }}
         run: node .github/scripts/check-docs-packages.mjs
 
   deploy:

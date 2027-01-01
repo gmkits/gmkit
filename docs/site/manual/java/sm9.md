@@ -77,9 +77,9 @@ Java 用四种句柄表示下面六类密钥材料。每个主密钥句柄既可
 
 ## 端到端样例
 
-下面的测试展示平台检查、KGC 派生、加密 PEM 导入导出、签名验签、错误身份、旧入口 IBE 的 255 字节上限和流式签名。所有句柄均由 try-with-resources 关闭。
+下面的测试展示后端检查、KGC 派生、加密 PEM 导入导出、签名验签、错误身份、旧入口 IBE 的 255 字节上限和流式签名。所有句柄均由 try-with-resources 关闭。
 
-<!-- code-sample id="manual-java-sm9" steps="检查平台|准备参数|生成签名 KGC 主密钥|派生签名身份私钥|导入签名材料|SM9 签名|SM9 验签|验签失败断言|生成加密 KGC 主密钥|导入加密材料|SM9 IBE 加密|SM9 IBE 解密|身份失败断言|长度失败断言|流式 SM9 签名" -->
+<!-- code-sample id="manual-java-sm9" steps="检查后端|准备参数|生成签名 KGC 主密钥|派生签名身份私钥|导入签名材料|SM9 签名|SM9 验签|验签失败断言|生成加密 KGC 主密钥|导入加密材料|SM9 IBE 加密|SM9 IBE 解密|身份失败断言|长度失败断言|流式 SM9 签名" -->
 ```java
 <!-- @include: ../../../../packages/java/gmkit-sm9/src/test/java/cn/gmkit/sm9/ManualJavaSm9UserGuideTest.java#manual-java-sm9 -->
 ```

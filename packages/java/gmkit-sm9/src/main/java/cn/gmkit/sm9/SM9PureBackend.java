@@ -1,9 +1,9 @@
 package cn.gmkit.sm9;
 
+import cn.gmkit.sm9.SM9Der.DerReader;
 import cn.gmkit.sm9.SM9PureMath.Fp12;
 import cn.gmkit.sm9.SM9PureMath.G1Point;
 import cn.gmkit.sm9.SM9PureMath.G2Point;
-import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
 import org.bouncycastle.crypto.digests.SM3Digest;
 import org.bouncycastle.util.BigIntegers;
 
@@ -96,9 +96,10 @@ final class SM9PureBackend implements SM9Backend {
         final G2Point ppubs;
         private volatile Fp12 cachedG;
 
-        SignKeyState(G1Point ds, G2Point ppubs) {
+        SignKeyState(G1Point ds, G2Point ppubs, Fp12 cachedG) {
             this.ds = ds;
             this.ppubs = ppubs;
+            this.cachedG = cachedG;
         }
 
         Fp12 pairingG() {
@@ -148,14 +149,26 @@ final class SM9PureBackend implements SM9Backend {
     private static final class EncKeyState {
         volatile G2Point de;
         final G1Point ppube;
+        private volatile Fp12 cachedG;
 
-        EncKeyState(G2Point de, G1Point ppube) {
+        EncKeyState(G2Point de, G1Point ppube, Fp12 cachedG) {
             this.de = de;
             this.ppube = ppube;
+            this.cachedG = cachedG;
+        }
+
+        Fp12 pairingG() {
+            Fp12 g = cachedG;
+            if (g == null) {
+                g = SM9PureMath.pairing(SM9PureMath.P2, ppube);
+                cachedG = g;
+            }
+            return g;
         }
 
         void wipe() {
             de = null;
+            cachedG = null;
         }
     }
 
@@ -411,7 +424,7 @@ final class SM9PureBackend implements SM9Backend {
         BigInteger t2 = BigIntegers.modMult(SM9PureMath.N, ks, BigIntegers.modOddInverse(SM9PureMath.N, t1));
         G1Point ds = SM9PureMath.P1.mul(t2);
         long h = nextHandle.incrementAndGet();
-        signKeys.put(Long.valueOf(h), new SignKeyState(ds, state.ppubs));
+        signKeys.put(Long.valueOf(h), new SignKeyState(ds, state.ppubs, state.cachedG));
         return h;
     }
 
@@ -486,7 +499,7 @@ final class SM9PureBackend implements SM9Backend {
                 return 0L;
             }
             long h = nextHandle.incrementAndGet();
-            signKeys.put(Long.valueOf(h), new SignKeyState(ds, ppubs));
+            signKeys.put(Long.valueOf(h), new SignKeyState(ds, ppubs, null));
             return h;
         } catch (IOException ex) {
             return 0L;
@@ -793,7 +806,7 @@ final class SM9PureBackend implements SM9Backend {
         BigInteger t2 = BigIntegers.modMult(SM9PureMath.N, ke, BigIntegers.modOddInverse(SM9PureMath.N, t1));
         G2Point de = SM9PureMath.P2.mul(t2);
         long h = nextHandle.incrementAndGet();
-        encKeys.put(Long.valueOf(h), new EncKeyState(de, state.ppube));
+        encKeys.put(Long.valueOf(h), new EncKeyState(de, state.ppube, state.cachedG));
         return h;
     }
 
@@ -868,7 +881,7 @@ final class SM9PureBackend implements SM9Backend {
                 return 0L;
             }
             long h = nextHandle.incrementAndGet();
-            encKeys.put(Long.valueOf(h), new EncKeyState(de, ppube));
+            encKeys.put(Long.valueOf(h), new EncKeyState(de, ppube, null));
             return h;
         } catch (IOException ex) {
             return 0L;
@@ -1033,7 +1046,7 @@ final class SM9PureBackend implements SM9Backend {
             return 0L;
         }
         BigInteger r = randomScalar();
-        SM9PureExchange session = new SM9PureExchange(self.clone(), peerId, state.ppube, de, r, q.mul(r), len,
+        SM9PureExchange session = new SM9PureExchange(self.clone(), peerId, state.pairingG(), de, r, q.mul(r), len,
             (flags & RESPONDER) != 0, (flags & CONFIRM) != 0, (flags & COMPRESSED) != 0);
         long h = nextHandle.incrementAndGet();
         exchanges.put(h, session);

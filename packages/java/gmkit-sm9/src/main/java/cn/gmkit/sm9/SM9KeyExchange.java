@@ -46,26 +46,31 @@ public final class SM9KeyExchange implements AutoCloseable {
      * @throws SM9Exception 输入、状态或确认值无效
      */
     public synchronized byte[] receive(byte[] peerPoint, byte[] s1) {
+        boolean ok = false;
         try {
             require(!received);
-            SM9V2.point(peerPoint);
+            SM9V2.pointShape(peerPoint);
             require(s1 != null && s1.length == (initiator && confirm ? 32 : 0));
             byte[] reply = SM9V2.call(22, handle, 0, peerPoint, s1);
             received = true;
             if (confirm && !initiator) {
                 require(reply.length == 32);
+                ok = true;
                 return reply;
             }
             try {
                 require(reply.length == length + (confirm ? 32 : 0));
                 secret = Arrays.copyOf(reply, length);
-                return Arrays.copyOfRange(reply, length, reply.length);
+                byte[] out = Arrays.copyOfRange(reply, length, reply.length);
+                ok = true;
+                return out;
             } finally {
                 Arrays.fill(reply, (byte) 0);
             }
-        } catch (RuntimeException ex) {
-            close();
-            throw ex;
+        } finally {
+            if (!ok) {
+                closeQuietly();
+            }
         }
     }
 
@@ -75,13 +80,24 @@ public final class SM9KeyExchange implements AutoCloseable {
      * @throws SM9Exception 状态或确认值无效
      */
     public synchronized void confirm(byte[] s2) {
+        boolean ok = false;
         try {
             require(confirmedResponder() && s2 != null && s2.length == 32);
             secret = SM9V2.call(23, handle, 0, s2, SM9V2.EMPTY);
             require(secret.length == length);
-        } catch (RuntimeException ex) {
+            ok = true;
+        } finally {
+            if (!ok) {
+                closeQuietly();
+            }
+        }
+    }
+
+    private void closeQuietly() {
+        try {
             close();
-            throw ex;
+        } catch (Throwable ignored) {
+            // 保留原始失败异常。
         }
     }
 

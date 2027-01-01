@@ -152,4 +152,48 @@ class SM9V2Test {
             }
         }
     }
+
+    @Test
+    void keyPackageValidatesCurveMembershipAndExchangeReusesCachedPairing() {
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+             SM9EncKey aliceExtracted = master.extractKey("Alice");
+             SM9EncKey bobExtracted = master.extractKey("Bob");
+             SM9EncKey aliceReloaded = SM9EncKey.fromEncryptedPem("pass", aliceExtracted.toEncryptedPem("pass"), "Alice");
+             SM9EncKey bobReloaded = SM9EncKey.fromEncryptedPem("pass", bobExtracted.toEncryptedPem("pass"), "Bob")) {
+            try (Sm9KemEncapsulation uncompressed = SM9.kemEncapsulate(master, "Bob", 32, false)) {
+                byte[] offCurveUncompressed = uncompressed.ciphertextBytes();
+                offCurveUncompressed[offCurveUncompressed.length - 1] ^= 1;
+                assertThrows(SM9Exception.class, () -> SM9KeyPackage.toDer(offCurveUncompressed));
+                byte[] badDer = uncompressed.ciphertextDer();
+                badDer[badDer.length - 1] ^= 1;
+                assertThrows(SM9Exception.class, () -> SM9KeyPackage.fromDer(badDer));
+                byte[] badArchive = SM9KeyPackage.encode(uncompressed);
+                badArchive[badArchive.length - 1] ^= 1;
+                assertThrows(SM9Exception.class, () -> SM9KeyPackage.decode(badArchive));
+            }
+            byte[] outOfFieldCompressed = new byte[33];
+            Arrays.fill(outOfFieldCompressed, (byte) 0xFF);
+            outOfFieldCompressed[0] = 0x02;
+            assertThrows(SM9Exception.class, () -> SM9KeyPackage.toDer(outOfFieldCompressed));
+
+            byte[] nonResidueCompressed = new byte[33];
+            nonResidueCompressed[0] = 0x02;
+            nonResidueCompressed[32] = 0x01; // x = 1 => x^3 + 5 = 6, non-residue over SM9 Fp
+            assertThrows(SM9Exception.class, () -> SM9KeyPackage.toDer(nonResidueCompressed));
+
+            for (SM9EncKey[] pair : new SM9EncKey[][]{
+                    {aliceExtracted, bobExtracted},
+                    {aliceReloaded, bobReloaded},
+                    {aliceReloaded, bobReloaded}}) {
+                try (SM9KeyExchange a = SM9.keyExchange(pair[0], "Bob", true, 32, false, true);
+                     SM9KeyExchange b = SM9.keyExchange(pair[1], "Alice", false, 32, false, true)) {
+                    byte[] ra = a.publicPoint();
+                    byte[] rb = b.publicPoint();
+                    assertEquals(0, b.receive(ra, EMPTY).length);
+                    assertEquals(0, a.receive(rb, EMPTY).length);
+                    assertArrayEquals(a.keyBytes(), b.keyBytes());
+                }
+            }
+        }
+    }
 }

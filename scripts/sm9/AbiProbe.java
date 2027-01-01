@@ -44,6 +44,27 @@ public final class AbiProbe {
                 throw new AssertionError("v1 accepted KEM");
             }
         }
+        if (args.length == 2 && backend.nativeAbiVersion() == 2) {
+            try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+                 SM9EncKey alice = master.extractKey("Alice");
+                 SM9EncKey bob = master.extractKey("Bob");
+                 Sm9KemEncapsulation kem = SM9.kemEncapsulate(master, "Bob", 32, true);
+                 Sm9KemEncapsulation decoded = SM9KeyPackage.decode(SM9KeyPackage.encode(kem));
+                 SM9KeyExchange a = SM9.keyExchange(alice, "Bob", true, 32, true, true);
+                 SM9KeyExchange b = SM9.keyExchange(bob, "Alice", false, 32, true, false)) {
+                if (!java.util.Arrays.equals(decoded.keyBytes(), SM9.kemDecapsulate(bob, kem.ciphertextBytes(), 32))) {
+                    throw new AssertionError("v2 native KEM round-trip failed");
+                }
+                byte[] ra = a.publicPoint();
+                byte[] rb = b.publicPoint();
+                byte[] s1 = b.receive(ra, new byte[0]);
+                byte[] s2 = a.receive(rb, s1);
+                b.confirm(s2);
+                if (!java.util.Arrays.equals(a.keyBytes(), b.keyBytes())) {
+                    throw new AssertionError("v2 native key exchange failed");
+                }
+            }
+        }
         if (args.length > 2) {
             if ("fallback".equals(args[2])) {
                 Throwable error = backend.loadError();

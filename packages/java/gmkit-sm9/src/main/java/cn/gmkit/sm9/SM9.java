@@ -269,7 +269,7 @@ public final class SM9 {
             try {
                 if (data.length != n + keyLengthBytes) throw new SM9Exception("Invalid KEM output");
                 secret = java.util.Arrays.copyOfRange(data, n, data.length);
-                return new Sm9KemEncapsulation(java.util.Arrays.copyOf(data, n), secret);
+                return new Sm9KemEncapsulation(java.util.Arrays.copyOf(data, n), secret, true);
             } finally {
                 java.util.Arrays.fill(data, (byte) 0);
                 if (secret != null) java.util.Arrays.fill(secret, (byte) 0);
@@ -289,7 +289,7 @@ public final class SM9 {
      */
     public static byte[] kemDecapsulate(SM9EncKey key, byte[] raw, int keyLengthBytes) {
         SM9Checks.requireNonNull(key, "key");
-        SM9V2.point(raw);
+        SM9V2.pointShape(raw);
         key.readLock().lock();
         try {
             return SM9V2.call(13, key.handleLocked(), SM9V2.length(keyLengthBytes), SM9V2.id(key.getId()), raw);

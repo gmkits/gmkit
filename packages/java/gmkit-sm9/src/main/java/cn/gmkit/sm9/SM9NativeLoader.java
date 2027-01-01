@@ -309,11 +309,14 @@ final class SM9NativeLoader {
 
     private static Path[] extractVerifiedBundledPair(String tempPrefix) {
         Set<String> platforms = declaredPlatforms();
+        Map<String, String> hashes = platforms == null ? null : loadHashManifest();
+        if (platforms == null && hasResource(HASH_MANIFEST)) {
+            throw new SM9Exception("Missing SM9 bundle metadata");
+        }
         String platform = detectPlatform();
         String bridge = bridgeLibFileName();
         String bridgeResource = RESOURCE_ROOT + "/" + platform + "/" + bridge;
 
-        Map<String, String> hashes = platforms == null ? null : loadHashManifest();
         if (platforms != null && !platforms.contains(platform)) {
             String prefix = RESOURCE_ROOT + "/" + platform + "/";
             if (hasResource(bridgeResource) || hashes.keySet().stream().anyMatch(name -> name.startsWith(prefix))) {

@@ -1,10 +1,17 @@
 package cn.gmkit.sm9;
 
+import java.math.BigInteger;
 import java.util.Arrays;
 
 /** Shared validation, encoding and v2 handle dispatch. */
 final class SM9V2 {
     static final byte[] EMPTY = new byte[0];
+
+    private static final BigInteger G1_P = new BigInteger(
+        "b640000002a3a6f1d603ab4ff58ec74521f2934b1a7aeedbe56f9b27e351457d", 16);
+    private static final BigInteger THREE = BigInteger.valueOf(3L);
+    private static final BigInteger FIVE = BigInteger.valueOf(5L);
+    private static final BigInteger EULER_EXP = G1_P.subtract(BigInteger.ONE).shiftRight(1);
 
     private SM9V2() {}
 
@@ -24,8 +31,32 @@ final class SM9V2 {
         return n;
     }
 
+    // 仅校验 33/65 字节 G1 裸点包头与长度，把实际曲线开方与解码留给当前激活后端单次完成。
+    static void pointShape(byte[] raw) {
+        if (raw == null
+                || !((raw.length == 33 && (raw[0] == 2 || raw[0] == 3))
+                    || (raw.length == 65 && raw[0] == 4))) {
+            throw new SM9Exception("Invalid G1 point");
+        }
+    }
+
+    // 离线 DER 编解码（不经过后端句柄）使用的零第三方依赖 G1 曲线点校验。
     static void point(byte[] raw) {
-        if (SM9PureMath.G1Point.fromOctets(raw) == null) throw new SM9Exception("Invalid G1 point");
+        pointShape(raw);
+        BigInteger x = new BigInteger(1, Arrays.copyOfRange(raw, 1, 33));
+        if (x.compareTo(G1_P) >= 0) throw new SM9Exception("Invalid G1 point");
+        BigInteger rhs = x.modPow(THREE, G1_P).add(FIVE).mod(G1_P);
+        if (raw.length == 65) {
+            BigInteger y = new BigInteger(1, Arrays.copyOfRange(raw, 33, 65));
+            if (y.compareTo(G1_P) >= 0 || !y.multiply(y).mod(G1_P).equals(rhs)) {
+                throw new SM9Exception("Invalid G1 point");
+            }
+            return;
+        }
+        boolean onCurve = rhs.signum() == 0
+            ? raw[0] == 2
+            : BigInteger.ONE.equals(rhs.modPow(EULER_EXP, G1_P));
+        if (!onCurve) throw new SM9Exception("Invalid G1 point");
     }
 
     static long open(int op, long handle, int flags, byte[] a, byte[] b) {

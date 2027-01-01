@@ -81,11 +81,17 @@ withPeer(({ dir }) => {
   const systemPath = '-Djava.library.path=' + join(system, 'native', platformId)
   const noSystem = '-Djava.library.path=' + classes
   const tiers = [[base, 'JNI'], [cp, 'FFM']]
+  const noBcTiers = [[classes, 'JNI'], [[join(classes, 'META-INF/versions/22'), classes].join(delimiter), 'FFM']]
   for (const [classpath, native] of tiers) {
     // A Java-only JAR must ignore a system library until explicitly requested.
     const args = ['--enable-native-access=ALL-UNNAMED', systemPath, '-cp', classpath]
     run('java', [...args, name, 'true/0/2', 'Pure-Java'])
     run('java', [...args, '-Dgmkit.sm9.requireNative=true', name, 'true/2/2', native])
+  }
+  for (const [classpath, native] of noBcTiers) {
+    // Explicit JNI/FFM v2 KEM, key exchange and SM9KeyPackage must work even without bcprov on the classpath.
+    run('java', ['--enable-native-access=ALL-UNNAMED', systemPath, '-Dgmkit.sm9.requireNative=true',
+      '-cp', classpath, name, 'true/2/2', native])
   }
   writeFileSync(join(meta, 'sm9-native.properties'), metadata + other + '\n')
   mkdirSync(join(classes, 'native', other), { recursive: true })

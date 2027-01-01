@@ -45,7 +45,7 @@ java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.11.0.jar \
   -jvmArgs '-Dgmkit.sm9.backend=pure' -rf json -rff sm9-jmh.json
 ```
 
-签名、验签和封装在同一句柄再次使用公开配对值时启用 BC 的固定底数预计算。每个已建表的配对值约占 24 KiB，首次调用和密钥交换中的临时值使用通用路径。预热后的基准不代表首次调用延迟。JVM 会按版本加载适用的类，实际性能仍取决于 CPU、JIT 和负载。JDK 版本本身不能证明启用了 SM9 专用硬件指令。
+签名、验签、封装及复用解密私钥的密钥交换在再次使用公开配对值时启用 BC 的固定底数预计算。每个已建表的公开配对值约占 24 KiB，首次调用和密钥交换中的临时配对值使用通用路径。预热后的基准不代表首次调用延迟。JVM 会按版本加载适用的类，实际性能仍取决于 CPU、JIT 和负载。JDK 版本本身不能证明启用了 SM9 专用硬件指令。
 
 ## 子包划分
 

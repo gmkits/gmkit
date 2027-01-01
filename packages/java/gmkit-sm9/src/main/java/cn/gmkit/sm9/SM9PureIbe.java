@@ -2,7 +2,7 @@ package cn.gmkit.sm9;
 
 import org.bouncycastle.crypto.digests.SM3Digest;
 
-import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
+import cn.gmkit.sm9.SM9Der.DerReader;
 
 import java.io.IOException;
 import java.security.MessageDigest;

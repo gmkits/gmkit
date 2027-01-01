@@ -49,7 +49,7 @@ const examples = [
       'gmkit-sm9',
       // Java 文档示例使用标准 BC 后端，另由可选原生构建验证 JNI 和 FFM。
       '-Dgmkit.sm9.backend=pure',
-      '-Dtest=SM9NativeAvailableTest,SM9PublicVectorsTest,SM9ZeroWarningProcessTest',
+      '-Dtest=SM9NativeAvailableTest,SM9PublicVectorsTest,SM9ZeroWarningProcessTest,ManualJavaSm9UserGuideTest,SM9ManualExamplesTest,SM9KeyPemTest',
       'test',
     ]),
     cwd: path.join(repoRoot, 'packages', 'java'),

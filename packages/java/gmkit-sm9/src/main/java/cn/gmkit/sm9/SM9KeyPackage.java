@@ -2,7 +2,7 @@ package cn.gmkit.sm9;
 
 import java.io.IOException;
 import java.util.Arrays;
-import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
+import cn.gmkit.sm9.SM9Der.DerReader;
 
 /** KEM 的 DER 编解码。完整 SM9KeyPackage 含明文密钥，只能在受保护的本地环境中使用。 */
 public final class SM9KeyPackage {
@@ -16,7 +16,7 @@ public final class SM9KeyPackage {
      */
     public static byte[] toDer(byte[] raw) {
         SM9V2.point(raw);
-        return SM9PurePrimitives.derBitOctets(raw);
+        return SM9Der.derBitOctets(raw);
     }
 
     /**
@@ -46,9 +46,9 @@ public final class SM9KeyPackage {
      */
     public static byte[] encode(Sm9KemEncapsulation result) {
         byte[] key = SM9Checks.requireNonNull(result, "result").keyBytes();
-        byte[] encoded = SM9PurePrimitives.derOctetString(key);
+        byte[] encoded = SM9Der.derOctetString(key);
         try {
-            return SM9PurePrimitives.derSeq(encoded, result.ciphertextDer());
+            return SM9Der.derSeq(encoded, result.ciphertextDer());
         } finally {
             Arrays.fill(key, (byte) 0);
             Arrays.fill(encoded, (byte) 0);

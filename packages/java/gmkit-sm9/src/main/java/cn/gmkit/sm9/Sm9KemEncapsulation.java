@@ -8,7 +8,15 @@ public final class Sm9KemEncapsulation implements AutoCloseable {
     private byte[] key;
 
     Sm9KemEncapsulation(byte[] point, byte[] secret) {
-        SM9V2.point(point);
+        this(point, secret, false);
+    }
+
+    Sm9KemEncapsulation(byte[] point, byte[] secret, boolean trustedBackendOutput) {
+        if (trustedBackendOutput) {
+            SM9V2.pointShape(point);
+        } else {
+            SM9V2.point(point);
+        }
         SM9V2.length(secret.length);
         ciphertext = point.clone();
         key = secret.clone();
@@ -34,7 +42,7 @@ public final class Sm9KemEncapsulation implements AutoCloseable {
      * 显式编码为 SM9KeyBlob1。
      * @return 只包含密文点的 DER BIT STRING
      */
-    public byte[] ciphertextDer() { return SM9PurePrimitives.derBitOctets(ciphertext); }
+    public byte[] ciphertextDer() { return SM9Der.derBitOctets(ciphertext); }
 
     /** 擦除本地密钥，可重复调用。 */
     @Override

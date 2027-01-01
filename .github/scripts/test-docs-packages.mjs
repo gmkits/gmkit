@@ -17,6 +17,34 @@ test('the npm tarball, both Maven modules and both POM-only artifacts are requir
     assert.equal(urls.includes(`${base}.jar`), ['gmkit', 'gmkit-sm9'].includes(name));
   }
   assert.throws(() => packageUrls({ packages: [] }), /invalid java/);
+  assert.deepEqual(
+    packageUrls(null, { target: 'typescript', version: '1.0.0' }),
+    ['https://registry.npmjs.org/gmkitx/-/gmkitx-1.0.0.tgz'],
+  );
+  assert.equal(packageUrls(null, { target: 'java', version: '0.10.4' }).length, 6);
+  assert.ok(packageUrls(null, { target: 'java', version: '0.10.4' }).every(url => url.includes('/0.10.4/')));
+  assert.throws(() => packageUrls(catalog, { version: '0.11.0' }), /requires --target/);
+  assert.throws(() => packageUrls(catalog, { target: 'rust', version: '0.11.0' }), /Unknown package target/);
+});
+
+test('single-target snapshot check succeeds during dual release while full catalog soft-skips until sibling is live', async () => {
+  const dualCatalog = { packages: [{ id: 'typescript', version: '1.0.0' }, { id: 'java', version: '1.0.0' }] };
+  let javaLive = false;
+  const request = async url => {
+    if (url.includes('registry.npmjs.org')) return { status: 200 };
+    return { status: javaLive ? 200 : 404 };
+  };
+  assert.equal(
+    await checkPackages(null, { ...quiet, required: true, target: 'typescript', version: '1.0.0', request }),
+    true,
+  );
+  assert.equal(await checkPackages(dualCatalog, { ...quiet, required: false, request }), false);
+  javaLive = true;
+  assert.equal(
+    await checkPackages(null, { ...quiet, required: true, target: 'java', version: '1.0.0', request }),
+    true,
+  );
+  assert.equal(await checkPackages(dualCatalog, { ...quiet, required: false, request }), true);
 });
 
 test('propagation delays retry only pending URLs and allow HTTPS CDN downloads', async () => {
@@ -87,18 +115,19 @@ test('release synchronization follows the verified immutable snapshot, never a d
   }
   const snapshot = await readWorkflow('docs-api-snapshot');
   assert.match(snapshot, /sync_site:[\s\S]*?type: boolean\s+default: false/u);
-  const preflight = snapshot.indexOf('run: node .github/scripts/check-docs-packages.mjs');
+  const preflight = snapshot.indexOf('node .github/scripts/check-docs-packages.mjs');
   assert.ok(preflight > 0 && preflight < snapshot.indexOf('\n  deploy:'));
+  assert.match(snapshot, /--target "\$\{\{ needs\.resolve\.outputs\.target \}\}"[\s\S]*?--version "\$\{\{ steps\.package\.outputs\.version \}\}"/u);
   const site = snapshot.slice(snapshot.indexOf('  sync-site:'));
   assert.match(site, /needs: \[resolve, deploy\]/u);
   for (const check of ['inputs.sync_site', "outputs.mode == 'snapshot'", "outputs.deploy == 'true'",
     "outputs.publish_manifest == 'true'", "needs.deploy.result == 'success'"]) {
     assert.ok(site.includes(check));
   }
-  assert.match(site, /uses: \.\/\.github\/workflows\/docs\.yml\s+with:\s+deploy: true/u);
+  assert.match(site, /uses: \.\/\.github\/workflows\/docs\.yml\s+with:\s+deploy: true\s+require_packages: false/u);
   const docs = await readWorkflow('docs');
-  assert.match(docs, /workflow_call:\s+inputs:\s+deploy:/u);
-  assert.match(docs, /DOCS_DEPLOY_REQUIRED: \$\{\{ inputs\.deploy \|\| false \}\}/u);
+  assert.match(docs, /workflow_call:\s+inputs:\s+deploy:[\s\S]*?require_packages:/u);
+  assert.match(docs, /DOCS_DEPLOY_REQUIRED: \$\{\{ \(github\.event_name == 'workflow_dispatch' && inputs\.deploy\) \|\| \(github\.event_name == 'workflow_call' && inputs\.deploy && inputs\.require_packages\) \}\}/u);
   assert.match(docs, /needs\.build\.outputs\.packages_published == 'true'/u);
   assert.doesNotMatch(docs, /gh workflow run /u);
 });

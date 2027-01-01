@@ -9,6 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
@@ -90,12 +93,28 @@ class SM9NativeLoaderHashTest {
         runFixture(entry(bridgeResource()), false, "Missing SM9 resource", here, false);
     }
 
+    @Test
+    void failsClosedOnDamagedBundleMetadataEvenOnUnsupportedArch() throws Exception {
+        String here = SM9NativeLoader.detectPlatform();
+        runFixture(null, false, "native hash manifest is missing", here, false, true, "-Dos.arch=riscv64");
+        runFixture("invalid entry\n", false, "invalid native hash manifest entry", here, false, true,
+                "-Dos.arch=riscv64");
+        runFixture(entry(bridgeResource()), false, "Missing SM9 bundle metadata", null, false, false,
+                "-Dos.arch=riscv64");
+    }
+
     private void runFixture(String manifest, boolean tamper, String expected) throws Exception {
         runFixture(manifest, tamper, expected, SM9NativeLoader.detectPlatform(), true);
     }
 
     private void runFixture(String manifest, boolean tamper, String expected, String platforms,
                             boolean includeBridge) throws Exception {
+        runFixture(manifest, tamper, expected, platforms, includeBridge, true);
+    }
+
+    private void runFixture(String manifest, boolean tamper, String expected, String platforms,
+                            boolean includeBridge, boolean includeProperties,
+                            String... extraJvmArgs) throws Exception {
         Path jar = directory.resolve("fixture.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
             for (Class<?> type : new Class<?>[] {SM9NativeLoaderHashProbe.class, SM9NativeLoader.class, SM9Messages.class,
@@ -109,9 +128,11 @@ class SM9NativeLoaderHashTest {
                 }
                 output.closeEntry();
             }
-            writeEntry(output, "META-INF/gmkit/sm9-native.properties",
-                    ("bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\nplatforms=" + platforms + "\n")
-                            .getBytes(StandardCharsets.UTF_8));
+            if (includeProperties) {
+                writeEntry(output, "META-INF/gmkit/sm9-native.properties",
+                        ("bundle.format=2\nabi.version=2\nengine=gmkit-sm9-rs\nplatforms=" + platforms + "\n")
+                                .getBytes(StandardCharsets.UTF_8));
+            }
             if (includeBridge) writeEntry(output, bridgeResource(), tamper ? new byte[] {0x01} : CONTENT);
             if (manifest != null) {
                 writeEntry(output, "META-INF/gmkit/sm9-native.sha256", manifest.getBytes(StandardCharsets.UTF_8));
@@ -119,8 +140,14 @@ class SM9NativeLoaderHashTest {
         }
         Path log = directory.resolve("child.log");
         String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
-        ProcessBuilder builder = new ProcessBuilder(java, "-Djava.library.path=" + directory,
-                "-cp", jar.toString(), SM9NativeLoaderHashProbe.class.getName());
+        List<String> command = new ArrayList<String>();
+        command.add(java);
+        command.add("-Djava.library.path=" + directory);
+        command.addAll(Arrays.asList(extraJvmArgs));
+        command.add("-cp");
+        command.add(jar.toString());
+        command.add(SM9NativeLoaderHashProbe.class.getName());
+        ProcessBuilder builder = new ProcessBuilder(command);
         // 隔离外部 Java 参数，防止本机 runtime 或 agent 使损坏资源用例意外成功。
         for (String key : new String[] {"JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"}) {
             builder.environment().remove(key);

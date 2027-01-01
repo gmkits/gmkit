@@ -15,7 +15,7 @@ import static cn.gmkit.sm9.SM9PurePrimitives.sm3Kdf;
 final class SM9PureExchange {
     private final byte[] self;
     private final byte[] peer;
-    private final G1Point master;
+    private final Fp12 publicPairing;
     private final G1Point local;
     private final int len;
     private final boolean responder;
@@ -26,11 +26,11 @@ final class SM9PureExchange {
     private byte[] pendingKey;
     private byte[] expected;
 
-    SM9PureExchange(byte[] self, byte[] peer, G1Point master, G2Point de, BigInteger r, G1Point local,
+    SM9PureExchange(byte[] self, byte[] peer, Fp12 publicPairing, G2Point de, BigInteger r, G1Point local,
                     int len, boolean responder, boolean confirm, boolean compressed) {
         this.self = self;
         this.peer = peer;
-        this.master = master;
+        this.publicPairing = publicPairing;
         this.de = de;
         this.scalar = SM9PureMath.toBytes32(r);
         this.local = local;
@@ -58,7 +58,7 @@ final class SM9PureExchange {
         }
 
         BigInteger r = new BigInteger(1, scalar);
-        Fp12 localPair = SM9PureMath.pairing(SM9PureMath.P2, master).pow(r);
+        Fp12 localPair = publicPairing.powPublicBase(r);
         Fp12 remotePair = SM9PureMath.pairing(de, remote);
         Fp12 shared = remotePair.pow(r);
         de = null;

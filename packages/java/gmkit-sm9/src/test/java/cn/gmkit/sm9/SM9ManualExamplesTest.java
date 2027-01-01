@@ -1,7 +1,6 @@
 package cn.gmkit.sm9;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 import java.nio.charset.StandardCharsets;
 
@@ -11,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 执行官网 SM9 说明书中的句柄生命周期、签名与 IBE 示例。 */
-@EnabledIf("cn.gmkit.sm9.SM9Assumptions#nativeAvailable")
 class SM9ManualExamplesTest {
 
     @Test
@@ -24,7 +22,7 @@ class SM9ManualExamplesTest {
         byte[] changedMessage =
             "order=GMKIT-DEMO-0001&amount=99.00".getBytes(StandardCharsets.UTF_8);
 
-        // 2. 创建 KGC 主密钥并派生身份私钥：所有本地句柄都由 try-with-resources 关闭。
+        // 2. 创建 KGC 主密钥并派生身份私钥：所有密钥句柄都由 try-with-resources 关闭。
         try (SM9SignMasterKey signMaster = SM9.generateSignMasterKey();
              SM9SignKey signKey = signMaster.extractKey(recipientId);
              SM9EncMasterKey encMaster = SM9.generateEncMasterKey();

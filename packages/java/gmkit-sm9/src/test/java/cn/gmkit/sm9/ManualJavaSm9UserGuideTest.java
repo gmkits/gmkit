@@ -2,7 +2,6 @@
 package cn.gmkit.sm9;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
@@ -14,12 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@EnabledIf("cn.gmkit.sm9.SM9Assumptions#nativeAvailable")
 class ManualJavaSm9UserGuideTest {
 
     @Test
     void signsEncryptsAndReloadsPem(@TempDir Path directory) {
-        // 1. 检查平台：执行密码操作前确认本地动态库已加载，并记录版本与平台。
+        // 1. 检查后端：执行密码操作前确认当前 SM9 后端可用，并读取版本与平台标识。
         assertTrue(SM9.isAvailable());
         assertNotNull(SM9.nativeVersion());
         assertNotNull(SM9.nativePlatform());

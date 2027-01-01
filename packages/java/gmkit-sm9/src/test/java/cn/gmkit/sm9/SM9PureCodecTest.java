@@ -2,7 +2,7 @@ package cn.gmkit.sm9;
 
 import cn.gmkit.sm9.SM9PureMath.G1Point;
 import cn.gmkit.sm9.SM9PureMath.G2Point;
-import cn.gmkit.sm9.SM9PurePrimitives.DerReader;
+import cn.gmkit.sm9.SM9Der.DerReader;
 import org.bouncycastle.util.encoders.Hex;
 import org.junit.jupiter.api.Test;
 
