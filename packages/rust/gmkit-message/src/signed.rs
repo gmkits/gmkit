@@ -253,17 +253,6 @@ impl<'a> Info<'a> {
             signature,
         })
     }
-    fn verify(&self, verifier: Verifier<'_>, input: &[u8]) -> Result<()> {
-        let target = if let Some(fields) = &self.attributes {
-            if digest_attr(fields)? != sm3::digest(input) {
-                return Err(Authentication);
-            }
-            fields.as_slice()
-        } else {
-            input
-        };
-        verifier.check(target, self.signature)
-    }
 }
 
 // Keep attached credentials opaque. No key is selected from untrusted input.
@@ -407,12 +396,24 @@ fn verify_all(
     if verifiers.len() != infos.len() {
         return Err(Authentication);
     }
+    // Signers may mix plain content and distinct signed attribute sets.
+    // Only the content digest is shared, and only within this verification.
+    let mut digest = None;
     for signer in infos {
         let verifier = verifiers
             .iter()
             .find(|v| v.subject() == (f, signer.identifier))
             .ok_or(Authentication)?;
-        signer.verify(*verifier, content)?;
+        let target = if let Some(fields) = &signer.attributes {
+            let expected = digest.get_or_insert_with(|| sm3::digest(content));
+            if digest_attr(fields)? != expected.as_slice() {
+                return Err(Authentication);
+            }
+            fields.as_slice()
+        } else {
+            content
+        };
+        verifier.check(target, signer.signature)?;
     }
     Ok(())
 }

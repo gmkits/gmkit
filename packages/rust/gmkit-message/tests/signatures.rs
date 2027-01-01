@@ -1,6 +1,6 @@
 use gmkit::{sm2, sm9};
 use gmkit_message::{
-    Error, Family, Kind, der,
+    ContentInfo, Error, Family, Kind, der,
     envelope::{Receiver, Recipient},
     identity, inspect, oid, read_content,
     signed::*,
@@ -65,10 +65,15 @@ fn check(signers: &[Signer<'_>], verifiers: &[Verifier<'_>], f: Family) {
             assert!(verify(verifiers, &corrupted, external).is_err());
             if attrs {
                 let mut changed = input.clone();
-                let start = changed
-                    .windows(32)
-                    .position(|w| w == gmkit::sm3::digest(msg))
-                    .unwrap();
+                let digest = gmkit::sm3::digest(msg);
+                let offsets: Vec<_> = changed
+                    .windows(digest.len())
+                    .enumerate()
+                    .filter_map(|(i, bytes)| (bytes == digest).then_some(i))
+                    .collect();
+                assert_eq!(offsets.len(), signers.len());
+                // The last signer's attribute must be checked even after the first digest matched.
+                let start = *offsets.last().unwrap();
                 changed[start] ^= 1;
                 assert_eq!(
                     verify(verifiers, &changed, external),
@@ -85,6 +90,43 @@ fn check(signers: &[Signer<'_>], verifiers: &[Verifier<'_>], f: Family) {
         }
     }
     assert!(sign(&[signers[0], signers[0]], msg, false, true).is_err());
+}
+
+// The high-level builder applies one attribute choice to every signer.
+// Combine two single-signer encodings to exercise mixed inputs from peers.
+fn check_mixed_attributes(
+    signers: &[Signer<'_>],
+    verifiers: &[Verifier<'_>],
+) -> gmkit_message::Result<()> {
+    fn split(der: &[u8]) -> gmkit_message::Result<(&[u8], &[u8])> {
+        let body = ContentInfo::parse(der)?.body.unwrap();
+        let mut fields = der::Reader::new(der::Reader::new(body).take(0x30)?);
+        let all = fields.rest();
+        fields.full(2)?; // version
+        fields.full(0x31)?; // digestAlgorithms
+        fields.full(0x30)?; // encapContentInfo
+        let prefix = &all[..all.len() - fields.rest().len()];
+        Ok((prefix, fields.take(0x31)?))
+    }
+
+    let data = b"mixed signers";
+    let plain = sign(&signers[..1], data, true, false)?;
+    let attributed = sign(&signers[1..], data, true, true)?;
+    let (prefix, a) = split(&plain)?;
+    let (other, b) = split(&attributed)?;
+    assert_eq!(prefix, other);
+    let body = der::seq(&[prefix, &der::set(&[a, b])?])?;
+    let combined = ContentInfo {
+        body: Some(&body),
+        ..ContentInfo::parse(&plain)?
+    }
+    .encode()?;
+    assert_eq!(verify(verifiers, &combined, Some(data))?, data);
+    assert_eq!(
+        verify(verifiers, &combined, Some(b"other")),
+        Err(Error::Authentication)
+    );
+    Ok(())
 }
 
 #[test]
@@ -119,6 +161,7 @@ fn sm2_signers() {
         },
     ];
     check(&signers, &verifiers, Family::Sm2);
+    check_mixed_attributes(&signers, &verifiers).unwrap();
     let encoded = sign_sm2(&a, b"", &ia, b"hello", false, true).unwrap();
     verify_sm2(&ap, b"", &ia, &encoded, None).unwrap();
     assert_eq!(

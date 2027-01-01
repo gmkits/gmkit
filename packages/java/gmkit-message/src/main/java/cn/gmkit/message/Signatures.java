@@ -48,14 +48,21 @@ public final class Signatures {
 
     static ASN1Set signerSet(Profile profile, byte[] input, boolean signedAttrs, Signer[] signers) {
         require(signers.length > 0 && signers.length <= 256, "signer count");
+        Signer[] expected = signers.clone();
         Set<MessageIdentity> seen = new HashSet<>();
         long size = 0;
-        ASN1EncodableVector infos = new ASN1EncodableVector();
-        for (Signer signer : signers) {
+        for (Signer signer : expected) {
             require(signer.identity.profile() == profile && seen.add(signer.identity), "signer identity");
             size += signer.identity.encoded().length;
             require(size <= MAX_BYTES, "signer list size");
-            infos.add(info(signer, input, signedAttrs));
+        }
+        // 本次签发的 messageDigest 属性相同，每位签名者仍独立签名。
+        ASN1Set attrs = signedAttrs
+                ? new DERSet(seq(oid(MESSAGE_DIGEST), new DERSet(octets(sm3(input))))) : null;
+        byte[] target = attrs == null ? input : encode(attrs);
+        ASN1EncodableVector infos = new ASN1EncodableVector();
+        for (Signer signer : expected) {
+            infos.add(info(signer, target, attrs));
         }
         return new DERSet(infos);
     }
@@ -68,19 +75,17 @@ public final class Signatures {
         return profile == Profile.SM2 ? GmOids.SM2_SIGNATURE : GmOids.SM9_SIGNATURE;
     }
 
-    private static ASN1Sequence info(Signer signer, byte[] input, boolean signedAttrs) {
+    private static ASN1Sequence info(Signer signer, byte[] target, ASN1Set attrs) {
         Profile profile = signer.identity.profile();
         ASN1EncodableVector fields = new ASN1EncodableVector();
         fields.add(integer(2));
         fields.add(signer.identity.value());
         fields.add(algorithm(GmOids.SM3_256));
-        if (signedAttrs) {
-            ASN1Set attrs = new DERSet(seq(oid(MESSAGE_DIGEST), new DERSet(octets(sm3(input)))));
+        if (attrs != null) {
             fields.add(implicit(0, attrs));
-            input = encode(attrs);
         }
         fields.add(algorithm(algorithmFor(profile)));
-        byte[] signature = signer.sign.apply(input);
+        byte[] signature = signer.sign.apply(target);
         fields.add(profile == Profile.SM2 ? octets(signature) : read(signature));
         return new DERSequence(fields);
     }

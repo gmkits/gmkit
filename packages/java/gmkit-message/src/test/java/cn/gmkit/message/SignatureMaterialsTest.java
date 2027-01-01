@@ -97,6 +97,24 @@ class SignatureMaterialsTest {
     }
 
     @Test
+    void detachedDigestIsScopedToOneMessageAndEverySignerIsChecked() {
+        SM2KeyPair a = new SM2().generateKeyPair();
+        SM2KeyPair b = new SM2().generateKeyPair();
+        Signer first = Signer.sm2(A, a.privateKey(), "A");
+        Signer second = Signer.sm2(B, b.privateKey(), "B");
+        Verifier alice = Verifier.sm2(A, a.publicKey(), "A");
+        Verifier bob = Verifier.sm2(B, b.publicKey(), "B");
+        byte[] data = new byte[1024 * 1024];
+        GmMessage original = Signatures.sign(data, true, true, first, second);
+        assertTrue(Signatures.verifyAll(original, data, bob, alice));
+        assertFalse(Signatures.verifyAll(original, data, alice, Verifier.sm2(B, a.publicKey(), "B")));
+        data[data.length - 1] = 1;
+        GmMessage changed = Signatures.sign(data, true, true, first, second);
+        assertFalse(Signatures.verifyAll(original, data, bob, alice));
+        assertTrue(Signatures.verifyAll(changed, data, alice, bob));
+    }
+
+    @Test
     void importedSm9SigningKeyMustMatchTheActualUser() {
         byte[] alice = {65, 0, -1};
         byte[] bob = {66, 0, -1};
