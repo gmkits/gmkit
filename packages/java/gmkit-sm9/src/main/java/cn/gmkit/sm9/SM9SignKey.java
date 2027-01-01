@@ -15,23 +15,38 @@ public final class SM9SignKey implements AutoCloseable {
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     private final String id;
+    private final byte[] binaryId;
 
     private long handle;
 
     private boolean closed;
 
     SM9SignKey(long handle, String id) {
+        this(handle, id, null);
+    }
+
+    SM9SignKey(long handle, String id, byte[] binaryId) {
         this.handle = handle;
         this.id = id;
+        this.binaryId = binaryId == null ? null : binaryId.clone();
     }
 
     /**
      * 返回该签名私钥对应的用户标识（ID）。
      *
-     * @return 用户标识，可能为 {@code null}（从 PEM 导入且未提供时）
+     * @return 文本标识，原始字节派生或未绑定时返回 {@code null}
      */
     public String getId() {
         return id;
+    }
+
+    /**
+     * 返回派生私钥时使用的原始标识。二进制标识不经 UTF-8 重编码。
+     * @return 字节副本，导入时未绑定标识则返回 null
+     */
+    public byte[] getIdBytes() {
+        if (binaryId != null) return binaryId.clone();
+        return id == null ? null : SM9Checks.utf8Bytes(id);
     }
 
     /**

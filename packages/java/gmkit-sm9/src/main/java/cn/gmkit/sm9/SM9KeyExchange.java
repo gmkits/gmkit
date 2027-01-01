@@ -15,13 +15,13 @@ public final class SM9KeyExchange implements AutoCloseable {
     private boolean received;
     private byte[] secret;
 
-    SM9KeyExchange(long key, String own, String peer, boolean initiator, int length,
+    SM9KeyExchange(long key, byte[] own, byte[] peer, boolean initiator, int length,
                    boolean confirm, boolean compressed) {
         this.initiator = initiator;
         this.confirm = confirm;
         this.length = SM9V2.length(length);
         int flags = length | (initiator ? 0 : 131072) | (confirm ? 262144 : 0) | (compressed ? 65536 : 0);
-        handle = SM9V2.open(20, key, flags, SM9V2.id(own), SM9V2.id(peer));
+        handle = SM9V2.open(20, key, flags, own, peer);
     }
 
     private void require(boolean valid) {

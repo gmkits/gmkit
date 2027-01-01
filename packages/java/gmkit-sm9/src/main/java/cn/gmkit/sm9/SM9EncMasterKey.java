@@ -63,7 +63,19 @@ public final class SM9EncMasterKey implements AutoCloseable {
      */
     public SM9EncKey extractKey(String id) {
         String userId = SM9Checks.requireNonBlank(id, "id");
-        byte[] idBytes = SM9Checks.utf8Bytes(userId);
+        return extractKey(userId, SM9Checks.utf8Bytes(userId));
+    }
+
+    /**
+     * 根据原始标识派生私钥，不经字符集转换。
+     * @param identityData 非空标识字节
+     * @return 需关闭的私钥
+     */
+    public SM9EncKey extractKeyForId(byte[] identityData) {
+        return extractKey(null, SM9Checks.requireNonEmpty(identityData, "identityData").clone());
+    }
+
+    private SM9EncKey extractKey(String userId, byte[] idBytes) {
         lock.readLock().lock();
         try {
             long activeHandle = handleLocked();
@@ -72,7 +84,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
             if (keyHandle == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("enc master key extract"));
             }
-            return new SM9EncKey(keyHandle, userId);
+            return new SM9EncKey(keyHandle, userId, userId == null ? idBytes : null);
         } finally {
             lock.readLock().unlock();
         }
@@ -280,13 +292,25 @@ public final class SM9EncMasterKey implements AutoCloseable {
      * @throws SM9Exception 参数无效或加密失败
      */
     public byte[] encrypt(byte[] plaintext, String id, SM9EncryptOptions options) {
+        return encryptForId(plaintext, SM9V2.id(id), options);
+    }
+
+    /**
+     * 按原始标识进行 IBE 加密。
+     * @param plaintext 明文
+     * @param identityData 非空标识字节
+     * @param options 加密参数
+     * @return DER 密文
+     */
+    public byte[] encryptForId(byte[] plaintext, byte[] identityData, SM9EncryptOptions options) {
+        byte[] idBytes = SM9Checks.requireNonEmpty(identityData, "identityData").clone();
         if (SM9Checks.requireNonEmpty(plaintext, "plaintext").length > SM9.MAX_SINGLE_IBE_PLAINTEXT_BYTES) {
             throw new SM9Exception("SM9 input too large");
         }
         int flags = SM9Checks.requireNonNull(options, "options").flags();
         lock.readLock().lock();
         try {
-            return SM9V2.call(10, handleLocked(), flags, SM9V2.id(id), plaintext);
+            return SM9V2.call(10, handleLocked(), flags, idBytes, plaintext);
         } finally {
             lock.readLock().unlock();
         }

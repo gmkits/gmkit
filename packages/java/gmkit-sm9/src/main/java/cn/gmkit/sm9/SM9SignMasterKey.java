@@ -53,7 +53,19 @@ public final class SM9SignMasterKey implements AutoCloseable {
      */
     public SM9SignKey extractKey(String id) {
         String userId = SM9Checks.requireNonBlank(id, "id");
-        byte[] idBytes = SM9Checks.utf8Bytes(userId);
+        return extractKey(userId, SM9Checks.utf8Bytes(userId));
+    }
+
+    /**
+     * 根据原始标识派生私钥，不经字符集转换。
+     * @param identityData 非空标识字节
+     * @return 需关闭的私钥
+     */
+    public SM9SignKey extractKeyForId(byte[] identityData) {
+        return extractKey(null, SM9Checks.requireNonEmpty(identityData, "identityData").clone());
+    }
+
+    private SM9SignKey extractKey(String userId, byte[] idBytes) {
         lock.readLock().lock();
         try {
             long activeHandle = handleLocked();
@@ -62,7 +74,7 @@ public final class SM9SignMasterKey implements AutoCloseable {
             if (keyHandle == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("sign master key extract"));
             }
-            return new SM9SignKey(keyHandle, userId);
+            return new SM9SignKey(keyHandle, userId, userId == null ? idBytes : null);
         } finally {
             lock.readLock().unlock();
         }

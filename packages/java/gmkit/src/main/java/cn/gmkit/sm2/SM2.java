@@ -498,6 +498,29 @@ public final class SM2 {
     }
 
     /**
+     * 使用原始标识签名。零字节长度表示显式空 ID，仍然计算 ZA。
+     * @param privateKeyHex 私钥十六进制串
+     * @param message 消息
+     * @param signerId 原始标识，最多 8191 字节
+     * @return DER 签名
+     */
+    public byte[] signExact(String privateKeyHex, byte[] message, byte[] signerId) {
+        return SM2SignerSupport.signExact(privateKeyHex, message, signerId, securityContext);
+    }
+
+    /**
+     * 使用原始标识验签。零字节长度表示显式空 ID，仍然计算 ZA。
+     * @param publicKeyHex 公钥十六进制串
+     * @param message 消息
+     * @param signerId 原始标识，最多 8191 字节
+     * @param signature DER 签名
+     * @return 签名是否有效
+     */
+    public boolean verifyExact(String publicKeyHex, byte[] message, byte[] signerId, byte[] signature) {
+        return SM2SignerSupport.verifyExact(publicKeyHex, message, signerId, signature);
+    }
+
+    /**
      * 对外部已计算好的 e 值直接签名。
      *
      * @param privateKeyHex   私钥十六进制字符串

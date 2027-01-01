@@ -24,6 +24,22 @@ final class SM2SignerSupport {
         return signDigest(privateKey, eHash, resolved.signatureFormat(), resolved.securityContext());
     }
 
+    static byte[] signExact(String privateKeyHex, byte[] message, byte[] id, GmSecurityContext context) {
+        ECPrivateKeyParameters key = SM2KeyOps.toSigningPrivateKeyParameters(privateKeyHex);
+        return signDigest(key, computeExact(SM2KeyOps.derivePublicPoint(key), message, id),
+                SM2SignatureFormat.DER, context);
+    }
+
+    static boolean verifyExact(String publicKeyHex, byte[] message, byte[] id, byte[] signature) {
+        ECPublicKeyParameters key = SM2KeyOps.toPublicKeyParameters(publicKeyHex);
+        return verifyDigest(key, computeExact(key.getQ(), message, id), Bytes.requireNonNull(signature, "SM2 signature"));
+    }
+
+    private static byte[] computeExact(ECPoint point, byte[] message, byte[] id) {
+        byte[] z = computeZ(Bytes.requireNonNull(id, "SM2 signer ID"), point);
+        return SM3Util.digest(Bytes.concat(z, Bytes.requireNonNull(message, "SM2 message")));
+    }
+
     static String signHex(String privateKeyHex, byte[] message, SM2SignOptions options) {
         return HexCodec.encode(sign(privateKeyHex, message, options));
     }
@@ -92,7 +108,11 @@ final class SM2SignerSupport {
     }
 
     private static byte[] computeZ(String userId, ECPoint publicPoint) {
-        byte[] userIdBytes = SM2Domain.userIdBytes(userId);
+        return computeZ(SM2Domain.userIdBytes(userId), publicPoint);
+    }
+
+    private static byte[] computeZ(byte[] userIdBytes, ECPoint publicPoint) {
+        if (userIdBytes.length >= 8192) throw new GmkitException(Messages.sm2UserIdTooLong());
         byte[] entl = SM2Domain.userIdBitLength(userIdBytes);
         ECPoint normalizedPoint = publicPoint.normalize();
         byte[] px = org.bouncycastle.util.BigIntegers.asUnsignedByteArray(

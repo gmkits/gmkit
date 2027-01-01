@@ -20,23 +20,38 @@ public final class SM9EncKey implements AutoCloseable {
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     private final String id;
+    private final byte[] binaryId;
 
     private long handle;
 
     private boolean closed;
 
     SM9EncKey(long handle, String id) {
+        this(handle, id, null);
+    }
+
+    SM9EncKey(long handle, String id, byte[] binaryId) {
         this.handle = handle;
         this.id = id;
+        this.binaryId = binaryId == null ? null : binaryId.clone();
     }
 
     /**
      * 返回该解密私钥对应的用户标识（ID）。
      *
-     * @return 用户标识
+     * @return 文本标识，原始字节派生时返回 {@code null}
      */
     public String getId() {
         return id;
+    }
+
+    /**
+     * 返回派生私钥时使用的原始标识。二进制标识不经 UTF-8 重编码。
+     * @return 字节副本，导入时未绑定标识则返回 null
+     */
+    public byte[] getIdBytes() {
+        if (binaryId != null) return binaryId.clone();
+        return id == null ? null : SM9Checks.utf8Bytes(id);
     }
 
     /**
@@ -51,8 +66,7 @@ public final class SM9EncKey implements AutoCloseable {
         if (ciphertext.length > MAX_CIPHERTEXT_SIZE) {
             throw new SM9Exception(SM9Messages.ciphertextTooLong(ciphertext.length, MAX_CIPHERTEXT_SIZE));
         }
-        String userId = SM9Checks.requireNonBlank(id, "id");
-        byte[] idBytes = SM9Checks.utf8Bytes(userId);
+        byte[] idBytes = requiredId();
         lock.readLock().lock();
         try {
             byte[] plaintext = SM9Dispatcher.sm9Decrypt(handleLocked(), idBytes, ciphertext);
@@ -162,6 +176,10 @@ public final class SM9EncKey implements AutoCloseable {
         return new SM9EncKey(SM9V2.importPem(6, password, pem), id);
     }
 
+    byte[] requiredId() {
+        return binaryId == null ? SM9V2.id(id) : binaryId.clone();
+    }
+
     ReentrantReadWriteLock.ReadLock readLock() { return lock.readLock(); }
 
     /**
@@ -178,7 +196,7 @@ public final class SM9EncKey implements AutoCloseable {
         int flags = SM9Checks.requireNonNull(options, "options").flags();
         lock.readLock().lock();
         try {
-            return SM9V2.call(11, handleLocked(), flags, SM9V2.id(id), ciphertext);
+            return SM9V2.call(11, handleLocked(), flags, requiredId(), ciphertext);
         } finally {
             lock.readLock().unlock();
         }

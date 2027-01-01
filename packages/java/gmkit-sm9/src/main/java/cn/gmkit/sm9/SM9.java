@@ -259,11 +259,25 @@ public final class SM9 {
      */
     public static Sm9KemEncapsulation kemEncapsulate(SM9EncMasterKey master, String id,
                                                        int keyLengthBytes, boolean compressed) {
+        return kemEncapsulateForId(master, SM9V2.id(id), keyLengthBytes, compressed);
+    }
+
+    /**
+     * 按原始标识封装密钥。
+     * @param master 加密主公钥
+     * @param identityData 原始标识字节
+     * @param keyLengthBytes 密钥字节数
+     * @param compressed 是否压缩点
+     * @return 需关闭的封装结果
+     */
+    public static Sm9KemEncapsulation kemEncapsulateForId(SM9EncMasterKey master, byte[] identityData,
+                                                           int keyLengthBytes, boolean compressed) {
         SM9Checks.requireNonNull(master, "master");
+        byte[] id = SM9Checks.requireNonEmpty(identityData, "identityData").clone();
         int flags = SM9V2.length(keyLengthBytes) | (compressed ? 65536 : 0);
         master.readLock().lock();
         try {
-            byte[] data = SM9V2.call(12, master.handleLocked(), flags, SM9V2.id(id), SM9V2.EMPTY);
+            byte[] data = SM9V2.call(12, master.handleLocked(), flags, id, SM9V2.EMPTY);
             int n = compressed ? 33 : 65;
             byte[] secret = null;
             try {
@@ -292,7 +306,7 @@ public final class SM9 {
         SM9V2.pointShape(raw);
         key.readLock().lock();
         try {
-            return SM9V2.call(13, key.handleLocked(), SM9V2.length(keyLengthBytes), SM9V2.id(key.getId()), raw);
+            return SM9V2.call(13, key.handleLocked(), SM9V2.length(keyLengthBytes), key.requiredId(), raw);
         } finally {
             key.readLock().unlock();
         }
@@ -311,10 +325,26 @@ public final class SM9 {
      */
     public static SM9KeyExchange keyExchange(SM9EncKey key, String peerId, boolean initiator,
                                               int keyLengthBytes, boolean confirm, boolean compressed) {
+        return keyExchangeForId(key, SM9V2.id(peerId), initiator, keyLengthBytes, confirm, compressed);
+    }
+
+    /**
+     * 使用二进制标识建立一次协商会话。
+     * @param key 本方用户解密私钥
+     * @param peerIdentityData 对端原始标识
+     * @param initiator 是否为发起方
+     * @param keyLengthBytes 密钥字节数
+     * @param confirm 是否进行密钥确认
+     * @param compressed 是否压缩点
+     * @return 需关闭的协商会话
+     */
+    public static SM9KeyExchange keyExchangeForId(SM9EncKey key, byte[] peerIdentityData, boolean initiator,
+                                                   int keyLengthBytes, boolean confirm, boolean compressed) {
         SM9Checks.requireNonNull(key, "key");
+        byte[] peer = SM9Checks.requireNonEmpty(peerIdentityData, "peerIdentityData").clone();
         key.readLock().lock();
         try {
-            return new SM9KeyExchange(key.handleLocked(), key.getId(), peerId,
+            return new SM9KeyExchange(key.handleLocked(), key.requiredId(), peer,
                 initiator, keyLengthBytes, confirm, compressed);
         } finally {
             key.readLock().unlock();
