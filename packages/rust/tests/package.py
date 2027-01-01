@@ -70,7 +70,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 """, encoding="utf-8")
-    os.environ["CARGO_TARGET_DIR"] = str(target / "package-check")
+    # Crate archives reset mtimes. A shared target can silently reuse a prior
+    # same-version build even when new API methods have been packaged.
+    os.environ["CARGO_TARGET_DIR"] = str(app / "target")
     cargo("run", "--release", cwd=app)
     cargo("test", "--release", cwd=app / kit)
     cargo("test", "--release", cwd=app / message)
