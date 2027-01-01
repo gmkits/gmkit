@@ -104,8 +104,10 @@ async function example(wasm, sk, cert, pk, data) {
 - 以上 `signer`、`recipient`、`initiator`、`responder` 传完整 DER 标识。验证时由调用者提供可信公钥及期望标识。消息解析和签名校验均不建立证书链或标识发布者信任，也不检查有效期、撤销状态。
 - `detached` 使用 `MessageContent.Attached`（0）或 `Detached`（1）。附载时 `external` 必须为空，分离时传实际原文，支持零字节原文。签名属性选择 `MessageAttrs.None`（0）或 `Digest`（1），后者将摘要放入 messageDigest 属性并签 DER SET。
 - `Verify` 类方法在认证失败时返回 `false`，输入错误仍会抛异常。`Read`、`Open` 类方法在失败时均抛异常。C 调用者可为编码预留所有字节输入长度之和再加 1024 字节，读取时预留消息的长度。请先检查整数加法与下文的内存上限。
-- 单独的数字信封支持两种预期类型。鉴别数字信封 `AuthEnvelopedData` 使用 SM4-GCM、12 字节随机 nonce、16 字节标签，无鉴别属性，开封前校验标签。普通数字信封 `EnvelopedData` 使用 SM4-CBC 和 PKCS#7，解封前必须另行认证数据。调用者应按协议独立指定预期类型与版本，避免从未验证的消息推断。两种类型之间不会自动回退。
-- 多签名人、多接收者、CCM 鉴别数字信封和自定义鉴别属性请使用 [Rust 消息接口](../gmkit-message)。
+- `Seal` 和 `SignAndSeal` 只生成单接收者信封，SM9 使用直接 KEM。`Open` 和 `OpenSigned` 可按调用者提供的完整 DER 标识，从多个 SM2 或 SM9 IBE 接收者中匹配一位。直接 SM9 KEM 在生成和解封时都只允许一个接收者。签名和验签均只支持一个签名者。
+- 鉴别数字信封 `AuthEnvelopedData` 使用 SM4-GCM，两端均要求 16 字节标签且不含鉴别属性（`authAttrs`）。生成时使用 12 字节随机 nonce，省略未鉴别属性（`unauthAttrs`）。解封时接受 12 至 16 字节 nonce，忽略格式有效的 `unauthAttrs`，标签校验通过后才返回原文。
+- 普通数字信封 `EnvelopedData` 使用 SM4-CBC 和 PKCS#7，解封前必须另行认证数据。调用者应按协议独立指定预期类型与版本，避免从未验证的消息推断。两种类型之间不会自动回退。
+- 如需处理多签名者消息、生成多接收者信封、使用 CCM 或自定义鉴别属性，请使用 [Rust 消息接口](../gmkit-message)。
 
 ## 调用契约
 

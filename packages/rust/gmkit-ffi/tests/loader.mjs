@@ -6,6 +6,14 @@ import {
   AgreementField, GmkitError, MessageAttrs, MessageContent, MessageFamily, MessageKind, loadGmkit,
 } from '../js/gmkit.mjs';
 
+assert.deepEqual(MessageKind, {
+  Data: 1, SignedData: 2, EnvelopedData: 3, SignedAndEnvelopedData: 4,
+  EncryptedData: 5, KeyAgreementInfo: 6, DigestedData: 7, AuthEnvelopedData: 8,
+});
+assert.deepEqual(AgreementField, {
+  Point: 1, Certificate: 2, UserId: 3, Initiator: 4, Responder: 5, Hid: 6,
+});
+
 const path = process.argv[2] ??
   new URL('../../target/wasm32-unknown-unknown/release/gmkit_ffi.wasm', import.meta.url);
 const wasm = await readFile(path);

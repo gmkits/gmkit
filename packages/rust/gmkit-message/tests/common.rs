@@ -1,4 +1,22 @@
 use gmkit_message::*;
+
+#[test]
+fn message_kind_codes_match_v1_abi() {
+    for (kind, code) in [
+        (Kind::Data, 1),
+        (Kind::SignedData, 2),
+        (Kind::EnvelopedData, 3),
+        (Kind::SignedAndEnvelopedData, 4),
+        (Kind::EncryptedData, 5),
+        (Kind::KeyAgreementInfo, 6),
+        (Kind::DigestedData, 7),
+        (Kind::AuthEnvelopedData, 8),
+    ] {
+        assert_eq!(kind as u8, code, "{kind:?}");
+        assert_eq!(Kind::ALL[usize::from(code - 1)], kind);
+    }
+}
+
 #[test]
 fn every_registered_oid_matches_public_table() {
     let rows = include_str!("../../../../vectors/messages/oid.csv")

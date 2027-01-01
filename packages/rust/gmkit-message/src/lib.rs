@@ -82,19 +82,19 @@ pub enum Kind {
     /// Raw content octets.
     Data = 1,
     /// Attached or detached content with one or more signatures.
-    SignedData,
+    SignedData = 2,
     /// Encrypted content with recipient key transport.
-    EnvelopedData,
+    EnvelopedData = 3,
     /// An envelope and signatures covering the version-specific signing input.
-    SignedAndEnvelopedData,
+    SignedAndEnvelopedData = 4,
     /// Encrypted content with key or identity information supplied separately.
-    EncryptedData,
+    EncryptedData = 5,
     /// Public fields exchanged by a key agreement session.
-    KeyAgreementInfo,
+    KeyAgreementInfo = 6,
     /// Attached or detached content with an unkeyed SM3 digest.
-    DigestedData,
+    DigestedData = 7,
     /// An envelope with authenticated encryption and a separate tag.
-    AuthEnvelopedData,
+    AuthEnvelopedData = 8,
 }
 impl Kind {
     /// All supported message kinds in ABI code order.

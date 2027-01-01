@@ -71,15 +71,24 @@ int32_t gmkit_v1_sm9_decrypt(GMKIT_IN(pem), GMKIT_IN(password), GMKIT_IN(id), GM
  * GB/T 47471-2026 (SM9). These local codes are NOT algorithm or OID arcs. */
 enum gmkit_message_family { GMKIT_MSG_SM2 = 2, GMKIT_MSG_SM9 = 9 };
 enum gmkit_message_kind {
-    GMKIT_MSG_DATA = 1, GMKIT_MSG_SIGNED, GMKIT_MSG_ENVELOPED,
-    GMKIT_MSG_SIGNED_AND_ENVELOPED, GMKIT_MSG_ENCRYPTED, GMKIT_MSG_AGREEMENT,
-    GMKIT_MSG_DIGESTED, GMKIT_MSG_AUTH_ENVELOPED
+    GMKIT_MSG_DATA = 1,
+    GMKIT_MSG_SIGNED = 2,
+    GMKIT_MSG_ENVELOPED = 3,
+    GMKIT_MSG_SIGNED_AND_ENVELOPED = 4,
+    GMKIT_MSG_ENCRYPTED = 5,
+    GMKIT_MSG_AGREEMENT = 6,
+    GMKIT_MSG_DIGESTED = 7,
+    GMKIT_MSG_AUTH_ENVELOPED = 8
 };
 enum gmkit_message_content { GMKIT_MSG_ATTACHED = 0, GMKIT_MSG_DETACHED = 1 };
 enum gmkit_message_attrs { GMKIT_MSG_NO_ATTRS = 0, GMKIT_MSG_DIGEST_ATTR = 1 };
 enum gmkit_agreement_field {
-    GMKIT_AGREEMENT_POINT = 1, GMKIT_AGREEMENT_CERTIFICATE, GMKIT_AGREEMENT_USER_ID,
-    GMKIT_AGREEMENT_INITIATOR, GMKIT_AGREEMENT_RESPONDER, GMKIT_AGREEMENT_HID
+    GMKIT_AGREEMENT_POINT = 1,
+    GMKIT_AGREEMENT_CERTIFICATE = 2,
+    GMKIT_AGREEMENT_USER_ID = 3,
+    GMKIT_AGREEMENT_INITIATOR = 4,
+    GMKIT_AGREEMENT_RESPONDER = 5,
+    GMKIT_AGREEMENT_HID = 6
 };
 
 /* Returns three individual bytes: family, kind, inner version (0 if absent).
@@ -140,11 +149,17 @@ int32_t gmkit_v1_message_sm9_encrypt(GMKIT_IN(pem), GMKIT_IN(identifier), GMKIT_
 int32_t gmkit_v1_message_sm9_decrypt(GMKIT_IN(pem), GMKIT_IN(password),
     GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_OUT);
 
-/* Single recipient. Choose the expected kind independently of the wire data.
- * GMKIT_MSG_AUTH_ENVELOPED uses SM4-GCM, a random 12-byte nonce, a 16-byte MAC
- * and no attributes. GMKIT_MSG_ENVELOPED uses SM4-CBC-PKCS7 and requires
- * independent authentication before opening. SM9 seal uses KEM (public C only).
- * Open never falls back from authenticated to ordinary envelopes. */
+/* Seal and sign_and_seal use one recipient. SM9 uses direct KEM (public C only).
+ * Open and open_signed select the expected DER identifier from one or more
+ * SM2 or SM9 IBE recipients. Direct SM9 KEM always requires one recipient.
+ *
+ * Choose the expected kind independently of the wire data. Open never falls
+ * back to another kind. GMKIT_MSG_AUTH_ENVELOPED requires SM4-GCM, a 16-byte
+ * tag and absent authAttrs. Seal generates a random 12-byte nonce and omits
+ * unauthAttrs. Open accepts 12-16 byte nonces, ignores valid unauthAttrs and
+ * verifies the tag before returning data.
+ * GMKIT_MSG_ENVELOPED uses SM4-CBC-PKCS7 and requires independent
+ * authentication before opening. */
 int32_t gmkit_v1_message_sm2_seal(uint32_t kind, GMKIT_IN(pk),
     GMKIT_IN(identifier), GMKIT_IN(data), GMKIT_OUT);
 int32_t gmkit_v1_message_sm2_open(uint32_t kind, GMKIT_IN(sk),
@@ -154,7 +169,8 @@ int32_t gmkit_v1_message_sm9_seal(uint32_t kind, GMKIT_IN(pem),
 int32_t gmkit_v1_message_sm9_open(uint32_t kind, GMKIT_IN(pem),
     GMKIT_IN(password), GMKIT_IN(identifier), GMKIT_IN(der), GMKIT_OUT);
 
-/* SignedAndEnvelopedData, one signer and one recipient. SM2 uses v1.
+/* SignedAndEnvelopedData requires one signer and uses the recipient rules
+ * above. Content encryption uses SM4-CBC-PKCS7. SM2 uses v1.
  * SM9 requires the expected version (1 signs the plaintext, 2 signs
  * DER(recipientInfos) || DER(encryptedContentInfo)). Open returns verified
  * plaintext only. Provide independent, trusted signer and recipient IDs. */
