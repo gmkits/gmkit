@@ -60,6 +60,8 @@ jobs:
             cargo check --locked -p gmkit --no-default-features --features "$feature"
           done
           cargo test --locked -p gmkit --no-default-features --features sm2,sm4,zuc --test interop
+      - name: Test both packaged crates with an isolated offline consumer
+        run: python3 tests/package.py
       - name: Link and exercise the C header
         run: bash gmkit-ffi/tests/native.sh
       - uses: actions/setup-java@v5
