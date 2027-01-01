@@ -16,7 +16,14 @@ use std::collections::BTreeSet;
 /// the certificate. The SM9 user ID is extracted from the DER Identifier.
 #[derive(Clone, Copy)]
 pub enum Signer<'a> {
+    /// Legacy convenience. An empty ID requests the default SM2 identity.
     Sm2 {
+        key: &'a sm2::PrivateKey,
+        id: &'a [u8],
+        identifier: &'a [u8],
+    },
+    /// No substitution, even when the supplied ID has length zero.
+    Sm2Exact {
         key: &'a sm2::PrivateKey,
         id: &'a [u8],
         identifier: &'a [u8],
@@ -28,7 +35,14 @@ pub enum Signer<'a> {
 }
 #[derive(Clone, Copy)]
 pub enum Verifier<'a> {
+    /// Legacy convenience. An empty ID requests the default SM2 identity.
     Sm2 {
+        key: &'a sm2::PublicKey,
+        id: &'a [u8],
+        identifier: &'a [u8],
+    },
+    /// No substitution, even when the supplied ID has length zero.
+    Sm2Exact {
         key: &'a sm2::PublicKey,
         id: &'a [u8],
         identifier: &'a [u8],
@@ -41,12 +55,17 @@ pub enum Verifier<'a> {
 impl<'a> Signer<'a> {
     fn subject(self) -> (Family, &'a [u8]) {
         match self {
-            Self::Sm2 { identifier, .. } => (Family::Sm2, identifier),
+            Self::Sm2 { identifier, .. } | Self::Sm2Exact { identifier, .. } => {
+                (Family::Sm2, identifier)
+            }
             Self::Sm9 { identifier, .. } => (Family::Sm9, identifier),
         }
     }
     fn signature(self, input: &[u8]) -> Result<Vec<u8>> {
         match self {
+            Self::Sm2Exact { key, id, .. } => {
+                Ok(octets(&key.sign_exact(input, id, SignatureFormat::Der)?)?)
+            }
             Self::Sm2 { key, id, .. } => Ok(octets(&key.sign(input, id, SignatureFormat::Der)?)?),
             Self::Sm9 { key, identifier } => {
                 if !key.matches_identity(identity::sm9_id(identifier)?)? {
@@ -63,12 +82,17 @@ impl<'a> Signer<'a> {
 impl<'a> Verifier<'a> {
     fn subject(self) -> (Family, &'a [u8]) {
         match self {
-            Self::Sm2 { identifier, .. } => (Family::Sm2, identifier),
+            Self::Sm2 { identifier, .. } | Self::Sm2Exact { identifier, .. } => {
+                (Family::Sm2, identifier)
+            }
             Self::Sm9 { identifier, .. } => (Family::Sm9, identifier),
         }
     }
     fn check(self, input: &[u8], sig: &[u8]) -> Result<()> {
         let ok = match self {
+            Self::Sm2Exact { key, id, .. } => {
+                key.verify_exact(input, id, sig, SignatureFormat::Der)?
+            }
             Self::Sm2 { key, id, .. } => key.verify(input, id, sig, SignatureFormat::Der)?,
             Self::Sm9 { key, identifier } => {
                 let mut context = sm9::SignContext::new();

@@ -164,3 +164,26 @@ fn duplicate_attributes_rejected() {
         Err(Error::Invalid)
     );
 }
+
+#[test]
+fn explicit_empty_sm2_id_differs_from_default() {
+    let key = sm2::PrivateKey::generate().unwrap();
+    let public = key.public_key();
+    let identifier = &identity::sm2(b"\x30\0", 1).unwrap();
+    let signer = Signer::Sm2Exact {
+        key: &key,
+        id: b"",
+        identifier,
+    };
+    let verifier = Verifier::Sm2Exact {
+        key: &public,
+        id: b"",
+        identifier,
+    };
+    let doc = sign(&[signer], b"abc", false, true).unwrap();
+    assert_eq!(verify(&[verifier], &doc, None).unwrap(), b"abc");
+    assert!(verify_sm2(&public, b"", identifier, &doc, None).is_err());
+    let legacy = sign_sm2(&key, b"", identifier, b"abc", false, false).unwrap();
+    verify_sm2(&public, sm2::DEFAULT_USER_ID, identifier, &legacy, None).unwrap();
+    assert!(verify(&[verifier], &legacy, None).is_err());
+}

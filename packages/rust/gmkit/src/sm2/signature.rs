@@ -51,7 +51,11 @@ impl PublicKey {
     /// Compute ZA from a binary identity, exactly as encoded on the wire.
     /// Empty IDs select the Java default. The 16-bit bit count limits IDs to 8191 bytes.
     pub fn compute_z(&self, id: &[u8]) -> Result<[u8; 32]> {
-        let id = if id.is_empty() { DEFAULT_USER_ID } else { id };
+        self.compute_z_exact(if id.is_empty() { DEFAULT_USER_ID } else { id })
+    }
+
+    /// Use every byte of an explicitly supplied identity, including a zero-length ID.
+    pub fn compute_z_exact(&self, id: &[u8]) -> Result<[u8; 32]> {
         let bits = id
             .len()
             .checked_mul(8)
@@ -71,7 +75,12 @@ impl PublicKey {
 
     /// Compute SM3(ZA || message).
     pub fn compute_e(&self, message: &[u8], id: &[u8]) -> Result<[u8; 32]> {
-        Ok(Sm3::new_with_prefix(self.compute_z(id)?)
+        self.compute_e_exact(message, if id.is_empty() { DEFAULT_USER_ID } else { id })
+    }
+
+    /// Compute SM3(ZA || message) without substituting a default identity.
+    pub fn compute_e_exact(&self, message: &[u8], id: &[u8]) -> Result<[u8; 32]> {
+        Ok(Sm3::new_with_prefix(self.compute_z_exact(id)?)
             .chain_update(message)
             .finalize()
             .into())
@@ -87,6 +96,17 @@ impl PublicKey {
         format: SignatureFormat,
     ) -> Result<bool> {
         self.verify_digest(&self.compute_e(message, id)?, signature, format)
+    }
+
+    /// Verify with an explicit identity, with no empty-ID substitution.
+    pub fn verify_exact(
+        &self,
+        message: &[u8],
+        id: &[u8],
+        signature: &[u8],
+        format: SignatureFormat,
+    ) -> Result<bool> {
+        self.verify_digest(&self.compute_e_exact(message, id)?, signature, format)
     }
 
     /// Verify an already computed 32-byte digest. This does not add ZA.
@@ -120,10 +140,24 @@ impl PublicKey {
 impl PrivateKey {
     /// Sign using SM3(ZA || message) and fresh randomness.
     pub fn sign(&self, message: &[u8], id: &[u8], format: SignatureFormat) -> Result<Vec<u8>> {
+        self.sign_exact(
+            message,
+            if id.is_empty() { DEFAULT_USER_ID } else { id },
+            format,
+        )
+    }
+
+    /// Sign with an explicit identity. An empty slice is a zero-length identity.
+    pub fn sign_exact(
+        &self,
+        message: &[u8],
+        id: &[u8],
+        format: SignatureFormat,
+    ) -> Result<Vec<u8>> {
         let key = self.signing_key()?;
         // RustCrypto already derived this point while constructing the signer.
         let public = PublicKey(key.verifying_key().into());
-        sign_prehashed(&key, &public.compute_e(message, id)?, format)
+        sign_prehashed(&key, &public.compute_e_exact(message, id)?, format)
     }
 
     /// Sign a caller-supplied 32-byte digest. This does not add ZA.
