@@ -355,6 +355,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gmkit-ffi"
+version = "0.11.0"
+dependencies = [
+ "gmkit",
+ "zeroize",
+]
+
+[[package]]
 name = "gmkit-sm9"
 version = "0.11.0"
 dependencies = [
