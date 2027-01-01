@@ -53,6 +53,15 @@ pub enum Receiver<'a> {
     },
 }
 
+impl Receiver<'_> {
+    pub(crate) fn validate(self) -> Result<()> {
+        match self {
+            Self::Sm2 { identifier, .. } => identity::validate(Family::Sm2, identifier),
+            Self::Sm9 { identifier, .. } => identity::validate(Family::Sm9, identifier),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Transport {
     Sm2,

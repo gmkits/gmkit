@@ -121,7 +121,29 @@ fn sm2_signers() {
     check(&signers, &verifiers, Family::Sm2);
     let encoded = sign_sm2(&a, b"", &ia, b"hello", false, true).unwrap();
     verify_sm2(&ap, b"", &ia, &encoded, None).unwrap();
-    assert!(verify_sm2(&ap, b"", &ib, &encoded, None).is_err());
+    assert_eq!(
+        verify_sm2(&ap, b"", &ib, &encoded, None),
+        Err(Error::Authentication)
+    );
+    for identifier in [b"".as_slice(), b"x", b"\x30\x00"] {
+        assert_eq!(
+            verify_sm2(&ap, b"", identifier, &encoded, None),
+            Err(Error::Invalid)
+        );
+        let bad = Verifier::Sm2Exact {
+            key: &ap,
+            id: b"",
+            identifier,
+        };
+        assert_eq!(
+            verify_with_policy(&[bad], &encoded, None, |_| unreachable!()),
+            Err(Error::Invalid)
+        );
+    }
+    assert_eq!(
+        verify_sm2(&ap, &[0; 8192], &ia, &encoded, None),
+        Err(Error::Invalid)
+    );
     assert!(verify_sm2(&ap, b"wrong", &ia, &encoded, None).is_err());
     let sender = Recipient::Sm2 {
         identifier: &ib,
@@ -137,6 +159,23 @@ fn sm2_signers() {
             .unwrap()
             .as_slice(),
         b"hello"
+    );
+    let bad = Verifier::Sm2 {
+        key: &ap,
+        id: b"",
+        identifier: b"",
+    };
+    assert_eq!(
+        open_signed(&[bad, verifiers[0]], receiver, 1, &doc),
+        Err(Error::Invalid)
+    );
+    let bad_receiver = Receiver::Sm2 {
+        identifier: b"",
+        private: &b,
+    };
+    assert_eq!(
+        open_signed(&verifiers, bad_receiver, 1, &doc),
+        Err(Error::Invalid)
     );
     assert!(sign_and_seal(&signers, &[sender], 2, b"hello", true).is_err());
 }
@@ -157,6 +196,12 @@ fn sm9_signed_envelopes() {
         identifier: &alice,
     }];
     check(&signers, &verifiers, Family::Sm9);
+    let encoded = sign(&signers, b"hello", false, true).unwrap();
+    assert_eq!(
+        verify_sm9(&key, &bob, &encoded, None),
+        Err(Error::Authentication)
+    );
+    assert_eq!(verify_sm9(&key, b"", &encoded, None), Err(Error::Invalid));
     let enc = sm9::EncMaster::generate().unwrap();
     let dec = enc.extract(b"Bob").unwrap();
     let sender = Recipient::Sm9Kem {

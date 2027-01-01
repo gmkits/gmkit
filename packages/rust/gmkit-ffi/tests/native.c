@@ -46,6 +46,17 @@ static void check_messages(const uint8_t *sk, const uint8_t *pk) {
     assert(!memcmp(out, abc, sizeof abc));
     assert(gmkit_v1_message_read_data(GMKIT_MSG_SM9, der, n, BUF(out)) == GMKIT_INVALID);
     check_zero(BUF(out));
+
+    const uint8_t cbc_key[17] = {0};
+    const uint32_t bad_lengths[] = {0, 15, 17};
+    n = gmkit_v1_message_encrypt_cbc(GMKIT_MSG_SM2, cbc_key, 16, BUF(abc), BUF(der));
+    assert(n > 0);
+    for (size_t i = 0; i < sizeof bad_lengths / sizeof bad_lengths[0]; ++i) {
+        assert(gmkit_v1_message_decrypt_cbc(GMKIT_MSG_SM2, cbc_key, bad_lengths[i],
+            der, n, BUF(out)) == GMKIT_INVALID);
+        check_zero(BUF(out));
+    }
+
     n = gmkit_v1_message_digest(GMKIT_MSG_SM9, GMKIT_MSG_ATTACHED, BUF(abc), BUF(der));
     assert(n == 89);
     assert(gmkit_v1_message_info(der, n, BUF(info)) == 3);
@@ -65,6 +76,9 @@ static void check_messages(const uint8_t *sk, const uint8_t *pk) {
     assert(n > 0);
     assert(gmkit_v1_message_sm2_verify(GMKIT_MSG_ATTACHED, pk, 65, EMPTY,
         BUF(identifier), der, n, EMPTY, BUF(out)) == 1 && out[0] == 1);
+    assert(gmkit_v1_message_sm2_verify(GMKIT_MSG_ATTACHED, pk, 65, EMPTY,
+        BUF(abc), der, n, EMPTY, BUF(out)) == GMKIT_INVALID);
+    check_zero(BUF(out));
     assert(gmkit_v1_message_sm2_read_signed(pk, 65, EMPTY, BUF(identifier), der, n, BUF(out)) == 3);
     assert(!memcmp(out, abc, sizeof abc));
     assert(gmkit_v1_message_sm2_read_signed(pk, 65, BUF(abc), BUF(identifier),

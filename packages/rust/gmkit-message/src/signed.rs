@@ -383,6 +383,21 @@ impl<'a> SignedData<'a> {
         self.infos.iter().map(|i| i.identifier)
     }
 }
+
+// Check caller inputs before signed envelopes collapse decryption and verification errors.
+fn validate_verifiers(verifiers: &[Verifier<'_>]) -> Result<()> {
+    for &verifier in verifiers {
+        let (family, identifier) = verifier.subject();
+        identity::validate(family, identifier)?;
+        if let Verifier::Sm2 { id, .. } | Verifier::Sm2Exact { id, .. } = verifier
+            && id.len() > u16::MAX as usize / 8
+        {
+            return Err(Invalid);
+        }
+    }
+    Ok(())
+}
+
 fn verify_all(
     f: Family,
     infos: &[Info<'_>],
@@ -425,8 +440,9 @@ pub fn sign(
 /// Verify the exact set of expected signers and borrow the verified content.
 ///
 /// Supply `None` for embedded content or `Some(bytes)` for detached content,
-/// including `Some(&[])` for a detached empty message. A missing or unexpected
-/// signer or a signature mismatch yields [crate::Error::Authentication].
+/// including `Some(&[])` for a detached empty message. Malformed caller
+/// identifiers are input errors. Missing or unexpected signers and signature
+/// mismatches yield [crate::Error::Authentication].
 /// Validate public keys independently. Use [verify_with_policy] to also
 /// evaluate the application's credential policy.
 pub fn verify<'a>(
@@ -435,6 +451,7 @@ pub fn verify<'a>(
     detached: Option<&'a [u8]>,
 ) -> Result<&'a [u8]> {
     let doc = SignedData::parse(input)?;
+    validate_verifiers(verifiers)?;
     let content = resolve(doc.content, detached)?;
     verify_all(doc.family, &doc.infos, verifiers, content)?;
     Ok(content)
@@ -463,6 +480,7 @@ pub fn verify_with_policy(
     policy: impl FnOnce(&SignedData<'_>) -> bool,
 ) -> Result<VerificationResult> {
     let doc = SignedData::parse(input)?;
+    validate_verifiers(verifiers)?;
     let content = resolve(doc.content, detached)?;
     match verify_all(doc.family, &doc.infos, verifiers, content) {
         Err(Authentication) => Ok(VerificationResult::InvalidSignature),
@@ -623,6 +641,8 @@ pub fn open_signed(
     input: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>> {
     let parts = SignedParts::parse(input)?;
+    validate_verifiers(verifiers)?;
+    receiver.validate()?;
     if parts.version != expected_version {
         return Err(Authentication);
     }

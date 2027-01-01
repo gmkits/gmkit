@@ -40,6 +40,11 @@ for (const family of [MessageFamily.SM2, MessageFamily.SM9]) {
   const encrypted = gm.messageEncryptCbc(family, cbcKey, abc);
   assert.deepEqual(gm.messageInfo(encrypted), Uint8Array.of(family, MessageKind.EncryptedData, 2));
   assert.deepEqual(gm.messageDecryptCbc(family, cbcKey, encrypted), abc);
+  for (const length of [0, 15, 17]) {
+    const badKey = new Uint8Array(length);
+    assert.throws(() => gm.messageEncryptCbc(family, badKey, abc), error(-1));
+    assert.throws(() => gm.messageDecryptCbc(family, badKey, encrypted), error(-1));
+  }
   assert.throws(() => gm.messageDecryptCbc(family === 2 ? 9 : 2, cbcKey, encrypted), error(-1));
   for (const value of [empty, abc, new Uint8Array(128), new Uint8Array(65536)]) {
     const data = gm.messageData(family, value);
@@ -85,9 +90,14 @@ try {
     const attached = gm.messageSm2Sign(Attached, attrs, sk, id, signer, abc);
     assert.deepEqual(gm.messageInfo(attached), Uint8Array.of(2, MessageKind.SignedData, 1));
     assert.equal(gm.messageSm2Verify(Attached, pk, id, signer, attached, empty), true);
+    assert.equal(gm.messageSm2Verify(Attached, pk, id, other, attached, empty), false);
+    for (const invalid of [empty, Uint8Array.of(0xff), issuer]) {
+      assert.throws(() => gm.messageSm2Verify(Attached, pk, id, invalid, attached, empty), error(-1));
+      assert.throws(() => gm.messageSm2ReadSigned(pk, id, invalid, attached), error(-1));
+    }
     assert.equal(gm.messageSm2Verify(Attached, pk, empty, signer, attached, empty), false);
     assert.deepEqual(gm.messageSm2ReadSigned(pk, id, signer, attached), abc);
-    assert.throws(() => gm.messageSm2ReadSigned(pk, id, other, attached), GmkitError);
+    assert.throws(() => gm.messageSm2ReadSigned(pk, id, other, attached), error(-2));
 
     const detached = gm.messageSm2Sign(Detached, attrs, sk, id, signer, abc);
     assert.equal(gm.messageSm2Verify(Detached, pk, id, signer, detached, abc), true);
@@ -115,6 +125,8 @@ try {
     assert.deepEqual(gm.messageInfo(both), Uint8Array.of(2, MessageKind.SignedAndEnvelopedData, 1));
     assert.deepEqual(gm.messageSm2OpenSigned(pk, id, signer, recipientKey, other, both), abc);
     assert.throws(() => gm.messageSm2OpenSigned(pk, id, other, recipientKey, other, both), error(-2));
+    assert.throws(() => gm.messageSm2OpenSigned(pk, id, empty, recipientKey, other, both), error(-1));
+    assert.throws(() => gm.messageSm2OpenSigned(pk, id, signer, recipientKey, empty, both), error(-1));
   } finally {
     recipientKey.fill(0);
   }

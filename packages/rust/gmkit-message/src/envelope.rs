@@ -273,6 +273,7 @@ pub fn open_auth_with(
     key: Receiver<'_>,
     opts: AuthOptions<'_>,
 ) -> Result<Zeroizing<Vec<u8>>> {
+    key.validate()?;
     let (envelope, recipients) = read(input, Kind::AuthEnvelopedData)?;
     let nonce = match envelope.content.cipher {
         Cipher::Sm4Gcm { nonce, .. } | Cipher::Sm4Ccm { nonce, .. } => nonce,
@@ -310,6 +311,7 @@ pub fn seal(family: Family, recipients: &[Recipient<'_>], plaintext: &[u8]) -> R
 
 /// Open a CBC EnvelopedData after authenticating it at the protocol layer.
 pub fn open(input: &[u8], key: Receiver<'_>) -> Result<Zeroizing<Vec<u8>>> {
+    key.validate()?;
     let (envelope, recipients) = read(input, Kind::EnvelopedData)?;
     let secret = recipients
         .ok_or(Error::Invalid)?
@@ -317,9 +319,17 @@ pub fn open(input: &[u8], key: Receiver<'_>) -> Result<Zeroizing<Vec<u8>>> {
     envelope.content.decrypt_sm4(&secret, None, &[])
 }
 
+fn check_external_key(key: &[u8]) -> Result<()> {
+    if key.len() != sm4::KEY_SIZE {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
+
 /// EncryptedData using an external 16-byte SM4 key with CBC and PKCS#7. The
 /// message contains neither recipients nor an authentication tag.
 pub fn encrypt(family: Family, key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
+    check_external_key(key)?;
     check_size(plaintext)?;
     encrypted_data(family, &content::encrypt_cbc(family, key, plaintext)?)
 }
@@ -333,8 +343,10 @@ fn encrypted_data(family: Family, content: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Decrypt CBC EncryptedData using an external 16-byte SM4 key.
-/// Authenticate the message separately before calling.
+/// A wrong key length is [Error::Invalid]. Authenticate the message separately
+/// before calling, since successful padding does not establish integrity.
 pub fn decrypt(input: &[u8], key: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    check_external_key(key)?;
     let (message, _) = read(input, Kind::EncryptedData)?;
     message.content.decrypt_sm4(key, None, &[])
 }

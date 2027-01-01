@@ -72,6 +72,14 @@ try {
           new TextDecoder().decode(gm.messageSm9ReadSigned(verifyPem, signer, signed)) !== 'gmkit-sm9') {
         throw Error('SM9 SignedData mismatch');
       }
+      for (const invalid of [new Uint8Array(), Uint8Array.of(0xff)]) {
+        try {
+          gm.messageSm9Verify(MessageContent.Attached, verifyPem, invalid, signed, new Uint8Array());
+          throw Error('SM9 malformed identifier did not raise a parameter error');
+        } catch (error) {
+          if (error.code !== -1) throw error;
+        }
+      }
       const direct = gm.messageSm9Encrypt(encryptPem, recipient, msg);
       if (gm.messageInfo(direct).join() !== [9, MessageKind.EncryptedData, 2].join() ||
           new TextDecoder().decode(gm.messageSm9Decrypt(decryptPem, pass, recipient, direct)) !== 'gmkit-sm9') {

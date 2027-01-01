@@ -69,6 +69,11 @@ fn encrypted_data_keeps_keys_external() -> Result<()> {
             assert!(matches!(view.content.cipher, Cipher::Sm4Cbc{iv} if iv.len()==16));
             assert_eq!(view.to_der()?, der);
             assert_eq!(decrypt(&der, key.as_slice())?.as_slice(), message);
+            for len in [0, 15, 17] {
+                let bad_key = &[0; 17][..len];
+                assert_eq!(encrypt(family, bad_key, message), Err(Error::Invalid));
+                assert_eq!(decrypt(&der, bad_key), Err(Error::Invalid));
+            }
         }
     }
     Ok(())
