@@ -146,6 +146,13 @@ int main(void) {
     check_zero(BUF(out));
     const uint8_t key[16] = {0}, nonce[12] = {0}, iv[16] = {0};
     uint8_t protected_data[19];
+    assert(gmkit_v1_sm4_decrypt(GMKIT_GCM, GMKIT_NONE, 17, BUF(key), BUF(nonce),
+        EMPTY, EMPTY, BUF(out)) == GMKIT_INVALID);
+    assert(gmkit_v1_sm4_decrypt(GMKIT_CCM, GMKIT_NONE, 5, BUF(key), BUF(nonce),
+        EMPTY, EMPTY, BUF(out)) == GMKIT_INVALID);
+    assert(gmkit_v1_sm4_decrypt(GMKIT_CCM, GMKIT_NONE, 16, BUF(key), BUF(nonce),
+        EMPTY, EMPTY, BUF(out)) == GMKIT_AUTH_FAILED);
+    check_zero(BUF(out));
     assert(gmkit_v1_sm4_encrypt(GMKIT_GCM,GMKIT_NONE,16,BUF(key),BUF(nonce),BUF(abc),BUF(abc),BUF(protected_data)) == 19);
     assert(gmkit_v1_sm4_decrypt(GMKIT_GCM,GMKIT_NONE,16,BUF(key),BUF(nonce),BUF(abc),BUF(protected_data),BUF(out)) == 3);
     assert(!memcmp(out,abc,3));

@@ -40,8 +40,11 @@ int32_t gmkit_v1_eea3(uint32_t count, uint32_t bearer, uint32_t direction, uint3
 int32_t gmkit_v1_eia3(uint32_t count, uint32_t bearer, uint32_t direction, uint32_t bits,
                       GMKIT_IN(key), GMKIT_IN(data), GMKIT_OUT);
 
-/* GCM and CCM require an explicit tag length. Encrypt returns ciphertext || tag.
- * Supply the same tag length and combined bytes for decryption.
+/* GCM requires a 12-16 byte nonce and a 12-16 byte tag. CCM requires a 7-13
+ * byte nonce and an even tag length from 4 to 16 bytes. Set tag_len explicitly.
+ * Encrypt returns ciphertext || tag. Supply the same tag_len for decryption.
+ * Invalid parameters return GMKIT_INVALID. With valid parameters, combined
+ * input shorter than tag_len returns GMKIT_AUTH_FAILED.
  * Other modes require tag_len=0, aad_len=0. ECB requires iv_len=0. */
 int32_t gmkit_v1_sm4_encrypt(uint32_t mode, uint32_t padding, uint32_t tag_len,
     GMKIT_IN(key), GMKIT_IN(iv), GMKIT_IN(aad), GMKIT_IN(data), GMKIT_OUT);

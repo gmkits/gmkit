@@ -177,6 +177,7 @@ export!(gmkit_v1_eia3(count,bearer,direction,bits) [key:k,data:n] {
 });
 
 fn options<'a>(
+    key: &[u8],
     mode: u32,
     padding: u32,
     tag_len: u32,
@@ -200,10 +201,20 @@ fn options<'a>(
         2 => Padding::Zero,
         _ => return Err(Error::InvalidInput),
     };
-    let tag_len = match (mode, tag_len) {
-        (Mode::Gcm | Mode::Ccm, 0) => return Err(Error::InvalidTag),
-        (Mode::Gcm | Mode::Ccm, n) => Some(n as usize),
-        (_, 0) => None,
+    // Validate the caller's parameters before splitting ciphertext || tag.
+    // Only a short input with valid parameters is an authentication failure.
+    if key.len() != sm4::KEY_SIZE {
+        return Err(Error::InvalidKey);
+    }
+    let tag_len = match mode {
+        Mode::Gcm if !(12..=16).contains(&iv.len()) => return Err(Error::InvalidIv),
+        Mode::Ccm if !(7..=13).contains(&iv.len()) => return Err(Error::InvalidIv),
+        Mode::Gcm if (12..=16).contains(&tag_len) => Some(tag_len as usize),
+        Mode::Ccm if (4..=16).contains(&tag_len) && tag_len.is_multiple_of(2) => {
+            Some(tag_len as usize)
+        }
+        Mode::Gcm | Mode::Ccm => return Err(Error::InvalidTag),
+        _ if tag_len == 0 => None,
         _ => return Err(Error::InvalidTag),
     };
     Ok(sm4::Options {
@@ -216,12 +227,12 @@ fn options<'a>(
 }
 
 export!(gmkit_v1_sm4_encrypt(mode,padding,tag_len) [key:k,iv:i,aad:a,data:n] {
-    let mut c=sm4::encrypt(key,data,options(mode,padding,tag_len,iv,aad)?)?;
+    let mut c=sm4::encrypt(key,data,options(key,mode,padding,tag_len,iv,aad)?)?;
     if let Some(tag)=c.tag { c.ciphertext.extend_from_slice(&tag); }
     Ok(Zeroizing::new(c.ciphertext))
 });
 export!(gmkit_v1_sm4_decrypt(mode,padding,tag_len) [key:k,iv:i,aad:a,data:n] {
-    let params=options(mode,padding,tag_len,iv,aad)?;
+    let params=options(key,mode,padding,tag_len,iv,aad)?;
     let (ciphertext,tag)=match params.tag_len {
         Some(len)=>{
             let split=data.len().checked_sub(len).ok_or(Error::AuthenticationFailed)?;

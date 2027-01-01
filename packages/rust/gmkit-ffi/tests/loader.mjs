@@ -173,6 +173,22 @@ const cipher = gm.sm4Encrypt(...options, abc);
 assert.deepEqual(gm.sm4Decrypt(...options, cipher), abc);
 cipher[cipher.length - 1] ^= 1;
 assert.throws(() => gm.sm4Decrypt(...options, cipher), error(-2));
+// Invalid parameters take precedence over a truncated ciphertext || tag.
+for (const [mode, invalidTags] of [[6, [0, 11, 17]], [7, [0, 2, 5, 18]]]) {
+  const nonce = new Uint8Array(12);
+  const invalidOptions = [
+    ...invalidTags.map(len => [mode, 0, len, key, nonce, id]),
+    [mode, 0, 16, key, empty, id],
+    [mode, 0, 16, key.subarray(1), nonce, id],
+  ];
+  for (const params of invalidOptions) {
+    assert.throws(() => gm.sm4Encrypt(...params, empty), error(-1));
+    for (const data of [empty, cipher]) {
+      assert.throws(() => gm.sm4Decrypt(...params, data), error(-1));
+    }
+  }
+  assert.throws(() => gm.sm4Decrypt(mode, 0, 16, key, nonce, id, abc), error(-2));
+}
 assert.deepEqual(gm.zuc128(key, key, new Uint8Array(8)), hex('27bede74018082da'));
 assert.equal(gm.eea3(0xffffffff, 31, 1, 9, key, abc).length, 2);
 assert.equal(gm.eia3(0xffffffff, 31, 1, 9, key, abc).length, 4);
