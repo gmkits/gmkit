@@ -6,6 +6,10 @@ use gmkit_message::{
     signed::*,
 };
 
+// Opaque, synthetic sequences test only the IMPLICIT containers.
+const CREDENTIALS: &[u8] = b"\xa0\x05\x30\x03\x02\x01\x01";
+const REVOCATIONS: &[u8] = b"\xa1\x05\x30\x03\x02\x01\x02";
+
 fn check(signers: &[Signer<'_>], verifiers: &[Verifier<'_>], f: Family) {
     let msg = b"payload\0\xff";
     for detached in [true, false] {
@@ -21,6 +25,36 @@ fn check(signers: &[Signer<'_>], verifiers: &[Verifier<'_>], f: Family) {
                 (f, Kind::SignedData, f.version(Kind::SignedData))
             );
             assert_eq!(verify(verifiers, &input, external).unwrap(), msg);
+            let attached = with_materials(&input, Some(CREDENTIALS), Some(REVOCATIONS)).unwrap();
+            assert_eq!(with_materials(&attached, None, None).unwrap(), input);
+            assert_eq!(
+                verify_with_policy(verifiers, &attached, external, |doc| {
+                    assert_eq!(doc.family, f);
+                    assert_eq!(doc.identifiers().count(), signers.len());
+                    assert_eq!(doc.credentials, Some(CREDENTIALS));
+                    assert_eq!(doc.revocations, Some(REVOCATIONS));
+                    false
+                }),
+                Ok(VerificationResult::Untrusted)
+            );
+            assert_eq!(
+                verify_with_policy(verifiers, &input, external, |_| true),
+                Ok(VerificationResult::Trusted)
+            );
+            assert_eq!(
+                verify_with_policy(&verifiers[1..], &attached, external, |_| panic!(
+                    "unexpected policy call"
+                )),
+                Ok(VerificationResult::InvalidSignature)
+            );
+            for invalid in [
+                REVOCATIONS,
+                b"\xa0\x00",
+                b"\xa0\x02\x30\x00",
+                b"\xa0\x03\x02\x01\x00",
+            ] {
+                assert!(with_materials(&input, Some(invalid), None).is_err());
+            }
             assert!(verify(verifiers, &input, Some(b"other")).is_err());
             assert!(verify(&verifiers[1..], &input, external).is_err());
             if detached {
@@ -136,14 +170,18 @@ fn sm9_signed_envelopes() {
     for version in [1, 2] {
         for attrs in [false, true] {
             let doc = sign_and_seal(&signers, &[sender], version, b"hello", attrs).unwrap();
-            let parts = SignedEnvelopeInfo::parse(&doc).unwrap();
+            let augmented = with_materials(&doc, Some(CREDENTIALS), Some(REVOCATIONS)).unwrap();
+            assert_eq!(with_materials(&augmented, None, None).unwrap(), doc);
+            let parts = SignedEnvelopeInfo::parse(&augmented).unwrap();
+            assert_eq!(parts.credentials, Some(CREDENTIALS));
+            assert_eq!(parts.revocations, Some(REVOCATIONS));
             assert_eq!(parts.version, version);
             assert_eq!(
                 inspect(&doc).unwrap(),
                 (Family::Sm9, Kind::SignedAndEnvelopedData, Some(version))
             );
             assert_eq!(
-                open_signed(&verifiers, receiver, version, &doc)
+                open_signed(&verifiers, receiver, version, &augmented)
                     .unwrap()
                     .as_slice(),
                 b"hello"

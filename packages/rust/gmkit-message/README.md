@@ -37,6 +37,8 @@ assert_eq!(opened.as_slice(), b"hello");
 ### 调用约定
 
 - `ContentInfo::parse` 只检查通用容器。`inspect` 检查支持的消息结构、算法和版本。`read_content` 暴露尚未验证的内容，处理业务前使用相应验签、鉴别解密或摘要检查接口。凭据与吊销材料由应用验证，内嵌证书和标识不能自动建立信任。
+- `signed::verify_with_policy` 在所有预期签名都通过后调用应用的信任策略，区分 `InvalidSignature`、`Untrusted` 和 `Trusted`。调用方只应接受 `Trusted`。结构或参数错误仍返回 `Err`。策略应依赖外部信任锚，核实签名人、公钥归属、用途、有效期及吊销状态。
+- `signed::with_materials` 为签名与签封附加或替换两个可选的 IMPLICIT 字段。传入完整的 `[0]` 证书或参数集合与 `[1]` 吊销集合，传入 `None` 清除相应字段。这些材料不在签名覆盖范围内。可由 `SignedData` 和 `SignedEnvelopeInfo` 读取。
 - 签名属性开启时生成 CMS messageDigest 属性，按完整 DER SET OF 签名，线上换为隐式标签。authAttrs 同样按完整 DER SET OF 作 AAD。已有外部签名或 AAD 属性时，应用需校验所需的业务含义。未附属性时签原始内容值。
 - SM2 证书定位符与参与 ZA 的用户 ID 分离。`Sm2` 将空 ID 映射到 `1234567812345678`，`Sm2Exact` 保留零长度或任意二进制 ID。SM9 使用完整 GM/T 0090 Identifier 传输，取 identityData 原字节参与密码操作。解析标识不判断有效期是否覆盖当前时刻。
 - 仅将 KEM 密文点作为 SM9KeyBlob1 写入消息。含明文密钥的 SM9KeyPackage 保留在本地。普通 CBC 信封与外部对称密钥 CBC 消息没有独立认证，新接入优先使用鉴别数字信封。

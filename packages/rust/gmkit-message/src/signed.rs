@@ -251,6 +251,9 @@ fn material(encoded: &[u8], tag: u8) -> Result<()> {
     let mut container = Reader::new(encoded);
     let mut items = Reader::new(container.take(tag)?);
     container.finish()?;
+    if items.is_empty() {
+        return Err(Invalid);
+    }
     let mut last: &[u8] = &[];
     while !items.is_empty() {
         let item = items.full(0x30)?;
@@ -397,6 +400,83 @@ pub fn verify<'a>(
     verify_all(doc.family, &doc.infos, verifiers, content)?;
     Ok(content)
 }
+/// Decision for a well-formed SignedData. Only [VerificationResult::Trusted]
+/// means that both the expected signatures and the caller's policy passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum VerificationResult {
+    InvalidSignature,
+    Untrusted,
+    Trusted,
+}
+
+/// Verify the exact set of signers, then ask the application to validate
+/// trust, validity and revocation. A malformed message remains an error.
+/// The policy must use independent trust anchors. Attached material can be
+/// replaced without altering any signature.
+pub fn verify_with_policy(
+    verifiers: &[Verifier<'_>],
+    input: &[u8],
+    detached: Option<&[u8]>,
+    policy: impl FnOnce(&SignedData<'_>) -> bool,
+) -> Result<VerificationResult> {
+    let doc = SignedData::parse(input)?;
+    let content = resolve(doc.content, detached)?;
+    match verify_all(doc.family, &doc.infos, verifiers, content) {
+        Err(Authentication) => Ok(VerificationResult::InvalidSignature),
+        Err(error) => Err(error),
+        Ok(()) if policy(&doc) => Ok(VerificationResult::Trusted),
+        Ok(()) => Ok(VerificationResult::Untrusted),
+    }
+}
+
+/// Replace both optional, unsigned material sets in SignedData or
+/// SignedAndEnvelopedData, preserving all signed bytes and signer infos.
+/// Each argument is a complete IMPLICIT DER field (`[0]` for certificates
+/// or SM9 parameters, `[1]` for revocations). None removes that field.
+/// This checks the containers, not the issuer, trust or revocation status.
+pub fn with_materials(
+    input: &[u8],
+    credentials: Option<&[u8]>,
+    revocations: Option<&[u8]>,
+) -> Result<Vec<u8>> {
+    let (family, kind, body) = unwrap(input)?;
+    for (set, tag) in [(credentials, 0xa0), (revocations, 0xa1)] {
+        if let Some(bytes) = set {
+            der::validate(bytes)?;
+            material(bytes, tag)?;
+        }
+    }
+    // Both schemas end with credentials?, revocations?, signerInfos.
+    // Preserve the preceding fields verbatim, including algorithm parameters.
+    let prefix = match kind {
+        Kind::SignedData => {
+            SignedData::from_body(family, body)?;
+            3
+        }
+        Kind::SignedAndEnvelopedData => {
+            envelope::validate(family, kind, body)?;
+            4
+        }
+        _ => return Err(Invalid),
+    };
+    let mut reader = sequence(body)?;
+    let mut fields = Vec::with_capacity(prefix + 3);
+    for _ in 0..prefix {
+        fields.push(reader.any()?);
+    }
+    for tag in [0xa0, 0xa1] {
+        if reader.next_is(tag) {
+            reader.take(tag)?;
+        }
+    }
+    fields.extend(credentials);
+    fields.extend(revocations);
+    fields.push(reader.full(0x31)?);
+    reader.finish()?;
+    wrap(family, kind, &seq(&fields)?)
+}
+
 pub fn sign_sm2(
     key: &sm2::PrivateKey,
     id: &[u8],
