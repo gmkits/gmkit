@@ -1,4 +1,4 @@
-//! Portable Guomi APIs. Algorithms are individually selectable Cargo features.
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),
