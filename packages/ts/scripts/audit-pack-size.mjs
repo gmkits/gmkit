@@ -63,7 +63,7 @@ for (const file of files.slice(0, 10)) {
 }
 
 const violations = [];
-const subpaths = ['index', 'gm', 'aead', 'kdf', 'pqc', 'hybrid'];
+const subpaths = ['index', 'gm', 'hash', 'aead', 'kdf', 'pqc', 'hybrid'];
 const requiredFiles = [
   'LICENSE',
   'README.md',

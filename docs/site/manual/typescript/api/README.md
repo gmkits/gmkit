@@ -16,7 +16,7 @@ tag:
 
 # TypeScript API 说明书
 
-`gmkitx 0.10.3` 提供 TypeScript 和 JavaScript 接口。按模块查看参数、默认值、编码、状态变化和失败行为。首次使用可先[安装并验证依赖](#安装)。
+`gmkitx 0.11.0` 提供 TypeScript 和 JavaScript 接口。按模块查看参数、默认值、编码、状态变化和失败行为。首次使用可先[安装并验证依赖](#安装)。
 
 <ApiPackageSummary package-id="typescript" />
 
@@ -57,6 +57,11 @@ tag:
     <strong>SHA-2</strong>
     <small>SHA-256/384/512、HMAC、增量类和 SHA-1 旧协议边界。</small>
   </a>
+  <a class="doc-path-card" href="./hash.html">
+    <span class="doc-path-label">gmkitx/hash</span>
+    <strong>统一字节哈希</strong>
+    <small>SM3、SHA-2（同步与 WebCrypto 异步）、SHA-3、SHAKE 与 HMAC 原始字节接口。</small>
+  </a>
   <a class="doc-path-card" href="./aead.html">
     <span class="doc-path-label">gmkitx/aead</span>
     <strong>认证加密 (AEAD)</strong>
@@ -84,17 +89,18 @@ tag:
 ## 安装
 
 ```bash
-npm install gmkitx@0.10.3
+npm install gmkitx@0.11.0
 ```
 
-发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE，自带 TypeScript 声明。按需加载时，可从 `gmkitx` 包根或下列五个公开子路径导入。
+发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE，自带 TypeScript 声明。按需加载时，可从 `gmkitx` 包根或下列六个公开子路径导入。
 
 <ApiTable label="gmkitx 发布入口与子路径" min-width="68rem">
 
 | 环境 / 子路径 | 导入方式 | 发布文件 | 说明 |
 |:--|:--|:--|:--|
 | 聚合根入口（ESM） | `import { sm3Digest, aes256GcmSeal } from 'gmkitx'` | `dist/index.js` | 包含全部国密与现代/后量子命名空间及具名导出 |
-| 国密子路径 | `import { sm2Sign, sm3Digest, sm4Encrypt } from 'gmkitx/gm'` | `dist/gm.js` | 仅含 SM2/SM3/SM4/ZUC，不含后量子模块体积 |
+| 国密子路径 | `import { sm2Sign, sm3Digest, sm4Encrypt } from 'gmkitx/gm'` | `dist/gm.js` | 仅含 SM2/SM3/SM4/ZUC 与 `SM2Sm4Hybrid`，不含后量子模块体积 |
+| 统一字节哈希子路径 | `import { sm3DigestBytes, sha256Bytes, sha3_256 } from 'gmkitx/hash'` | `dist/hash.js` | 统一原始字节输出，覆盖 SM3、SHA-2、SHA-3、SHAKE 与 HMAC |
 | 认证加密子路径 | `import { aes256GcmSeal, xchacha20Poly1305Seal } from 'gmkitx/aead'` | `dist/aead.js` | 使用原始字节，提供同步和异步接口 |
 | SHA-3 与 KDF 子路径 | `import { sha3_256, hkdf, argon2id } from 'gmkitx/kdf'` | `dist/kdf.js` | 使用原始字节，含 `HKDF-SM3` 与 `Argon2id` |
 | 后量子与 X25519 子路径 | `import { mlKem768Keygen, mlDsa65Sign, x25519Keygen } from 'gmkitx/pqc'` | `dist/pqc.js` | NIST FIPS 203/204 与 RFC 7748 |
@@ -151,7 +157,7 @@ import type { KeyPair, SM4Options } from 'gmkitx';
 
 ### 2. 算法命名空间：按模块组织
 
-根入口导出九个算法命名空间对象：`sm2`、`sm3`、`sm4`、`zuc`、`sha`、`aead`、`kdf`、`pqc`、`hybrid`。每个对象聚合同模块公开函数，适合按职责注入或分组检索。
+根入口导出十个算法命名空间对象：`sm2`、`sm3`、`sm4`、`zuc`、`sha`、`hash`、`aead`、`kdf`、`pqc`、`hybrid`。每个对象聚合同模块公开函数，适合按职责注入或分组检索。
 
 <!-- code-sample id="api-typescript-index-04" steps="生成密钥|计算摘要|长度断言" -->
 ```ts
@@ -195,7 +201,7 @@ import { SM2, SM3, SM4, SHA256, ZUC } from 'gmkitx';
 不经过 bundler 时可加载固定版本的 IIFE：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.3/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.11.0/dist/index.global.js"></script>
 <script>
   // 1. 准备固定向量：浏览器样例使用公开的 SM3 abc 结果。
   const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
@@ -249,7 +255,7 @@ if (!env.hasTextEncoder || !env.hasTextDecoder) {
 | 原始二进制 | `Uint8Array` | 不要经过字符串中转 |
 | 输出编码 | 没有跨算法统一默认值 | 每个函数页列出确切默认值；跨系统调用显式传格式 |
 | 文本解密 | 返回 `string` | 二进制使用 `sm2DecryptBytes`、`sm4DecryptBytes`、`zucDecryptBytes` |
-| SM2 验签不接受 | 返回 `false` | 0.10.3 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
+| SM2 验签不接受 | 返回 `false` | 0.11.0 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
 | AEAD 认证失败 | 抛出 `Error` | 不返回未认证明文 |
 | 其他参数错误 | 抛出 `Error` | 不使用 `null` 作为通用失败值 |
 

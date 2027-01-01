@@ -1,6 +1,6 @@
 ---
 title: TypeScript SM2 使用手册
-description: 使用 gmkitx 0.10.3 完成标准 SM2 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
+description: 使用 gmkitx 0.11.0 完成标准 SM2 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
 pageInfo: false
 contributors: false
 editLink: false
@@ -61,7 +61,7 @@ tag: [SM2, 签名, 加密]
 ## 失败行为
 
 - 消息或 `userId` 变化：`sm2Verify` 返回 `false`。
-- 签名编码、DER 结构、公钥或参数无法用于验签：0.10.3 的 `sm2Verify` 捕获错误并返回 `false`。
+- 签名编码、DER 结构、公钥或参数无法用于验签：0.11.0 的 `sm2Verify` 捕获错误并返回 `false`。
 - SM2 明文为空：`sm2Encrypt` 抛出 `Error`。
 - 私钥、公钥、密文模式或输入编码非法：加解密抛出 `Error`。
 - 密文被修改或使用错误私钥：C3 校验失败并抛出 `Error`，不得返回部分明文。
@@ -112,13 +112,13 @@ Uint8Array 明文
 <!-- @include: ../../examples/node/manual-typescript-advanced.mjs#manual-ts-sm2-key-exchange -->
 ```
 
-0.10.3 的结果同时返回标准 `s1`（0x02，B -> A）和 `s2`（0x03，A -> B）。应用协议应明确谁先发送哪个确认值、如何使用常量时间比较、在什么时点销毁临时私钥，并在确认失败时丢弃 `sharedKey`。示例中的 `sharedKey` 只做双方一致性断言，不直接当作长期存储 key。
+0.11.0 的结果同时返回标准 `s1`（0x02，B -> A）和 `s2`（0x03，A -> B）。应用协议应明确谁先发送哪个确认值、如何使用常量时间比较、在什么时点销毁临时私钥，并在确认失败时丢弃 `sharedKey`。示例中的 `sharedKey` 只做双方一致性断言，不直接当作长期存储 key。
 
 ## 不在主流程使用的兼容能力
 
-- 空 `userId` 在 0.10.3 中会回落到 `DEFAULT_USER_ID`，不能表达独立的空身份。
+- 空 `userId` 在 0.11.0 中会回落到 `DEFAULT_USER_ID`，不能表达独立的空身份。
 - no-Z 签名计算 `SM3(M)`，不是标准 SM2 签名，也不能由标准 BC `SM2Signer` 直接验证。
-- 传入的 `SM2CurveParams` 只能重复声明标准 `sm2p256v1` 参数；0.10.3 不支持自定义曲线。
+- 传入的 `SM2CurveParams` 只能重复声明标准 `sm2p256v1` 参数；0.11.0 不支持自定义曲线。
 - 既有系统的格式分支统一在迁移层处理，不混入本页的标准调用。
 
 替代方案和风险见[旧系统迁移](/manual/migration.html)。全部函数、选项和类成员见 [TypeScript SM2 API](/manual/typescript/api/sm2.html)。

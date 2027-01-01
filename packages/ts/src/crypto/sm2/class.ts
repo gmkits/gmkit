@@ -7,9 +7,11 @@ import {
   getPublicKeyFromPrivateKey as getPublicKeyFromPrivateKeyFunc,
   decompressPublicKey as decompressPublicKeyFunc,
   encrypt as encryptFunc,
+  encryptBytes as encryptBytesFunc,
   decrypt as decryptFunc,
   decryptBytes as decryptBytesFunc,
   sign as signFunc,
+  signBytes as signBytesFunc,
   verify as verifyFunc,
   keyExchange as keyExchangeFunc,
   type KeyPair,
@@ -147,6 +149,18 @@ export class SM2 {
   }
 
   /**
+   * 使用当前实例公钥加密数据并返回原始密文字节。
+   * @param data - 要加密的 UTF-8 字符串或原始字节
+   * @param options - 密文排列选项（默认 `C1C3C2`）
+   * @returns 原始密文字节
+   * @throws 公钥未设置、明文为空、随机源或选项无效时抛出错误
+   */
+  encryptBytes(data: string | Uint8Array, options?: Omit<SM2EncryptOptions, 'outputFormat'>): Uint8Array {
+    const publicKey = this.getPublicKey();
+    return encryptBytesFunc(publicKey, data, options);
+  }
+
+  /**
    * 解密数据
    * @param encryptedData - 加密的数据（十六进制字符串或 Uint8Array）
    * @param options - 解密选项（密文模式、输入格式等）
@@ -180,6 +194,18 @@ export class SM2 {
   sign(data: string | Uint8Array, options?: Omit<FuncSignOptions, 'curveParams'>): string {
     const privateKey = this.getPrivateKey();
     return signFunc(privateKey, data, { ...options, curveParams: this.curveParams });
+  }
+
+  /**
+   * 使用当前实例私钥签名并返回原始签名字节（64 字节 `r||s` 或 ASN.1 DER）。
+   * @param data - 要签名的 UTF-8 字符串或原始字节
+   * @param options - 签名格式与用户标识选项
+   * @returns 原始签名字节
+   * @throws 私钥未设置，或消息、随机源、曲线参数、输出选项无效时抛出错误
+   */
+  signBytes(data: string | Uint8Array, options?: Omit<FuncSignOptions, 'curveParams' | 'outputFormat'>): Uint8Array {
+    const privateKey = this.getPrivateKey();
+    return signBytesFunc(privateKey, data, { ...options, curveParams: this.curveParams });
   }
 
   /**

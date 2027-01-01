@@ -34,6 +34,12 @@ export interface CryptoBackendReport {
   opensslVersion: string | null;
   /** 各算法族在同步调用路径下的承载后端。 */
   syncBackends: {
+    /** SM3 / HMAC-SM3 同步后端。 */
+    sm3: CryptoBackendKind;
+    /** SM4（ECB/CBC/CTR/CFB/OFB 及 GCM 计数器流）同步后端。 */
+    sm4: CryptoBackendKind;
+    /** SHA-2（SHA-256/384/512 与 HMAC-SHA2）同步后端。 */
+    sha2: CryptoBackendKind;
     /** AES-GCM 同步后端。 */
     aesGcm: CryptoBackendKind;
     /** ChaCha20-Poly1305 同步后端。 */
@@ -57,6 +63,8 @@ export interface CryptoBackendReport {
   };
   /** 各算法族在异步（`*Async`）调用路径下的优先承载后端。 */
   asyncBackends: {
+    /** SHA-2（SHA-256/384/512 与 HMAC-SHA2）异步后端。 */
+    sha2: CryptoBackendKind;
     /** AES-GCM 异步后端。 */
     aesGcm: CryptoBackendKind;
     /** HKDF（SHA-2）异步后端。 */
@@ -142,6 +150,107 @@ export function nodeSupportsHash(hashName: string): boolean {
     cachedNodeHashes = new Set<string>(nc.getHashes());
   }
   return cachedNodeHashes.has(hashName);
+}
+
+const SM3_ABC_VECTOR = new Uint8Array([
+  0x66, 0xc7, 0xf0, 0xf4, 0x62, 0xee, 0xed, 0xd9,
+  0xd1, 0xf2, 0xd4, 0x6b, 0xdc, 0x10, 0xe4, 0xe2,
+  0x41, 0x67, 0xc4, 0x87, 0x5c, 0xf2, 0xf7, 0xa2,
+  0x29, 0x7d, 0xa0, 0x2b, 0x8f, 0x4b, 0xa8, 0xe0,
+]);
+
+const SM4_STD_INPUT = new Uint8Array([
+  0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+  0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10,
+]);
+
+const SM4_STD_ECB_VECTOR = new Uint8Array([
+  0x68, 0x1e, 0xdf, 0x34, 0xd2, 0x06, 0x96, 0x5e,
+  0x86, 0xb3, 0xe9, 0x4f, 0x53, 0x6e, 0x42, 0x46,
+]);
+
+let cachedNodeSm3: boolean | null = null;
+export function nodeSupportsSm3(): boolean {
+  const nc = getNodeCrypto();
+  if (
+    !nc
+    || typeof nc.createHash !== 'function'
+    || typeof nc.createHmac !== 'function'
+    || !nodeSupportsHash('sm3')
+  ) {
+    return false;
+  }
+  if (cachedNodeSm3 !== null) return cachedNodeSm3;
+  try {
+    const abc = new Uint8Array([0x61, 0x62, 0x63]);
+    const digest = new Uint8Array(nc.createHash('sm3').update(abc).digest());
+    const mac = new Uint8Array(nc.createHmac('sm3', abc).update(abc).digest());
+    cachedNodeSm3 = constantTimeEqual(digest, SM3_ABC_VECTOR) && mac.length === 32;
+  } catch {
+    cachedNodeSm3 = false;
+  }
+  return cachedNodeSm3;
+}
+
+let cachedNodeSha2: boolean | null = null;
+export function nodeSupportsSha2(): boolean {
+  const nc = getNodeCrypto();
+  if (
+    !nc
+    || typeof nc.createHash !== 'function'
+    || typeof nc.createHmac !== 'function'
+    || !nodeSupportsHash('sha256')
+    || !nodeSupportsHash('sha384')
+    || !nodeSupportsHash('sha512')
+  ) {
+    return false;
+  }
+  if (cachedNodeSha2 !== null) return cachedNodeSha2;
+  try {
+    const out = new Uint8Array(nc.createHash('sha256').update(new Uint8Array([0x61, 0x62, 0x63])).digest());
+    cachedNodeSha2 = out.length === 32 && out[0] === 0xba && out[1] === 0x78;
+  } catch {
+    cachedNodeSha2 = false;
+  }
+  return cachedNodeSha2;
+}
+
+export type NodeSm4CipherName = 'sm4-ecb' | 'sm4-cbc' | 'sm4-ctr' | 'sm4-cfb' | 'sm4-ofb';
+
+let cachedNodeSm4SelfTest: boolean | null = null;
+export function nodeSupportsSm4Cipher(cipherName: NodeSm4CipherName): boolean {
+  const nc = getNodeCrypto();
+  if (
+    !nc
+    || typeof nc.createCipheriv !== 'function'
+    || typeof nc.createDecipheriv !== 'function'
+    || !nodeSupportsCipher(cipherName)
+  ) {
+    return false;
+  }
+  if (cachedNodeSm4SelfTest === null) {
+    try {
+      const c = nc.createCipheriv('sm4-ecb', SM4_STD_INPUT, null);
+      c.setAutoPadding(false);
+      const p1 = c.update(SM4_STD_INPUT);
+      const p2 = c.final();
+      const out = new Uint8Array(p1.length + p2.length);
+      out.set(p1, 0);
+      out.set(p2, p1.length);
+      cachedNodeSm4SelfTest = constantTimeEqual(out, SM4_STD_ECB_VECTOR);
+    } catch {
+      cachedNodeSm4SelfTest = false;
+    }
+  }
+  return cachedNodeSm4SelfTest;
+}
+
+export function nodeSupportsSm4(): boolean {
+  return (
+    nodeSupportsSm4Cipher('sm4-ecb')
+    && nodeSupportsSm4Cipher('sm4-cbc')
+    && nodeSupportsSm4Cipher('sm4-ctr')
+  );
 }
 
 export function nodeSupportsX25519(): boolean {
@@ -356,6 +465,9 @@ export function getCryptoBackendReport(): CryptoBackendReport {
   const nc = getNodeCrypto();
   const subtle = getSubtleCrypto();
 
+  const hasNodeSm3 = nodeSupportsSm3();
+  const hasNodeSm4 = nodeSupportsSm4();
+  const hasNodeSha2 = nodeSupportsSha2();
   const hasNodeAes = nodeSupportsCipher('aes-256-gcm');
   const hasNodeChacha = nodeSupportsCipher('chacha20-poly1305');
   const hasNodeSha3 = nodeSupportsHash('sha3-256') && nodeSupportsHash('shake256');
@@ -373,6 +485,9 @@ export function getCryptoBackendReport(): CryptoBackendReport {
     nodeVersion: rawNodePresent ? String(proc.versions.node) : null,
     opensslVersion: rawNodePresent && proc.versions?.openssl ? String(proc.versions.openssl) : null,
     syncBackends: {
+      sm3: hasNodeSm3 ? 'node:crypto' : 'pure-ts',
+      sm4: hasNodeSm4 ? 'node:crypto' : 'pure-ts',
+      sha2: hasNodeSha2 ? 'node:crypto' : 'pure-ts',
       aesGcm: hasNodeAes ? 'node:crypto' : 'pure-ts',
       chacha20Poly1305: hasNodeChacha ? 'node:crypto' : 'pure-ts',
       xchacha20Poly1305: 'pure-ts',
@@ -385,6 +500,7 @@ export function getCryptoBackendReport(): CryptoBackendReport {
       mlDsa: hasNodeMlDsa ? 'node:crypto' : 'pure-ts',
     },
     asyncBackends: {
+      sha2: subtle ? 'webcrypto' : (hasNodeSha2 ? 'node:crypto' : 'pure-ts'),
       aesGcm: subtle ? 'webcrypto' : (hasNodeAes ? 'node:crypto' : 'pure-ts'),
       hkdfSha2: subtle ? 'webcrypto' : (hasNodeHkdf ? 'node:crypto' : 'pure-ts'),
       pbkdf2Sha2: subtle ? 'webcrypto' : (hasNodePbkdf2 ? 'node:crypto' : 'pure-ts'),

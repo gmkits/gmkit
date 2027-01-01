@@ -26,7 +26,7 @@ SHA 摘要用于把消息映射为固定长度结果，不能证明消息来自�
 :::
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.10.3` 说明。字符串消息与字符串 HMAC key 均按 UTF-8 编码，不会自动解释为 Hex 或 Base64。
+以下签名和默认值按 `gmkitx 0.11.0` 说明。字符串消息与字符串 HMAC key 均按 UTF-8 编码，不会自动解释为 Hex 或 Base64。在默认 `'auto'` 后端模式下，Node 18~24+ 同步调用优先委托 `node:crypto`，浏览器 `*Async` 异步调用优先委托 `WebCrypto` `crypto.subtle`。
 :::
 
 ::: tip 先按任务接入
@@ -45,12 +45,24 @@ import {
   constantTimeEqual,
   hexToBytes,
   hmacSha256,
+  hmacSha256Bytes,
+  hmacSha256BytesAsync,
   hmacSha384,
+  hmacSha384Bytes,
+  hmacSha384BytesAsync,
   hmacSha512,
+  hmacSha512Bytes,
+  hmacSha512BytesAsync,
   sha,
   sha256,
+  sha256Bytes,
+  sha256BytesAsync,
   sha384,
+  sha384Bytes,
+  sha384BytesAsync,
   sha512,
+  sha512Bytes,
+  sha512BytesAsync,
 } from 'gmkitx';
 
 import type { SHAOptions } from 'gmkitx';
@@ -60,9 +72,9 @@ import type { SHAOptions } from 'gmkitx';
 
 | 使用方式 | 入口 | 适用场景 | 状态 |
 |:--|:--|:--|:--|
-| 一次性摘要 | `sha256`、`sha384`、`sha512` | 已经拿到整段消息 | 不保存状态 |
-| 一次性 HMAC | `hmacSha256`、`hmacSha384`、`hmacSha512` | 已经拿到完整 key 和消息 | 不保存状态 |
-| 增量摘要 | `SHA256`、`SHA384`、`SHA512` | 文件、网络流或分块消息 | `digest()` 后自动清空消息状态 |
+| 一次性摘要 | `sha256`、`sha384`、`sha512` 及 `*Bytes` / `*BytesAsync` | 已经拿到整段消息 | 不保存状态 |
+| 一次性 HMAC | `hmacSha256`、`hmacSha384`、`hmacSha512` 及 `*Bytes` / `*BytesAsync` | 已经拿到完整 key 和消息 | 不保存状态 |
+| 增量摘要 | `SHA256`、`SHA384`、`SHA512` | 文件、网络流或分块消息 | `digest()` / `digestBytes()` 后自动清空消息状态 |
 | 命名空间 | `sha.*` | 需要按算法组织调用 | 与同名根入口一致 |
 
 </ApiTable>
@@ -109,6 +121,14 @@ interface SHAOptions {
 sha256(data: string | Uint8Array, options?: SHAOptions): string
 sha384(data: string | Uint8Array, options?: SHAOptions): string
 sha512(data: string | Uint8Array, options?: SHAOptions): string
+
+sha256Bytes(data: string | Uint8Array): Uint8Array
+sha384Bytes(data: string | Uint8Array): Uint8Array
+sha512Bytes(data: string | Uint8Array): Uint8Array
+
+sha256BytesAsync(data: string | Uint8Array): Promise<Uint8Array>
+sha384BytesAsync(data: string | Uint8Array): Promise<Uint8Array>
+sha512BytesAsync(data: string | Uint8Array): Promise<Uint8Array>
 
 ```
 
@@ -183,6 +203,14 @@ hmacSha512(
   data: string | Uint8Array,
   options?: SHAOptions,
 ): string
+
+hmacSha256Bytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array
+hmacSha384Bytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array
+hmacSha512Bytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array
+
+hmacSha256BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array>
+hmacSha384BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array>
+hmacSha512BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array>
 ```
 
 HMAC 用共享密钥认证消息。库按 HMAC 规范处理任意长度 key：超过算法分组长度的 key 会先摘要，再补齐到分组长度。SHA-256 的分组是 64 字节，SHA-384/512 的分组是 128 字节。
@@ -272,6 +300,7 @@ SHA512.digest(data: string | Uint8Array, outputFormat?: 'hex' | 'base64'): strin
 
 update(data: string | Uint8Array): this
 digest(): string
+digestBytes(): Uint8Array
 reset(): this
 setOutputFormat(format: 'hex' | 'base64'): void
 getOutputFormat(): 'hex' | 'base64'
@@ -358,12 +387,12 @@ if (base64 !== SHA256.digest('abc', OutputFormat.BASE64)) {
 - SHA/HMAC 不能直接保存登录密码；使用带 salt 和成本参数的密码哈希方案。
 - 算法由对接协议决定时，摘要名称、输出编码和字符编码都必须写入协议，不能只约定“做 SHA”。
 - SHA-384 与 SHA-512 不是“多算几位就一定更安全”的开关；应根据协议、安全等级和对端能力选择。
-- Java 主包没有 `cn.gmkit.sha` 封装；Java 对端可使用 JDK `MessageDigest` 和 `Mac` 实现同一数据格式。
+- Java 主包在 `cn.gmkit.hash.Sha2` 提供对应的 SHA-2 与 HMAC-SHA2 静态入口；TypeScript 需要与 SHA-3/SHAKE 统一按字节导入时也可使用 [`gmkitx/hash`](./hash.html)。
 
 ## 本页覆盖的公共 API
 
-- 根函数：`sha1`、`sha256`、`sha384`、`sha512`、`hmacSha256`、`hmacSha384`、`hmacSha512`。
-- 根类：`SHA1`、`SHA256`、`SHA384`、`SHA512`。
+- 根函数：`sha1`、`sha256`、`sha256Bytes`、`sha256BytesAsync`、`sha384`、`sha384Bytes`、`sha384BytesAsync`、`sha512`、`sha512Bytes`、`sha512BytesAsync`、`hmacSha256`、`hmacSha256Bytes`、`hmacSha256BytesAsync`、`hmacSha384`、`hmacSha384Bytes`、`hmacSha384BytesAsync`、`hmacSha512`、`hmacSha512Bytes`、`hmacSha512BytesAsync`。
+- 根类：`SHA1`、`SHA256`、`SHA384`、`SHA512`（含实例 `digestBytes`）。
 - 类型：`SHAOptions`。
 - 命名空间：`sha` 及其中的同名函数和类。
 

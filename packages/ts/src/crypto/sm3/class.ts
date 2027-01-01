@@ -1,4 +1,11 @@
-import { digest as digestFunc, hmac as hmacFunc, SM3HashState, type SM3Options } from './index';
+import {
+  digest as digestFunc,
+  digestBytes as digestBytesFunc,
+  hmac as hmacFunc,
+  hmacBytes as hmacBytesFunc,
+  SM3HashState,
+  type SM3Options,
+} from './index';
 import { bytesToBase64, bytesToHex } from '../../core/utils';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';
 
@@ -51,6 +58,16 @@ export class SM3 {
   }
 
   /**
+   * 计算 SM3 哈希摘要并返回原始 32 字节输出（静态方法）
+   * @param data - 要哈希的数据
+   * @returns 32 字节 SM3 摘要
+   * @throws 输入类型无效时抛出错误
+   */
+  static digestBytes(data: string | Uint8Array): Uint8Array {
+    return digestBytesFunc(data);
+  }
+
+  /**
    * 计算 SM3-HMAC（静态方法）
    * @param key - HMAC 密钥
    * @param data - 要认证的数据
@@ -60,6 +77,17 @@ export class SM3 {
    */
   static hmac(key: string | Uint8Array, data: string | Uint8Array, options?: SM3Options): string {
     return hmacFunc(key, data, options);
+  }
+
+  /**
+   * 计算 SM3-HMAC 并返回原始 32 字节输出（静态方法）
+   * @param key - HMAC 密钥
+   * @param data - 要认证的数据
+   * @returns 32 字节 HMAC-SM3 输出
+   * @throws key 或消息类型无效时抛出错误
+   */
+  static hmacBytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array {
+    return hmacBytesFunc(key, data);
   }
 
   /**
@@ -85,6 +113,17 @@ export class SM3 {
     const hash = this.state.digestBytes();
     this.state.reset();
     return outputFormat === OutputFormat.BASE64 ? bytesToBase64(hash) : bytesToHex(hash);
+  }
+
+  /**
+   * 完成哈希计算并返回 32 字节原始摘要（调用后自动重置内部状态以供复用）。
+   * @returns 32 字节 SM3 摘要
+   * @throws 内部增量状态异常时抛出错误
+   */
+  digestBytes(): Uint8Array {
+    const hash = this.state.digestBytes();
+    this.state.reset();
+    return hash;
   }
 
   /**

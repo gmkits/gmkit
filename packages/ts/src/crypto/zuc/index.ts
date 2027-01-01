@@ -53,6 +53,22 @@ export interface ZUCDecryptOptions {
 }
 
 /**
+ * 使用 ZUC-128 流密码加密数据并返回原始密文字节（避免 Hex/Base64 字符串转换）。
+ * @param key - 16 字节密钥或 32 个十六进制字符
+ * @param iv - 16 字节初始向量或 32 个十六进制字符
+ * @param plaintext - 要加密的 UTF-8 字符串或原始字节
+ * @returns 与输入明文等长的原始密文字节
+ * @throws key/IV 长度或编码无效，或宿主文本编码器失败时抛出错误
+ */
+export function encryptBytes(
+  key: BytesLike,
+  iv: BytesLike,
+  plaintext: string | Uint8Array
+): Uint8Array {
+  return processBytes(key, iv, plaintext);
+}
+
+/**
  * 使用 ZUC-128 流密码加密数据
  * @param key 128-bit key (16 bytes or 32 hex chars) / 128 位密钥
  * @param iv 128-bit IV (16 bytes or 32 hex chars) / 128 位初始向量
@@ -60,14 +76,6 @@ export interface ZUCDecryptOptions {
  * @param options Encryption options / 加密选项
  * @returns Encrypted data (default hex string) / 加密后的数据（默认十六进制字符串）
  * @throws key/IV 长度或编码无效、输出格式无效，或宿主文本编码器失败时抛出错误
- *
- * @example
- * // 默认 hex 格式（向后兼容）
- * const encrypted = encrypt(key, iv, 'data');
- *
- * @example
- * // Base64 格式
- * const encrypted = encrypt(key, iv, 'data', { outputFormat: OutputFormat.BASE64 });
  */
 export function encrypt(
   key: BytesLike,
@@ -75,7 +83,7 @@ export function encrypt(
   plaintext: string | Uint8Array,
   options?: ZUCOptions
 ): string {
-  const resultBytes = processBytes(key, iv, plaintext);
+  const resultBytes = encryptBytes(key, iv, plaintext);
   const outputFormat = options?.outputFormat || OutputFormat.HEX;
   return encodeOutput(resultBytes, outputFormat);
 }
@@ -154,6 +162,34 @@ export function getKeystreamWords(
 }
 
 /**
+ * 生成指定字节长度的 ZUC-128 原始密钥流字节。
+ * @param key - 16 字节密钥或 32 个 Hex 字符
+ * @param iv - 16 字节 IV 或 32 个 Hex 字符
+ * @param length - 需要生成的字节长度（非负安全整数）
+ * @returns 长度为 `length` 字节的密钥流
+ * @throws key、IV 或 length 无效时抛出错误
+ */
+export function getKeystreamBytes(
+  key: BytesLike,
+  iv: BytesLike,
+  length: number
+): Uint8Array {
+  requireLength(length, 'ZUC keystream byte length');
+  const words = Math.ceil(length / 4);
+  const keystream = generateKeystream(key, iv, words);
+  const bytes = new Uint8Array(words * 4);
+  for (let i = 0; i < words; i++) {
+    const word = keystream[i];
+    const offset = i * 4;
+    bytes[offset] = (word >>> 24) & 0xff;
+    bytes[offset + 1] = (word >>> 16) & 0xff;
+    bytes[offset + 2] = (word >>> 8) & 0xff;
+    bytes[offset + 3] = word & 0xff;
+  }
+  return bytes.slice(0, length);
+}
+
+/**
  * 生成 ZUC-128 密钥流（按字节长度）
  * @param key - 16 字节密钥或 32 个 Hex 字符
  * @param iv - 16 字节 IV 或 32 个 Hex 字符
@@ -166,10 +202,7 @@ export function getKeystream(
   iv: BytesLike,
   length: number
 ): string {
-  requireLength(length, 'ZUC keystream byte length');
-  const words = Math.ceil(length / 4);
-  const hex = getKeystreamWords(key, iv, words);
-  return hex.slice(0, length * 2);
+  return bytesToHex(getKeystreamBytes(key, iv, length));
 }
 
 /**

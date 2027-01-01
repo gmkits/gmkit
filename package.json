@@ -1,6 +1,6 @@
 {
   "name": "gmkit-monorepo",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "private": true,
   "description": "GMKit polyglot monorepo for Java and TypeScript packages",
   "workspaces": [

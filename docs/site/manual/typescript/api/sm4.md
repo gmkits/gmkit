@@ -23,7 +23,7 @@ SM4 是 128 bit 分组密码：key 固定 16 字节，分组也固定 16 字节�
 新协议优先使用 GCM 或 CCM。它们同时保护机密性和完整性；CBC、CTR、CFB、OFB 只加密，不会阻止密文被篡改；ECB 会暴露重复分组，只用于明确要求它的既有格式。
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.10.3` 说明。key、IV、nonce 的字符串形式是 Hex；明文和 AAD 字符串按 UTF-8 编码。
+以下签名和默认值按 `gmkitx 0.11.0` 说明。key、IV、nonce 的字符串形式是 Hex；明文和 AAD 字符串按 UTF-8 编码。在默认 `'auto'` 后端模式下，Node 18~24+ 优先调用 OpenSSL 3 原生 `sm4-ecb/cbc/ctr/cfb/ofb`，且 `SM4-GCM` 在 Node 与浏览器均采用零拷贝查表加速 `GHASH`。
 :::
 
 ::: tip 先完成认证加密闭环
@@ -46,10 +46,12 @@ import {
   sm4Decrypt,
   sm4DecryptBytes,
   sm4Encrypt,
+  sm4EncryptBytes,
 } from 'gmkitx';
 
 import type {
   SM4AEADResult,
+  SM4BytesCipherResult,
   SM4CCMResult,
   SM4CipherResult,
   SM4DecryptOptions,
@@ -62,7 +64,8 @@ import type {
 
 | 入口 | 用途 | 返回值 | 是否保存配置 |
 |:--|:--|:--|:--|
-| `sm4Encrypt` / `sm4.encrypt` | 加密文本或字节 | `SM4CipherResult` | 否 |
+| `sm4Encrypt` / `sm4.encrypt` | 加密文本或字节并编码为字符串结构 | `SM4CipherResult` | 否 |
+| `sm4EncryptBytes` / `sm4.encryptBytes` | 加密文本或字节并返回原始字节结构 | `SM4BytesCipherResult` | 否 |
 | `sm4Decrypt` / `sm4.decrypt` | 解密 UTF-8 文本 | `string` | 否 |
 | `sm4DecryptBytes` / `sm4.decryptBytes` | 解密任意二进制 | `Uint8Array` | 否 |
 | `new SM4(...)` / `SM4.GCM(...)` 等 | 保存 key、mode、padding、IV/nonce 后重复调用 | 同上 | 是 |
@@ -71,7 +74,7 @@ import type {
 
 所有加密入口都返回对象，不返回裸密文字符串。二进制明文必须用 `sm4DecryptBytes` 取回；`sm4Decrypt` 会把结果当作 UTF-8 文本解码。
 
-## 三个函数的完整签名
+## 四个函数的完整签名
 
 <!-- code-reference -->
 ```ts
@@ -81,15 +84,21 @@ sm4Encrypt(
   options?: SM4Options,
 ): SM4CipherResult
 
+sm4EncryptBytes(
+  key: string | Uint8Array,
+  data: string | Uint8Array,
+  options?: Omit<SM4Options, 'outputFormat'>,
+): SM4BytesCipherResult
+
 sm4Decrypt(
   key: string | Uint8Array,
-  encryptedData: string | Uint8Array | SM4CipherResult,
+  encryptedData: string | Uint8Array | SM4CipherResult | SM4BytesCipherResult,
   options?: SM4DecryptOptions,
 ): string
 
 sm4DecryptBytes(
   key: string | Uint8Array,
-  encryptedData: string | Uint8Array | SM4CipherResult,
+  encryptedData: string | Uint8Array | SM4CipherResult | SM4BytesCipherResult,
   options?: SM4DecryptOptions,
 ): Uint8Array
 ```
@@ -181,7 +190,7 @@ Java/JCE 中常见的 `PKCS5Padding` 名称在 16 字节分组密码上通常实
 
 自动识别只适合本地兼容：只由 Hex 字符组成的 Base64 文本会优先按 Hex 解释。跨系统协议应始终保存编码字段，或在解密时显式指定 `inputFormat`/`tagFormat`。
 
-## `SM4CipherResult` 与三个别名
+## `SM4CipherResult`、`SM4BytesCipherResult` 与三个别名
 
 <!-- code-reference -->
 ```ts
@@ -189,6 +198,11 @@ interface SM4CipherResult {
   ciphertext: string;
   tag?: string;
   format: 'hex' | 'base64';
+}
+
+interface SM4BytesCipherResult {
+  ciphertext: Uint8Array;
+  tag?: Uint8Array;
 }
 
 type SM4GCMResult = SM4CipherResult;
@@ -453,6 +467,7 @@ setPadding(padding: PaddingModeType): void
 getPadding(): PaddingModeType
 
 encrypt(data, options?: Partial<SM4Options>): SM4CipherResult
+encryptBytes(data, options?: Partial<Omit<SM4Options, 'outputFormat'>>): SM4BytesCipherResult
 decrypt(encryptedData, options?: Partial<SM4DecryptOptions>): string
 decryptBytes(encryptedData, options?: Partial<SM4DecryptOptions>): Uint8Array
 ```
@@ -544,11 +559,11 @@ if (decrypted !== message) {
 
 ## 本页覆盖的公共 API
 
-- 根函数：`sm4Encrypt`、`sm4Decrypt`、`sm4DecryptBytes`。
-- 根类：`SM4`，包括构造器、九个实例状态/运算方法和七个静态工厂。
-- 选项与结果：`SM4Options`、`SM4DecryptOptions`、`SM4CipherResult`。
+- 根函数：`sm4Encrypt`、`sm4EncryptBytes`、`sm4Decrypt`、`sm4DecryptBytes`。
+- 根类：`SM4`，包括构造器、十个实例状态/运算方法和七个静态工厂。
+- 选项与结果：`SM4Options`、`SM4DecryptOptions`、`SM4CipherResult`、`SM4BytesCipherResult`。
 - 兼容类型别名：`SM4GCMResult`、`SM4CCMResult`、`SM4AEADResult`。
-- 命名空间：`sm4.encrypt`、`sm4.decrypt`、`sm4.decryptBytes`、`sm4.SM4`。
+- 命名空间：`sm4.encrypt`、`sm4.encryptBytes`、`sm4.decrypt`、`sm4.decryptBytes`、`sm4.SM4`。
 
 ## 可执行案例
 

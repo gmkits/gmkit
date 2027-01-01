@@ -132,6 +132,7 @@ export default defineUserConfig({
         ['SM4', '/manual/typescript/api/sm4'],
         ['ZUC', '/manual/typescript/api/zuc'],
         ['SHA', '/manual/typescript/api/sha'],
+        ['SHA-2 与 SHA-3', '/manual/typescript/api/hash'],
         ['AEAD', '/manual/typescript/api/aead'],
         ['SHA-3 与 KDF', '/manual/typescript/api/kdf'],
         ['后量子算法', '/manual/typescript/api/pqc'],
