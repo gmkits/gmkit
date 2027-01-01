@@ -54,7 +54,8 @@ public final class Signer {
     }
 
     /**
-     * 使用与完整标识中 identityData 匹配的 SM9 用户签名私钥。
+     * 创建前核实私钥与 identityData 的实际归属。导入 PEM 时如提供了标识标签，也须一致。
+     * 调用方负责验证签名主公钥的可信来源。
      *
      * @param identity 消息中的签名者标识
      * @param key SM9 用户签名私钥
@@ -63,7 +64,9 @@ public final class Signer {
     public static Signer sm9(MessageIdentity identity, SM9SignKey key) {
         require(identity.profile() == Profile.SM9, "SM9 identity");
         byte[] bound = key.getIdBytes();
-        require(bound == null || Arrays.equals(bound, identity.identityData()), "SM9 signing key identity");
+        byte[] expected = identity.identityData();
+        require((bound == null || Arrays.equals(bound, expected)) && key.matchesIdentity(expected),
+                "SM9 signing key identity");
         return new Signer(identity, input -> SM9.sign(key, input));
     }
 

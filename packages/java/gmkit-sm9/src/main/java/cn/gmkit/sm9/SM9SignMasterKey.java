@@ -74,7 +74,7 @@ public final class SM9SignMasterKey implements AutoCloseable {
             if (keyHandle == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("sign master key extract"));
             }
-            return new SM9SignKey(keyHandle, userId, userId == null ? idBytes : null);
+            return SM9SignKey.derived(keyHandle, userId, idBytes);
         } finally {
             lock.readLock().unlock();
         }

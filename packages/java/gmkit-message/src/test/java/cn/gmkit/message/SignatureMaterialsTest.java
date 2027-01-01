@@ -97,6 +97,32 @@ class SignatureMaterialsTest {
     }
 
     @Test
+    void importedSm9SigningKeyMustMatchTheActualUser() {
+        byte[] alice = {65, 0, -1};
+        byte[] bob = {66, 0, -1};
+        MessageIdentity a = MessageIdentity.sm9(alice, "20260101000000Z");
+        MessageIdentity b = MessageIdentity.sm9(bob, "20260101000000Z");
+        String password = "local-test-only";
+        try (SM9SignMasterKey master = SM9.generateSignMasterKey();
+             SM9SignKey original = master.extractKeyForId(alice)) {
+            byte[] pem = original.toEncryptedPem(password);
+            try (SM9SignKey unbound = SM9SignKey.fromEncryptedPem(password, pem, null);
+                 SM9SignKey labeled = SM9SignKey.fromEncryptedPemForId(password, pem, alice);
+                 SM9SignKey mislabeled = SM9SignKey.fromEncryptedPemForId(password, pem, bob)) {
+                for (SM9SignKey key : new SM9SignKey[]{original, unbound, labeled}) {
+                    GmMessage signed = Signer.sm9(a, key).sign(DATA, false, true);
+                    assertTrue(Verifier.sm9(a, master).verify(signed, null));
+                    assertThrows(IllegalArgumentException.class, () -> Signer.sm9(b, key));
+                }
+                assertFalse(mislabeled.matchesIdentity(bob));
+                assertTrue(mislabeled.matchesIdentity(alice));
+                assertThrows(IllegalArgumentException.class, () -> Signer.sm9(b, mislabeled));
+                assertThrows(IllegalArgumentException.class, () -> Signer.sm9(a, mislabeled));
+            }
+        }
+    }
+
+    @Test
     void sm9BinaryIdentityAndBothSignedEnvelopeVersionsArePreserved() {
         MessageIdentity id = MessageIdentity.sm9(DATA, "20260507123456Z");
         try (SM9SignMasterKey sig = SM9.generateSignMasterKey();

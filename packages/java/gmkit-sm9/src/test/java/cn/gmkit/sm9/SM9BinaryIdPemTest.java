@@ -33,8 +33,15 @@ class SM9BinaryIdPemTest {
                  SM9SignKey unbound = SM9SignKey.fromEncryptedPem(PASSWORD, pem, null)) {
                 supplied[0] ^= 1;
                 assertNull(unbound.getIdBytes());
+                assertTrue(unbound.matchesIdentity(ID));
+                assertFalse(unbound.matchesIdentity(OTHER));
+                assertTrue(original.matchesIdentity(ID));
+                assertFalse(original.matchesIdentity(OTHER));
+                assertThrows(SM9Exception.class, () -> original.matchesIdentity(new byte[0]));
                 assertThrows(SM9Exception.class, () -> unbound.toEncryptedPemForId(PASSWORD, ID));
                 for (SM9SignKey key : new SM9SignKey[]{memory, disk}) {
+                    assertTrue(key.matchesIdentity(ID));
+                    assertFalse(key.matchesIdentity(OTHER));
                     assertNull(key.getId());
                     key.getIdBytes()[0] ^= 1;
                     assertArrayEquals(ID, key.getIdBytes());

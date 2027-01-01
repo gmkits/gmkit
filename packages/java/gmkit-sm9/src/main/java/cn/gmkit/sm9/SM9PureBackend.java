@@ -935,6 +935,15 @@ final class SM9PureBackend implements SM9Backend {
         if (a.length == 0) {
             return null;
         }
+        if (op == SM9V2.SIGN_KEY_MATCHES_ID) {
+            if (flags != 0 || b.length != 0) return null;
+            SignKeyState key = signKeys.get(Long.valueOf(handle));
+            if (key == null || key.ds == null) return null;
+            // 与 Rust SignUser::matches_identity 一致，核对内嵌主公钥下的用户私钥归属。
+            G2Point p = SM9PureMath.P2.mul(hash1(a, HID_SIGN)).addFull(key.ppubs);
+            boolean matches = !p.isInfinity() && SM9PureMath.pairing(p, key.ds).sameValue(key.pairingG());
+            return new byte[]{(byte) (matches ? 1 : 0)};
+        }
         if (op == 14) {
             if (flags != 0 || a.length != Long.BYTES || b.length != 0) return null;
             return signFinish(handle, java.nio.ByteBuffer.wrap(a).getLong(), true);

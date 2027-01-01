@@ -87,4 +87,6 @@ try (SM9EncKey imported = SM9EncKey.fromEncryptedPemForId(password, pem, id)) {
 }
 ```
 
-`SM9SignKey` 与 `SM9EncKey` 使用相同的内存接口。文件入口为 `exportEncryptedPrivateKeyInfoPemForId` 和 `importEncryptedPrivateKeyInfoPemForId`。带标识的导出在写入前核对对象绑定的标识，沿用既有加密 PEM 格式。PEM 不保存标识，导入时传入的字节只建立本地关联，密钥归属仍需通过可信渠道确认。
+`SM9SignKey` 与 `SM9EncKey` 使用相同的内存接口。文件入口为 `exportEncryptedPrivateKeyInfoPemForId` 和 `importEncryptedPrivateKeyInfoPemForId`。带标识的导出在写入前核对对象绑定的标识，沿用既有加密 PEM 格式。PEM 不保存标识，导入时传入的字节只建立本地关联。`Signer.sm9` 会核对标签（如有），并用 `SM9SignKey.matchesIdentity` 检查导入的签名私钥是否与指定标识及内嵌主公钥一致。未指定标签的旧 PEM 也要通过这项检查。主公钥的可信来源仍由应用确认。
+
+纯 Java 后端直接支持该检查。可选原生后端为导入的签名私钥增加了 v2 操作 15。旧原生库若不支持该操作，创建签名者会报错，请使用同版本原生库或默认 Java 后端。
