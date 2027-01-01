@@ -53,6 +53,12 @@ final class SM9Checks {
         return value;
     }
 
+    static void requireBoundId(byte[] boundId, byte[] expectedId) {
+        if (!java.util.Arrays.equals(boundId, requireNonEmpty(expectedId, "expectedId"))) {
+            throw new SM9Exception("SM9 key identity mismatch");
+        }
+    }
+
     static byte[] requireRange(byte[] value, int offset, int length, String label) {
         requireNonNull(value, label);
         // 先比较剩余长度，避免 offset + length 在 int 范围内溢出。
