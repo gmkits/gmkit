@@ -92,9 +92,27 @@ impl Kind {
 }
 
 impl Family {
-    pub fn oid(self, k: Kind) -> &'static [u8] {
-        let offset = if self == Self::Sm2 { 0 } else { 8 };
-        oid::REGISTRY[offset + k as usize - 1]
+    /// Complete DER identifier for this profile. ABI type codes and OID arcs
+    /// are distinct, particularly for SM2 digest and authenticated envelopes.
+    pub const fn oid(self, kind: Kind) -> &'static [u8] {
+        match (self, kind) {
+            (Self::Sm2, Kind::Data) => oid::SM2_DATA,
+            (Self::Sm2, Kind::SignedData) => oid::SM2_SIGNED_DATA,
+            (Self::Sm2, Kind::EnvelopedData) => oid::SM2_ENVELOPED_DATA,
+            (Self::Sm2, Kind::SignedAndEnvelopedData) => oid::SM2_SIGNED_AND_ENVELOPED_DATA,
+            (Self::Sm2, Kind::EncryptedData) => oid::SM2_ENCRYPTED_DATA,
+            (Self::Sm2, Kind::KeyAgreementInfo) => oid::SM2_KEY_AGREEMENT_INFO,
+            (Self::Sm2, Kind::DigestedData) => oid::SM2_DIGESTED_DATA,
+            (Self::Sm2, Kind::AuthEnvelopedData) => oid::SM2_AUTH_ENVELOPED_DATA,
+            (Self::Sm9, Kind::Data) => oid::SM9_DATA,
+            (Self::Sm9, Kind::SignedData) => oid::SM9_SIGNED_DATA,
+            (Self::Sm9, Kind::EnvelopedData) => oid::SM9_ENVELOPED_DATA,
+            (Self::Sm9, Kind::SignedAndEnvelopedData) => oid::SM9_SIGNED_AND_ENVELOPED_DATA,
+            (Self::Sm9, Kind::EncryptedData) => oid::SM9_ENCRYPTED_DATA,
+            (Self::Sm9, Kind::KeyAgreementInfo) => oid::SM9_KEY_AGREEMENT_INFO,
+            (Self::Sm9, Kind::DigestedData) => oid::SM9_DIGESTED_DATA,
+            (Self::Sm9, Kind::AuthEnvelopedData) => oid::SM9_AUTH_ENVELOPED_DATA,
+        }
     }
     pub fn kind(self, oid: &[u8]) -> Result<Kind> {
         Kind::ALL

@@ -10,9 +10,22 @@ fn every_registered_oid_matches_public_table() {
         assert_eq!(row.rsplit(',').next(), Some(hex.as_str()));
         der::validate(oid).unwrap();
     }
-    for f in [Family::Sm2, Family::Sm9] {
-        for k in Kind::ALL {
-            assert_eq!(f.kind(f.oid(k)), Ok(k));
+    for (family, standard, other) in [
+        (Family::Sm2, "35275-2026", Family::Sm9),
+        (Family::Sm9, "47471-2026", Family::Sm2),
+    ] {
+        let rows = include_str!("../../../../vectors/messages/oid.csv")
+            .lines()
+            .filter(|line| line.starts_with(standard));
+        assert_eq!(rows.clone().count(), Kind::ALL.len());
+        for kind in Kind::ALL {
+            let prefix = format!("{standard},{kind:?},");
+            let row = rows.clone().find(|line| line.starts_with(&prefix)).unwrap();
+            let oid = family.oid(kind);
+            let hex = oid.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            assert_eq!(row.rsplit(',').next(), Some(hex.as_str()), "{prefix}");
+            assert_eq!(family.kind(oid), Ok(kind));
+            assert_eq!(other.kind(oid), Err(Error::Unsupported));
         }
     }
 }

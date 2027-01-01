@@ -3,35 +3,37 @@
 /// 1.2.156.10197.6.1.4.2.1
 pub const SM2_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x01";
 /// 1.2.156.10197.6.1.4.2.2
-pub const SM2_SIGNEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x02";
+pub const SM2_SIGNED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x02";
 /// 1.2.156.10197.6.1.4.2.3
-pub const SM2_ENVELOPEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x03";
+pub const SM2_ENVELOPED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x03";
 /// 1.2.156.10197.6.1.4.2.4
-pub const SM2_SIGNEDANDENVELOPEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x04";
+pub const SM2_SIGNED_AND_ENVELOPED_DATA: &[u8] =
+    b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x04";
 /// 1.2.156.10197.6.1.4.2.5
-pub const SM2_ENCRYPTEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x05";
+pub const SM2_ENCRYPTED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x05";
 /// 1.2.156.10197.6.1.4.2.6
-pub const SM2_KEYAGREEMENTINFO: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x06";
+pub const SM2_KEY_AGREEMENT_INFO: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x06";
 /// 1.2.156.10197.6.1.4.2.10
-pub const SM2_DIGESTEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x0a";
+pub const SM2_DIGESTED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x0a";
 /// 1.2.156.10197.6.1.4.2.11
-pub const SM2_AUTHENVELOPEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x0b";
+pub const SM2_AUTH_ENVELOPED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x02\x0b";
 /// 1.2.156.10197.6.1.4.4.1
 pub const SM9_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x01";
 /// 1.2.156.10197.6.1.4.4.2
-pub const SM9_SIGNEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x02";
+pub const SM9_SIGNED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x02";
 /// 1.2.156.10197.6.1.4.4.3
-pub const SM9_ENVELOPEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x03";
+pub const SM9_ENVELOPED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x03";
 /// 1.2.156.10197.6.1.4.4.4
-pub const SM9_SIGNEDANDENVELOPEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x04";
+pub const SM9_SIGNED_AND_ENVELOPED_DATA: &[u8] =
+    b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x04";
 /// 1.2.156.10197.6.1.4.4.5
-pub const SM9_ENCRYPTEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x05";
+pub const SM9_ENCRYPTED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x05";
 /// 1.2.156.10197.6.1.4.4.6
-pub const SM9_KEYAGREEMENTINFO: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x06";
+pub const SM9_KEY_AGREEMENT_INFO: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x06";
 /// 1.2.156.10197.6.1.4.4.7
-pub const SM9_DIGESTEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x07";
+pub const SM9_DIGESTED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x07";
 /// 1.2.156.10197.6.1.4.4.8
-pub const SM9_AUTHENVELOPEDDATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x08";
+pub const SM9_AUTH_ENVELOPED_DATA: &[u8] = b"\x06\x0a\x2a\x81\x1c\xcf\x55\x06\x01\x04\x04\x08";
 /// 1.2.156.10197.1.104.1
 pub const SM4_ECB: &[u8] = b"\x06\x08\x2a\x81\x1c\xcf\x55\x01\x68\x01";
 /// 1.2.156.10197.1.104.2
@@ -99,21 +101,21 @@ pub const SM9_SM4_OFB: &[u8] = b"\x06\x09\x2a\x81\x1c\xcf\x55\x01\x83\x77\x04";
 /// Table order matches the project’s cross-language OID vectors.
 pub const REGISTRY: [&[u8]; 48] = [
     SM2_DATA,
-    SM2_SIGNEDDATA,
-    SM2_ENVELOPEDDATA,
-    SM2_SIGNEDANDENVELOPEDDATA,
-    SM2_ENCRYPTEDDATA,
-    SM2_KEYAGREEMENTINFO,
-    SM2_DIGESTEDDATA,
-    SM2_AUTHENVELOPEDDATA,
+    SM2_SIGNED_DATA,
+    SM2_ENVELOPED_DATA,
+    SM2_SIGNED_AND_ENVELOPED_DATA,
+    SM2_ENCRYPTED_DATA,
+    SM2_KEY_AGREEMENT_INFO,
+    SM2_DIGESTED_DATA,
+    SM2_AUTH_ENVELOPED_DATA,
     SM9_DATA,
-    SM9_SIGNEDDATA,
-    SM9_ENVELOPEDDATA,
-    SM9_SIGNEDANDENVELOPEDDATA,
-    SM9_ENCRYPTEDDATA,
-    SM9_KEYAGREEMENTINFO,
-    SM9_DIGESTEDDATA,
-    SM9_AUTHENVELOPEDDATA,
+    SM9_SIGNED_DATA,
+    SM9_ENVELOPED_DATA,
+    SM9_SIGNED_AND_ENVELOPED_DATA,
+    SM9_ENCRYPTED_DATA,
+    SM9_KEY_AGREEMENT_INFO,
+    SM9_DIGESTED_DATA,
+    SM9_AUTH_ENVELOPED_DATA,
     SM4_ECB,
     SM4_CBC,
     SM4_CFB,
