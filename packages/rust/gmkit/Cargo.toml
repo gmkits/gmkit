@@ -1,0 +1,45 @@
+[package]
+name = "gmkit"
+description = "GMKit's portable Rust API for SM2, SM3, SM4, SM9 and ZUC"
+repository = "https://github.com/gmkits/gmkit"
+categories = ["cryptography"]
+keywords = ["sm2", "sm3", "sm4", "sm9", "zuc"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["sm2", "sm3", "sm4", "zuc", "sm9"]
+sm2 = ["dep:sm2", "dep:primeorder", "sm3"]
+sm3 = ["dep:sm3", "dep:hmac", "dep:hkdf", "dep:pbkdf2"]
+sm4 = ["dep:sm4", "dep:cbc", "dep:ecb", "dep:cfb-mode", "dep:ofb", "dep:ctr", "dep:gmcrypto-core"]
+zuc = ["dep:zuc"]
+sm9 = ["dep:gmkit-sm9"]
+
+[dependencies]
+gmkit-sm9 = { path = "../gmkit-sm9", version = "0.11.0", optional = true }
+primeorder = { version = "0.14", optional = true }
+sm2 = { version = "0.14", default-features = false, features = ["std", "arithmetic", "dsa", "pke", "der", "pem", "precomputed-tables"], optional = true }
+sm3 = { version = "0.5", features = ["zeroize"], optional = true }
+hmac = { version = "0.13", features = ["zeroize"], optional = true }
+hkdf = { version = "0.13", optional = true }
+pbkdf2 = { version = "0.13", optional = true }
+sm4 = { version = "0.6", features = ["zeroize"], optional = true }
+cbc = { version = "0.2", features = ["zeroize"], optional = true }
+ecb = { version = "0.2", features = ["zeroize"], optional = true }
+cfb-mode = { version = "0.9.1", features = ["zeroize"], optional = true }
+ofb = { version = "0.7.1", features = ["zeroize"], optional = true }
+ctr = { version = "0.10.1", features = ["zeroize"], optional = true }
+gmcrypto-core = { version = "1.21.1", default-features = false, features = ["sm4-aead"], optional = true }
+zuc = { version = "0.4.1", optional = true }
+subtle = "2.6"
+zeroize.workspace = true
+
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+getrandom = "0.4"
+
+[dev-dependencies]
+hex = "0.4"
+hex-literal = "1"
+serde_json = "1"
