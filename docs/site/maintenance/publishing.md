@@ -57,7 +57,7 @@ gh workflow run release.yml --repo gmkits/gmkit --ref main -f target=typescript 
 
 在 Actions 页面运行时，选择 `target=typescript` 并勾选 `publish`。不勾选时只显示版本、目标 tag 和发布工作流，不创建 tag，也不发布。Release 工作流使用仓库自带的短期 `GITHUB_TOKEN`，不需要配置 PAT；它会主动 dispatch `publish-ts.yml`，避免依赖 `GITHUB_TOKEN` 推 tag 后不会递归触发 push workflow 的行为。
 
-TypeScript 必须在同版本 Java 制品已经能从 Maven Central 解析后再发。自动 tag 工作流不会绕过这个顺序，也不会自动覆盖已存在的 tag；已有 tag 的失败发布应在 Actions 中重新运行原 publisher。
+Java 和 TypeScript 各自读取包版本。使用 `commit` 固定发布提交时，若另一语言已有同版本标签，`release.yml` 会检查两个标签是否指向同一提交。已存在的标签不会被覆盖。包发布失败时在 Actions 中重跑原发布任务。
 
 发布工作流会：
 
@@ -66,6 +66,7 @@ TypeScript 必须在同版本 Java 制品已经能从 Maven Central 解析后再
 3. 从真实 tarball 临时安装并执行 ESM、CommonJS、浏览器 IIFE 和旧兼容别名检查；
 4. 通过 GitHub OIDC 和 npm Trusted Publisher 使用 provenance 发布；仓库不保存长期 npm 发布令牌；
 5. 预发布版本发布到 npm `preview` dist-tag，普通版本发布到 `latest`。
+6. 稳定版发布成功后异步触发 [API 快照与主站同步](/maintenance/documentation-deployment.html#api-版本快照)。请单独核对快照工作流中的主站部署结果。
 
 普通 CI 在 Node.js 18、20、22、24 上执行同一个 tarball 消费脚本；正式发布固定使用 Node.js 24。这样既验证 `engines.node >=18` 的消费者边界，也避免仅从源码运行测试而漏掉 `exports`、`files` 或 CommonJS 入口错误。
 

@@ -7,7 +7,7 @@
     <parent>
         <groupId>cn.gmkit</groupId>
         <artifactId>gmkit-parent</artifactId>
-        <version>0.10.3</version>
+        <version>0.11.0</version>
     </parent>
 
     <artifactId>gmkit-benchmarks</artifactId>
@@ -23,6 +23,11 @@
         <dependency>
             <groupId>cn.gmkit</groupId>
             <artifactId>gmkit</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cn.gmkit</groupId>
+            <artifactId>gmkit-sm9</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

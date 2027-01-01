@@ -47,7 +47,7 @@ TypeScript 与 Java 独立发布，但通过 `vectors/interop.json` 共享跨语
 
 ## Java 公共边界
 
-Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准，主包 `cn.gmkit:gmkit` 保持 Java 8 字节码与 API 基线（通过 Animal Sniffer 检查），且除 `bcprov-jdk18on:1.87`（根类兼容 Java 8，内置 JDK 9~25 `Multi-Release` 优化）外不引入任何额外运行时依赖：
+Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准。主包和 SM9 独立包均保留 Java 8 字节码与 API 基线，并依赖 `org.bouncycastle:bcprov-jdk18on:1.87`。
 
 - 国密模块：`cn.gmkit.sm2`、`cn.gmkit.sm3`、`cn.gmkit.sm4`、`cn.gmkit.zuc`、`cn.gmkit.integration`、`cn.gmkit.core`
 - 现代认证加密：`cn.gmkit.aead`（`AesGcm`、`ChaCha20Poly1305`、`XChaCha20Poly1305`、`AeadResult`）
@@ -55,7 +55,7 @@ Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准，主包 `cn.
 - 密钥派生与口令硬化：`cn.gmkit.kdf`（`Hkdf`、`HkdfHash`、`Pbkdf2`、`Argon2id`、`Argon2idOptions`）
 - 后量子与现代密钥协商：`cn.gmkit.pqc`（`MlKem`、`MlKemVariant`、`MlDsa`、`MlDsaVariant`、`X25519`、`ByteKeyPair`、`KemEncapsulation`）
 - 混合加密模块：`cn.gmkit.hybrid`（`HybridKem`、`HybridKemSuite`、`HybridSeal`、`HybridSealSuite`）
-- 独立原生包：`cn.gmkit.sm9`（位于 `cn.gmkit:gmkit-sm9`，内置 5 平台 JNI 运行时）
+- 独立包 `cn.gmkit:gmkit-sm9` 提供 `cn.gmkit.sm9`。默认 Java 后端通过 BC 提供底层运算，原生桥接属于可选部署方式。
 
 `ByteEncodings.decodeAuto`、`SM2.signWithoutZ` / `verifyWithoutZ` 等历史兼容方法在 `0.10.3` 标记 `@Deprecated`，将在 `1.0.0` 收敛或迁入显式兼容命名空间。
 
@@ -69,3 +69,7 @@ Java 公开 API 以发布 JAR 中的 `cn.gmkit` 公共类型为准，主包 `cn.
 4. 在 [2026-12-31-v1.0-roadmap.md](specs/plans/2026-12-31-v1.0-roadmap.md) 与 `CHANGELOG.md` 中登记里程碑影响。
 
 完整公开符号清单见 [docs/site/api/public-api.md](site/api/public-api.md)。
+
+## SM9 v2
+
+Java 0.11.0 保留 0.10.3 的无选项加密格式、Java 8 调用和 v1 原生入口。标准 JAR 不内置原生库。扩展能力需检查 `SM9.capabilityLevel()`。KEM 默认传输裸点，完整密钥包只能用于本地归档。兼容范围、大小限制和诊断约定见 [SM9 手册](site/manual/java/sm9.md)。独立用例集位于 `vectors/sm9.json`。

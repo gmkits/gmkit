@@ -1,24 +1,13 @@
 #!/usr/bin/env node
 
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { verifyLinuxRuntimeDirectory } from './verify-sm9-linux-abi.mjs'
+import { fileURLToPath } from 'node:url'
 
-const nativeEntries = Object.freeze([
-  'native/darwin-aarch64/libgmkitsm9.dylib',
-  'native/darwin-aarch64/libgmssl.3.dylib',
-  'native/darwin-x86_64/libgmkitsm9.dylib',
-  'native/darwin-x86_64/libgmssl.3.dylib',
-  'native/linux-aarch64/libgmkitsm9.so',
-  'native/linux-aarch64/libgmssl.so.3',
-  'native/linux-x86_64/libgmkitsm9.so',
-  'native/linux-x86_64/libgmssl.so.3',
-  'native/windows-x86_64/gmkitsm9.dll',
-  'native/windows-x86_64/gmssl.dll',
-])
+const root = resolve(import.meta.dirname, '..')
 
 function parseArgs(argv) {
   const args = new Map()
@@ -54,12 +43,11 @@ async function verifyArtifact(repository, artifact, version, files, signatures) 
   for (const suffix of files) {
     const file = join(directory, `${artifact}-${version}${suffix}`)
     await requireFile(file)
-    if (signatures) await requireFile(`${file}.asc`)
+    if (signatures) {
+      await requireFile(`${file}.asc`)
+      execFileSync('gpg', ['--batch', '--no-auto-key-retrieve', '--verify', `${file}.asc`, file], { stdio: 'pipe' })
+    }
   }
-}
-
-async function sha256(path) {
-  return createHash('sha256').update(await readFile(path)).digest('hex')
 }
 
 async function collectFiles(dir, suffix) {
@@ -80,6 +68,13 @@ async function verifyMultiReleaseJar(jarFile, label, requiredMrEntries) {
   for (const requiredEntry of requiredMrEntries) {
     if (!listing.includes(requiredEntry)) {
       throw new Error(`${label} 发布 JAR 缺少必需的 Multi-Release 条目（请确认使用 JDK 25+ 构建）：${requiredEntry}`)
+    }
+  }
+  if (label === 'gmkit-sm9') {
+    checkJavaOnly(listing, label)
+    const moduleInfo = execFileSync('jar', ['--describe-module', '--file', jarFile, '--release', '9'], { encoding: 'utf8' })
+    if (!/^requires org\.bouncycastle\.provider\s*$/mu.test(moduleInfo)) {
+      throw new Error('SM9 module must require org.bouncycastle.provider')
     }
   }
   const leakedJava = listing.filter((entry) => entry.endsWith('.java'))
@@ -116,6 +111,7 @@ async function verifySourcesJar(sourcesJarFile, label, requiredSourceEntries) {
   const listing = execFileSync('jar', ['--list', '--file', sourcesJarFile], { encoding: 'utf8' })
     .split(/\r?\n/u)
     .filter(Boolean)
+  if (label === 'gmkit-sm9') checkJavaOnly(listing, label + '-sources')
   const forbidden = listing.filter((entry) =>
     entry.startsWith('native/')
     || /\.(?:class|so|dylib|dll)$/iu.test(entry)
@@ -130,70 +126,44 @@ async function verifySourcesJar(sourcesJarFile, label, requiredSourceEntries) {
   }
 }
 
-async function verifySm9Jar(jarFile, gmsslCommit) {
-  const listing = execFileSync('jar', ['--list', '--file', jarFile], { encoding: 'utf8' })
-    .split(/\r?\n/u)
-    .filter(Boolean)
-  const actualNative = listing.filter((entry) => entry.startsWith('native/') && !entry.endsWith('/')).sort()
-  if (JSON.stringify(actualNative) !== JSON.stringify(nativeEntries)) {
-    throw new Error(`SM9 native 文件清单不正确：\n${actualNative.join('\n')}`)
+// The public runtime and sources must remain independent of optional native builds.
+// Check the whole listing, including versioned subdirectories and stale metadata.
+export function checkJavaOnly(listing, label) {
+  for (const raw of listing) {
+    const entry = raw.replaceAll('\\', '/')
+    if (/(?:^|\/)(?:native|META-INF\/licenses\/(?:rust|gmssl)|org\/bouncycastle)(?:\/|$)/iu.test(entry)
+        || /(?:^|\/)META-INF\/gmkit\/sm9-native(?:\.|$)/iu.test(entry)
+        || /\.(?:so(?:\.\d+)*|dylib|dll|jnilib|wasm|jar)$/iu.test(entry)) {
+      throw new Error(`${label} 不得内嵌原生资源或第三方库：${entry}`)
+    }
   }
+}
 
-  for (const entry of [
-    'META-INF/LICENSE',
-    'META-INF/NOTICE',
-    'META-INF/licenses/gmssl/LICENSE',
-    'META-INF/gmkit/sm9-native.properties',
-    'META-INF/gmkit/sm9-native.sha256',
-  ]) {
-    if (!listing.includes(entry)) throw new Error(`SM9 JAR 缺少 ${entry}`)
+// The smoke test must see exactly the JAR whose bytes will be checked again before Central.
+export async function verifyCandidate(directory, summary, version, sourceCommit) {
+  const name = `gmkit-sm9-${version}.jar`
+  const files = await readdir(directory, { withFileTypes: true })
+  if (files.length !== 1 || !files[0].isFile() || files[0].name !== name) {
+    throw new Error(`Expected exactly one candidate: ${name}`)
   }
-
-  const extractDir = await mkdtemp(join(tmpdir(), 'gmkit-sm9-audit-'))
-  try {
-    execFileSync('jar', ['--extract', '--file', jarFile], { cwd: extractDir })
-    const properties = await readFile(join(extractDir, 'META-INF', 'gmkit', 'sm9-native.properties'), 'utf8')
-    if (!properties.includes(`gmssl.commit=${gmsslCommit}`)) {
-      throw new Error(`SM9 JAR 未记录 GmSSL commit ${gmsslCommit}`)
-    }
-    if (!properties.includes('linux.build.baseline=ubuntu-24.04') || !properties.includes('linux.glibc.max=2.34')) {
-      throw new Error('SM9 JAR 未记录 Linux 构建基线与 GLIBC 符号上限元数据')
-    }
-
-    let hasReadelf = false
-    try {
-      execFileSync('readelf', ['--version'], { stdio: 'ignore' })
-      hasReadelf = true
-    } catch {
-      hasReadelf = false
-    }
-    if (hasReadelf) {
-      for (const linuxPlatform of ['linux-x86_64', 'linux-aarch64']) {
-        verifyLinuxRuntimeDirectory(join(extractDir, 'native', linuxPlatform), '2.34')
-      }
-    }
-
-    const manifest = await readFile(join(extractDir, 'META-INF', 'gmkit', 'sm9-native.sha256'), 'utf8')
-    const declared = new Map(manifest.trim().split(/\r?\n/u).map((line) => {
-      const match = /^([0-9a-f]{64})  (native\/.+)$/u.exec(line)
-      if (!match) throw new Error(`非法 SHA-256 记录：${line}`)
-      return [match[2], match[1]]
-    }))
-    for (const entry of nativeEntries) {
-      const actual = await sha256(join(extractDir, ...entry.split('/')))
-      if (declared.get(entry) !== actual) throw new Error(`SHA-256 不匹配：${entry}`)
-    }
-    if (declared.size !== nativeEntries.length) throw new Error('SHA-256 清单包含非预期文件')
-  } finally {
-    await rm(extractDir, { recursive: true, force: true })
-  }
+  const revision = await readFile(join(summary, 'source.commit'), 'utf8')
+  if (revision.trim() !== sourceCommit) throw new Error('SM9 candidate source mismatch')
+  const expected = await readFile(join(summary, 'gmkit-sm9-candidate.sha256'), 'utf8')
+  const actual = createHash('sha256').update(await readFile(join(directory, name))).digest('hex')
+  if (actual !== expected.trim()) throw new Error('SM9 candidate SHA-256 mismatch')
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
-  const repository = resolve(required(args, 'repository'))
   const version = required(args, 'version')
-  const gmsslCommit = required(args, 'gmssl-commit')
+  const sourceCommit = required(args, 'source-commit')
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+  if (!/^[0-9a-f]{40}$/u.test(sourceCommit) || sourceCommit !== head) throw new Error('Source commit mismatch')
+  if (args.has('candidate')) {
+    if (args.has('repository') || args.has('require-signatures')) throw new Error('Conflicting audit modes')
+    return verifyCandidate(required(args, 'candidate'), required(args, 'summary'), version, sourceCommit)
+  }
+  const repository = resolve(required(args, 'repository'))
   const signatures = args.get('require-signatures') === 'true'
   const groupDir = join(repository, 'cn', 'gmkit')
   const expectedArtifacts = ['gmkit', 'gmkit-bom', 'gmkit-parent', 'gmkit-sm9']
@@ -209,6 +179,12 @@ async function main() {
   await verifyArtifact(repository, 'gmkit-bom', version, ['.pom'], signatures)
   await verifyArtifact(repository, 'gmkit', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
   await verifyArtifact(repository, 'gmkit-sm9', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
+  execFileSync('java', [
+    join(root, 'scripts/sm9/ReleasePomCheck.java'),
+    join(groupDir, 'gmkit-parent', version, `gmkit-parent-${version}.pom`),
+    join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.pom`),
+    version,
+  ], { stdio: 'inherit' })
   await verifyMultiReleaseJar(join(groupDir, 'gmkit', version, `gmkit-${version}.jar`), 'gmkit', [
     'META-INF/versions/9/module-info.class',
     'META-INF/versions/11/cn/gmkit/aead/ChaCha20JcaBridge.class',
@@ -227,6 +203,10 @@ async function main() {
     'META-INF/versions/25/cn/gmkit/pqc/PqcJcaBridge.java',
   ])
   await verifyMultiReleaseJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), 'gmkit-sm9', [
+    'META-INF/LICENSE',
+    'META-INF/NOTICE',
+    'cn/gmkit/sm9/SM9PureBackend.class',
+    'cn/gmkit/sm9/SM9NativeBridgeV2.class',
     'META-INF/versions/9/module-info.class',
     'META-INF/versions/22/cn/gmkit/sm9/SM9FfmBackend.class',
     'META-INF/versions/22/cn/gmkit/sm9/SM9RuntimeSelector.class',
@@ -234,16 +214,18 @@ async function main() {
   await verifySourcesJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}-sources.jar`), 'gmkit-sm9', [
     'META-INF/LICENSE',
     'META-INF/NOTICE',
+    'cn/gmkit/sm9/SM9PureBackend.java',
     'META-INF/versions/9/module-info.java',
     'META-INF/versions/22/cn/gmkit/sm9/SM9FfmBackend.java',
     'META-INF/versions/22/cn/gmkit/sm9/SM9RuntimeSelector.java',
   ])
-  await verifySm9Jar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), gmsslCommit)
 
   process.stdout.write(`Maven release audit passed: cn.gmkit:*:${version}\n`)
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error.stack ?? error.message}\n`)
-  process.exitCode = 1
-})
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`${error.stack ?? error.message}\n`)
+    process.exitCode = 1
+  })
+}

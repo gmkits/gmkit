@@ -28,11 +28,40 @@ final class SM9Dispatcher {
             platformError = ex;
         }
         PLATFORM = platform;
-        BACKEND = SM9RuntimeSelector.select(platformError);
+        SM9Backend selected = SM9RuntimeSelector.select(platformError);
+        try {
+            if (selected.isAvailable() && Boolean.getBoolean("gmkit.sm9.requireAbiv2")
+                    && selected.capabilityLevel() < 2) {
+                selected = unavailableBackend(selected.unavailableVersion(), new SM9Exception("SM9 v2 required"), null);
+            }
+        } catch (SecurityException ex) {
+            selected = unavailableBackend(selected.unavailableVersion(), ex, null);
+        }
+        BACKEND = selected;
     }
 
     private SM9Dispatcher() {
     }
+
+    static SM9Backend javaBackend() {
+        try {
+            // BC 1.86 已有 SM9Curve 和生成元，但缺少 1.87 的 g1FromUncompressed 等方法。
+            // 用公开生成元走一次实际解码，避免因依赖降级而在首次业务调用才抛 NoSuchMethodError。
+            SM9PureMath.G1Point generator = SM9PureMath.G1Point.fromOctets(SM9PureMath.P1.toUncompressedOctets());
+            if (!SM9PureMath.P1.equalsAffine(generator) || SM9PureMath.P2.isInfinity()) {
+                throw new SM9Exception("Invalid BC SM9 generator");
+            }
+            return new SM9PureBackend();
+        } catch (LinkageError ex) {
+            return unavailableBackend(SM9PureBackend.VERSION,
+                new SM9Exception("SM9 Java backend requires bcprov-jdk18on with the BC 1.87 SM9 API: "
+                    + ex.getMessage(), ex), null);
+        } catch (SecurityException | SM9Exception ex) {
+            return unavailableBackend(SM9PureBackend.VERSION, ex, null);
+        }
+    }
+
+    static SM9Backend backend() { return BACKEND; }
 
     static boolean isAvailable() {
         return BACKEND.isAvailable();

@@ -22,11 +22,15 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  */
 final class SM9FfmBackend implements SM9Backend {
 
-    static final String VERSION = "GmKit SM9 FFM (GmSSL 3.1.1)";
+    static final String VERSION = SM9Backend.nativeVersion("FFM", 0);
     /** GmSSL SM9 DER 签名约 104~107 字节，预留 128 字节安全输出缓冲上限。 */
     private static final int SM9_MAX_SIGNATURE_SIZE = 128;
 
     private final boolean available;
+    private int abi;
+    private MethodHandle open, call, close;
+
+    @Override public int nativeAbiVersion() { return available ? abi : 0; }
     private final Throwable loadError;
     private final boolean missingCAbiSymbols;
 
@@ -137,6 +141,23 @@ final class SM9FfmBackend implements SM9Backend {
 
             encrypt = bind(linker, lookup, "gmkit_sm9_encrypt", fdIbe);
             decrypt = bind(linker, lookup, "gmkit_sm9_decrypt", fdIbe);
+            if (lookup.find("gmkit_sm9_abi_version").isPresent()) {
+                MethodHandle probe = bind(linker, lookup, "gmkit_sm9_abi_version", FunctionDescriptor.of(JAVA_INT));
+                try {
+                    abi = (int) probe.invokeExact();
+                } catch (Throwable ex) {
+                    throw new SM9Exception("SM9 ABI probe failed", ex);
+                }
+                if (abi != 2) throw new SM9Exception("Unknown SM9 ABI " + abi);
+                open = bind(linker, lookup, "gmkit_sm9_open", FunctionDescriptor.of(JAVA_LONG,
+                    JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
+                call = bind(linker, lookup, "gmkit_sm9_call", FunctionDescriptor.of(JAVA_INT,
+                    JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
+                    ADDRESS, JAVA_LONG, ADDRESS));
+                close = bind(linker, lookup, "gmkit_sm9_close", fdFree);
+            } else {
+                abi = 1;
+            }
             ok = true;
         } catch (MissingCAbiSymbolsException ex) {
             missingSymbols = true;
@@ -196,14 +217,14 @@ final class SM9FfmBackend implements SM9Backend {
         // 1. 显式路径优先且失败即报错（禁止静默回退）。
         Path[] explicit = SM9NativeLoader.resolveExplicitPathsForFfm();
         if (explicit != null) {
-            return lookupPair(explicit);
+            return lookupPair(explicit, false);
         }
 
         // 2. 优先加载经过 SHA-256 校验的 JAR 内置资源，防止 PATH / java.library.path 未校验库劫持。
         SM9UnsupportedPlatformException unbundledError;
         try {
             Path[] bundled = SM9NativeLoader.extractBundledPathsForFfm();
-            return lookupPair(bundled);
+            return lookupPair(bundled, true);
         } catch (SM9UnsupportedPlatformException ex) {
             unbundledError = ex;
         }
@@ -214,21 +235,61 @@ final class SM9FfmBackend implements SM9Backend {
             throw unbundledError;
         }
         try {
-            return lookupPair(systemPaths);
+            return lookupPair(systemPaths, false);
         } catch (SM9Exception ex) {
             ex.addSuppressed(unbundledError);
             throw ex;
         }
     }
 
-    private static SymbolLookup lookupPair(Path[] paths) {
+    private static SymbolLookup lookupPair(Path[] paths, boolean bundled) {
         try {
             Arena global = Arena.global();
             if (paths[0] != null) {
                 SymbolLookup.libraryLookup(paths[0], global);
             }
             SymbolLookup lookup = SymbolLookup.libraryLookup(paths[1], global);
+            if (bundled && lookup.find("gmkit_sm9_abi_version").isEmpty()) {
+                throw new SM9Exception("Missing bundled SM9 v2 ABI");
+            }
             if (lookup.find("gmkit_sm9_sign_master_key_generate").isEmpty()) {
+                for (String name : new String[] {
+                    "gmkit_sm9_sign_master_key_free",
+                    "gmkit_sm9_sign_master_key_info_encrypt_to_pem",
+                    "gmkit_sm9_sign_master_key_info_decrypt_from_pem",
+                    "gmkit_sm9_sign_master_public_key_to_pem",
+                    "gmkit_sm9_sign_master_public_key_from_pem",
+                    "gmkit_sm9_sign_master_key_extract_key",
+                    "gmkit_sm9_sign_key_free",
+                    "gmkit_sm9_sign_key_info_encrypt_to_pem",
+                    "gmkit_sm9_sign_key_info_decrypt_from_pem",
+                    "gmkit_sm9_sign_ctx_new",
+                    "gmkit_sm9_sign_ctx_free",
+                    "gmkit_sm9_sign_init",
+                    "gmkit_sm9_sign_update",
+                    "gmkit_sm9_sign_finish",
+                    "gmkit_sm9_verify_init",
+                    "gmkit_sm9_verify_update",
+                    "gmkit_sm9_verify_finish",
+                    "gmkit_sm9_enc_master_key_generate",
+                    "gmkit_sm9_enc_master_key_free",
+                    "gmkit_sm9_enc_master_key_info_encrypt_to_pem",
+                    "gmkit_sm9_enc_master_key_info_decrypt_from_pem",
+                    "gmkit_sm9_enc_master_public_key_to_pem",
+                    "gmkit_sm9_enc_master_public_key_from_pem",
+                    "gmkit_sm9_enc_master_key_extract_key",
+                    "gmkit_sm9_enc_key_free",
+                    "gmkit_sm9_enc_key_info_encrypt_to_pem",
+                    "gmkit_sm9_enc_key_info_decrypt_from_pem",
+                    "gmkit_sm9_encrypt",
+                    "gmkit_sm9_decrypt",
+                    "gmkit_sm9_abi_version",
+                    "gmkit_sm9_open",
+                    "gmkit_sm9_call",
+                    "gmkit_sm9_close"
+                }) {
+                    if (lookup.find(name).isPresent()) throw new SM9Exception("Incomplete SM9 C ABI");
+                }
                 throw new MissingCAbiSymbolsException(
                     "已加载的 gmkitsm9 动态库未包含 0.10.3+ FFM C-ABI 符号 / "
                         + "loaded gmkitsm9 library lacks gmkit_sm9_* FFM C-ABI symbols");
@@ -253,8 +314,11 @@ final class SM9FfmBackend implements SM9Backend {
 
     @Override
     public String version() {
-        return VERSION;
+        return SM9Backend.nativeVersion("FFM", nativeAbiVersion());
     }
+
+    @Override
+    public String unavailableVersion() { return VERSION; }
 
     @Override
     public boolean isAvailable() {
@@ -544,4 +608,64 @@ final class SM9FfmBackend implements SM9Backend {
             throw new SM9Exception("FFM decrypt 异常 / FFM decrypt failed", t);
         }
     }
+
+    private static MemorySegment copy(Arena arena, byte[] bytes) {
+        return bytes.length == 0 ? MemorySegment.NULL : arena.allocateFrom(JAVA_BYTE, bytes);
+    }
+
+    @Override
+    public long sm9Open(int op, long handle, int flags, byte[] a, byte[] b) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment first = copy(arena, a);
+            MemorySegment second = copy(arena, b);
+            try {
+                return (long) open.invokeExact(op, handle, flags, first, (long) a.length, second, (long) b.length);
+            } finally {
+                if (a.length != 0) first.fill((byte) 0);
+                if (b.length != 0) second.fill((byte) 0);
+            }
+        } catch (Throwable ex) {
+            throw new SM9Exception("SM9 FFM open failed", ex);
+        }
+    }
+
+    @Override
+    public byte[] sm9Call(int op, long handle, int flags, byte[] a, byte[] b) {
+        boolean success = false;
+        try (Arena arena = Arena.ofConfined()) {
+            if (a == null || b == null) return null;
+            MemorySegment first = copy(arena, a);
+            MemorySegment second = copy(arena, b);
+            MemorySegment size = arena.allocate(JAVA_LONG);
+            MemorySegment output = null;
+            try {
+                int status = (int) call.invokeExact(op, handle, flags, first, (long) a.length, second,
+                    (long) b.length, MemorySegment.NULL, 0L, size);
+                long capacity = size.get(JAVA_LONG, 0L);
+                if (status != 1 || capacity < 1 || capacity > 16777365) return null;
+                output = arena.allocate(capacity);
+                status = (int) call.invokeExact(op, handle, flags, first, (long) a.length, second,
+                    (long) b.length, output, capacity, size);
+                long length = size.get(JAVA_LONG, 0L);
+                if (status != 1 || length < 1 || length > capacity) return null;
+                byte[] result = output.asSlice(0, length).toArray(JAVA_BYTE);
+                success = true;
+                return result;
+            } finally {
+                if (output != null) output.fill((byte) 0);
+                if (a.length != 0) first.fill((byte) 0);
+                if (b.length != 0) second.fill((byte) 0);
+            }
+        } catch (Throwable ex) {
+            success = false;
+            throw new SM9Exception("SM9 FFM call failed", ex);
+        } finally {
+            // Native size queries never consume state. This Java operation
+            // still represents an actual receive/confirm attempt.
+            if (!success && (op == 22 || op == 23)) sm9Close(handle);
+        }
+    }
+
+    @Override
+    public void sm9Close(long handle) { invokeFree(close, handle); }
 }

@@ -1,6 +1,6 @@
 ---
 title: GMKit 使用手册
-description: 从安装验证到协议接入和高级能力，按任务学习 GMKit 0.10.3 的 TypeScript 与 Java 用法。
+description: 从安装验证到协议接入和高级能力，按任务学习 gmkitx 0.10.3 与 GMKit Java 0.11.0 的用法。
 pageInfo: false
 contributors: false
 editLink: false
@@ -15,7 +15,7 @@ tag:
 
 # GMKit 使用手册
 
-本手册对应 GMKit `0.10.3`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
+本手册对应 `gmkitx 0.10.3` 和 GMKit Java `0.11.0`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
 
 ## 按项目语言阅读
 
@@ -26,7 +26,7 @@ tag:
     <small>选择 Node.js 或浏览器的导入方式，检查随机源，按需加载算法。</small>
   </a>
   <a class="doc-path-card" href="/manual/java/">
-    <span class="doc-path-label">cn.gmkit / 0.10.3</span>
+    <span class="doc-path-label">cn.gmkit / 0.11.0</span>
     <strong>Java 使用手册</strong>
     <small>配置 Java 8+、Provider 和安全上下文，选择主包或独立 SM9 包。</small>
   </a>
@@ -62,7 +62,7 @@ tag:
 ### 平台专有能力
 
 - **TypeScript** 可为受限运行环境[配置随机源与文本编解码器](/manual/typescript/advanced.html)。
-- **Java** 可使用独立的 [SM9 制品](/manual/java/sm9.html)完成标识签名、验签、加解密和 PEM 导入导出。进程内组合 [SM2 + SM4](/manual/java/hybrid.html) 时使用 Java 载荷对象，跨端 GMH1 信封另有独立的二进制格式。
+- **Java** 可使用独立的 [SM9 制品](/manual/java/sm9.html)完成标识签名、验签、IBE、密钥封装、密钥交换和 PEM 导入导出。进程内组合 [SM2 + SM4](/manual/java/hybrid.html) 时使用 Java 载荷对象，跨端 GMH1 信封另有独立的二进制格式。
 
 ## 阅读顺序
 

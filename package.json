@@ -11,7 +11,7 @@
   "scripts": {
     "verify": "npm run test:ts && npm run test:java && npm run parity && npm run build:ts && npm run test:package -w packages/ts && npm run test:compat -w packages/ts",
     "test:ts": "npm run type-check -w packages/ts && npm test -w packages/ts",
-    "test:java": "npm run test:sm9-bundle && mvn -f packages/java/pom.xml -B -ntp test",
+    "test:java": "node --test scripts/test-java-release.mjs && npm run test:sm9-bundle && mvn -f packages/java/pom.xml -B -ntp test",
     "test:sm9-bundle": "node scripts/test-sm9-runtime-assembly.mjs && node --test scripts/test-sm9-linux-abi.mjs",
     "parity": "mvn -f packages/java/pom.xml -B -ntp -pl gmkit -Dtest=InteropComplianceTest test && npm exec -w packages/ts -- vitest run test/interop-compliance.test.ts --config vitest.config.ts",
     "build:ts": "npm run build -w packages/ts",
@@ -33,9 +33,16 @@
     "studio:dev": "npm run build:ts && npm run dev -w apps/gmkit-studio --",
     "studio:type-check": "npm run build:ts && npm run type-check -w apps/gmkit-studio",
     "studio:test": "npm run build:ts && npm run test:unit -w apps/gmkit-studio",
-    "studio:verify": "npm run build:ts && npm run type-check -w apps/gmkit-studio && npm run test:unit -w apps/gmkit-studio && npm run build -w apps/gmkit-studio"
+    "studio:verify": "npm run build:ts && npm run type-check -w apps/gmkit-studio && npm run test:unit -w apps/gmkit-studio && npm run build -w apps/gmkit-studio",
+    "test:sm9-vectors": "node scripts/test-sm9-vectors.mjs --registered",
+    "test:sm9-v1": "node scripts/sm9-peer.mjs",
+    "test:sm9-bc": "node scripts/test-sm9-bc.mjs && node scripts/test-sm9-bc-exchange.mjs",
+    "parity:sm9": "node scripts/parity-sm9.mjs"
   },
   "engines": {
     "node": ">=22.15.0"
+  },
+  "devDependencies": {
+    "ajv": "^8.21.0"
   }
 }

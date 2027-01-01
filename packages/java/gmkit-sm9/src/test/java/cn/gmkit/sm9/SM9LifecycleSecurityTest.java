@@ -14,7 +14,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SM9LifecycleSecurityTest {
@@ -72,10 +74,14 @@ class SM9LifecycleSecurityTest {
     }
 
     @Test
-    void packagedGmsslLicenseCarriesUpstreamGmsslAttribution() throws Exception {
+    void onlyNativeBuildsIncludeTheRustInventory() throws Exception {
         try (InputStream in = SM9LifecycleSecurityTest.class.getClassLoader()
-                .getResourceAsStream("META-INF/licenses/gmssl/LICENSE")) {
-            assertNotNull(in, "META-INF/licenses/gmssl/LICENSE must be present on classpath");
+                .getResourceAsStream("META-INF/licenses/rust/THIRD-PARTY.txt")) {
+            if (!SM9NativeLoader.hasBundledRuntime()) {
+                assertNull(in, "Java-only build must not claim to bundle Rust dependencies");
+                return;
+            }
+            assertNotNull(in, "META-INF/licenses/rust/THIRD-PARTY.txt must be present on classpath");
             java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
             byte[] chunk = new byte[1024];
             int read;
@@ -83,7 +89,8 @@ class SM9LifecycleSecurityTest {
                 buffer.write(chunk, 0, read);
             }
             String text = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
-            assertTrue(text.contains("The GmSSL Project"), "GmSSL LICENSE must attribute The GmSSL Project");
+            assertTrue(text.contains("crypto-bigint ") && text.contains("zeroize "), "Missing runtime attribution");
+            assertFalse(text.contains("sm9_core "), "Unexpected external SM9 implementation");
         }
     }
 }

@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * native 库可用性与平台探测测试。
+ * Java 和可选原生后端的可用性与平台探测测试。
  * <p>
  * 这些用例不依赖 native 库本身是否加载成功，因此在任何平台都会执行。
  */
@@ -26,10 +26,14 @@ class SM9NativeAvailableTest {
     }
 
     @Test
-    void isAvailableShouldNotThrow() {
-        // 仅验证调用本身不抛异常；返回值取决于当前平台是否提供 native 库。
-        boolean available = SM9.isAvailable();
-        assertNotNull(Boolean.valueOf(available));
+    void standardBuildSelectsJavaWithoutNativeConfiguration() {
+        if ("auto".equalsIgnoreCase(System.getProperty("gmkit.sm9.backend", "auto"))
+                && !Boolean.getBoolean(SM9Assumptions.REQUIRE_NATIVE_PROPERTY)
+                && !SM9NativeLoader.hasExplicitNativePath() && !SM9NativeLoader.hasBundledRuntime()) {
+            assertTrue(SM9.isAvailable(), SM9.nativeLoadErrorMessage());
+            assertTrue(SM9.nativeVersion().contains("BC"));
+            assertFalse(SM9Dispatcher.backend().isNative());
+        }
     }
 
     @Test

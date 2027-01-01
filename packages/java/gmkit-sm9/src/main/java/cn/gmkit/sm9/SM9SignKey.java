@@ -106,4 +106,32 @@ public final class SM9SignKey implements AutoCloseable {
             lock.writeLock().unlock();
         }
     }
+
+    /**
+     * 将私钥导出为加密的 PEM 字节。
+     * @param password 非空加密口令
+     * @return 加密 PEM 字节串
+     * @throws SM9Exception 口令或密钥无效，或后端不支持
+     */
+    public byte[] toEncryptedPem(String password) {
+        lock.readLock().lock();
+        try {
+            return SM9V2.exportPem(3, handleLocked(), password, false);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * 从加密 PEM 字节导入私钥。
+     * @param password 非空解密口令
+     * @param pem 加密 PEM 字节串
+     * @param id 密钥所属的用户标识，未提供时可传 {@code null}
+     * @return 需关闭的私钥对象
+     * @throws SM9Exception 口令或 PEM 无效，或后端不支持
+     */
+    public static SM9SignKey fromEncryptedPem(String password, byte[] pem, String id) {
+        if (id != null) SM9Checks.requireNonBlank(id, "id");
+        return new SM9SignKey(SM9V2.importPem(3, password, pem), id);
+    }
 }

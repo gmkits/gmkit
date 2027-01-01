@@ -1,101 +1,57 @@
 #!/usr/bin/env node
+import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, parse, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { checkMachine, nativePath, platformFiles, platforms, properties, sha256, verifyBundle } from './sm9-runtime.mjs'
 
-import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, parse, resolve } from 'node:path'
-
-const platformFiles = Object.freeze({
-  'linux-x86_64': ['libgmkitsm9.so', 'libgmssl.so.3'],
-  'linux-aarch64': ['libgmkitsm9.so', 'libgmssl.so.3'],
-  'darwin-x86_64': ['libgmkitsm9.dylib', 'libgmssl.3.dylib'],
-  'darwin-aarch64': ['libgmkitsm9.dylib', 'libgmssl.3.dylib'],
-  'windows-x86_64': ['gmkitsm9.dll', 'gmssl.dll'],
-})
-
-function parseArgs(argv) {
-  const args = new Map()
-  for (let index = 0; index < argv.length; index += 2) {
-    const key = argv[index]
-    const value = argv[index + 1]
-    if (!key?.startsWith('--') || !value) {
-      throw new Error(`参数格式错误：${key ?? '<empty>'}`)
-    }
-    args.set(key.slice(2), value)
+async function readPlatform(input, platform) {
+  const file = platformFiles[platform]
+  // download-artifact preserves artifact names. Also accept local build trees.
+  for (const dir of [join(input, 'sm9-native-' + platform), join(input, platform, 'runtime'), join(input, platform)]) {
+    const src = join(dir, file)
+    if (!(await lstat(src).catch(() => null))?.isFile()) continue
+    const files = await readdir(dir)
+    if (files.length !== 1) throw new Error('Expected only ' + file + ' in ' + dir)
+    const data = await readFile(src)
+    checkMachine(platform, data)
+    return data
   }
-  return args
+  throw new Error('Missing native library: ' + platform + '/' + file)
 }
 
-function required(args, key) {
-  const value = args.get(key)
-  if (!value) throw new Error(`缺少参数 --${key}`)
-  return value
-}
-
-function assertSafeOutput(output) {
-  const root = parse(output).root
-  if (output === root || output === resolve('.')) {
-    throw new Error(`拒绝清理危险输出目录：${output}`)
+export async function assemble(input, output, commit, targets = platforms) {
+  if (!targets.length || targets.some(target => !platforms.includes(target))) throw new Error('Unknown SM9 platform')
+  if (output === parse(output).root || output === resolve('.') || input === output) {
+    throw new Error('Unsafe output directory: ' + output)
   }
-}
-
-async function sha256(file) {
-  return createHash('sha256').update(await readFile(file)).digest('hex')
-}
-
-async function findSource(input, platform, file) {
-  // download-artifact 默认保留 artifact 名；同时兼容本地直接按平台分目录的输入。
-  const candidates = [
-    resolve(input, platform, file),
-    resolve(input, `sm9-native-${platform}`, file),
-  ]
-  for (const candidate of candidates) {
-    if ((await stat(candidate).catch(() => null))?.isFile()) return candidate
-  }
-  throw new Error(`缺少 native 构建产物：${platform}/${file}`)
-}
-
-async function main() {
-  const args = parseArgs(process.argv.slice(2))
-  const input = resolve(required(args, 'input'))
-  const output = resolve(required(args, 'output'))
-  const gmsslCommit = required(args, 'gmssl-commit')
-  const gmsslVersion = args.get('gmssl-version') ?? '3.1.1'
-
-  assertSafeOutput(output)
-  await rm(resolve(output, 'native'), { recursive: true, force: true })
-  await rm(resolve(output, 'META-INF', 'gmkit'), { recursive: true, force: true })
-
+  const props = await properties(commit, targets)
+  // Check every source before changing an existing output tree.
+  const binaries = new Map()
+  for (const platform of targets) binaries.set(nativePath(platform), await readPlatform(input, platform))
+  const metadata = join(output, 'META-INF/gmkit')
+  await rm(join(output, 'native'), { recursive: true, force: true })
+  await rm(metadata, { recursive: true, force: true })
   const hashes = []
-  for (const [platform, files] of Object.entries(platformFiles)) {
-    for (const file of files) {
-      const source = await findSource(input, platform, file)
-      const relative = `native/${platform}/${file}`
-      const target = resolve(output, relative)
-      await mkdir(dirname(target), { recursive: true })
-      await copyFile(source, target)
-      hashes.push(`${await sha256(target)}  ${relative}`)
-    }
+  for (const [path, data] of binaries) {
+    const target = join(output, path)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, data)
+    hashes.push(sha256(data) + '  ' + path)
   }
-
-  // 元数据不写构建时间，保证相同二进制生成相同 JAR 内容。
-  const metadataDir = resolve(output, 'META-INF', 'gmkit')
-  await mkdir(metadataDir, { recursive: true })
-  const properties = [
-    'bundle.format=1',
-    `gmssl.version=${gmsslVersion}`,
-    `gmssl.commit=${gmsslCommit}`,
-    'linux.build.baseline=ubuntu-24.04',
-    'linux.glibc.max=2.34',
-    `platforms=${Object.keys(platformFiles).join(',')}`,
-    '',
-  ].join('\n')
-  await writeFile(resolve(metadataDir, 'sm9-native.properties'), properties, 'utf8')
-  await writeFile(resolve(metadataDir, 'sm9-native.sha256'), `${hashes.sort().join('\n')}\n`, 'utf8')
-
-  process.stdout.write(`SM9 runtime bundle assembled: ${output}\n`)
+  await mkdir(metadata, { recursive: true })
+  await writeFile(join(metadata, 'sm9-native.properties'), props)
+  await writeFile(join(metadata, 'sm9-native.sha256'), hashes.sort().join('\n') + '\n')
+  await verifyBundle(output, commit, targets)
+  console.log('SM9 runtime bundle assembled: ' + output)
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error.stack ?? error.message}\n`)
-  process.exitCode = 1
-})
+if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({ options: {
+    input: { type: 'string' }, output: { type: 'string' }, 'source-commit': { type: 'string' },
+  } })
+  if (!values.input || !values.output || !values['source-commit']) {
+    throw new Error('Required: --input DIR --output DIR --source-commit SHA')
+  }
+  await assemble(resolve(values.input), resolve(values.output), values['source-commit'])
+}

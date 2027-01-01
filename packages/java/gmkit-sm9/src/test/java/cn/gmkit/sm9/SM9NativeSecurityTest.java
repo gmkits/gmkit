@@ -84,6 +84,7 @@ class SM9NativeSecurityTest {
         if (feature >= 18) {
             command.add("-Djava.security.manager=allow");
         }
+        command.add("-Dgmkit.sm9.backend=jni");
         command.add("-Djava.library.path=" + directory);
         command.add("-Djava.io.tmpdir=" + directory);
         command.add("-cp");

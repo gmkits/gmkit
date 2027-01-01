@@ -1,6 +1,6 @@
 ---
 title: Java 使用手册
-description: 从依赖和 Provider 校验开始，按业务任务使用 GMKit Java 0.10.3。
+description: 从依赖和 Provider 校验开始，按业务任务使用 GMKit Java 0.11.0。
 pageInfo: false
 contributors: false
 editLink: false
@@ -16,7 +16,7 @@ tag:
 
 # Java 使用手册
 
-本手册对应 GMKit Java `0.10.3`。已有项目可直接查看[各模块的类和方法](#主线入口)，或[按任务阅读](#按任务阅读)示例。
+本手册对应 GMKit Java `0.11.0`。已有项目可直接查看[各模块的类和方法](#主线入口)，或[按任务阅读](#按任务阅读)示例。
 
 ## 选择制品
 
@@ -26,21 +26,21 @@ tag:
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-使用 SM9 标识签名或加密时，额外添加独立制品。
+SM9 标识签名、IBE、密钥封装和密钥交换由独立制品提供。仅需 SM9 时可以单独引入。
 
 ```xml
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-`gmkit-sm9` 同样支持 Java 8+。它提供五个平台的本地库和纯 Java 实现。本地后端在 JDK 8–21 使用 JNI，在 JDK 22+ 开启原生访问后使用 FFM。部署前请按 [SM9 运行环境说明](/manual/java/api/sm9.html)检查实际后端。
+`gmkit-sm9` 支持 Java 8+。Maven 会自动引入 `bcprov-jdk18on:1.87`，标准包默认使用 Java 后端，无需部署动态库。可选原生后端和常见配置见 [SM9 运行环境说明](/manual/java/api/sm9.html)。
 
 ## 首次运行
 
@@ -83,7 +83,7 @@ mvn -B -ntp -pl gmkit \
 | [SM3](/manual/java/api/sm3.html) | `SM3Util.digestHex`、`SM3Util.hmacHex` | 摘要与消息认证 |
 | [SM4](/manual/java/api/sm4.html) | `new SM4(context)`、`SM4Options` | 设置模式、nonce、AAD 与 tag |
 | [ZUC](/manual/java/api/zuc.html) | `ZUC` | 密钥流、EEA3 和 EIA3 |
-| [SM9 独立包](/manual/java/api/sm9.html) | `SM9` | 标识签名、IBE、PEM 和句柄管理 |
+| [SM9 独立包](/manual/java/api/sm9.html) | `SM9` | 标识签名、IBE、KEM、密钥交换、PEM 和句柄管理 |
 | [认证加密](/manual/java/api/aead.html) | `AesGcm`、`ChaCha20Poly1305`、`XChaCha20Poly1305` | 合并或分离认证标签 |
 | [摘要与 HMAC](/manual/java/api/hash.html) | `Sha2`、`Sha3` | SHA-2、SHA-3 与 SHAKE |
 | [密钥派生](/manual/java/api/kdf.html) | `Hkdf.derive`、`Pbkdf2.derive`、`Argon2id.derive` | 派生子密钥或从口令派生密钥 |
@@ -99,7 +99,7 @@ mvn -B -ntp -pl gmkit \
   <a class="doc-path-card" href="/manual/java/sm3.html"><span class="doc-path-label">摘要与认证</span><strong>SM3</strong><small>固定向量、HMAC、String、byte[] 和 Charset。</small></a>
   <a class="doc-path-card" href="/manual/java/sm4.html"><span class="doc-path-label">业务数据</span><strong>SM4</strong><small>GCM、AAD、tag、二进制和认证失败。</small></a>
   <a class="doc-path-card" href="/manual/java/zuc.html"><span class="doc-path-label">协议指定</span><strong>ZUC</strong><small>密钥流、EEA3、EIA3 和 bitLength。</small></a>
-  <a class="doc-path-card" href="/manual/java/sm9.html"><span class="doc-path-label">独立制品</span><strong>SM9</strong><small>平台检查、KGC、身份私钥、IBE、PEM 和句柄。</small></a>
+  <a class="doc-path-card" href="/manual/java/sm9.html"><span class="doc-path-label">独立制品</span><strong>SM9</strong><small>平台检查、KGC、身份私钥、IBE、KEM、密钥交换和 PEM。</small></a>
   <a class="doc-path-card" href="/manual/java/hybrid.html"><span class="doc-path-label">大消息</span><strong>SM2 + SM4</strong><small>会话 key、GCM 载荷、篡改失败和 schema。</small></a>
 </div>
 

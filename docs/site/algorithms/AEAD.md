@@ -38,6 +38,6 @@ Nonce 不隐式拼接在 `seal` 返回值内，调用方应按协议约定将 `n
 ## 宿主原生加速路径
 
 - **TypeScript**：Node.js 下 `aesGcmSeal`/`Open` 与 `chacha20Poly1305Seal`/`Open` 自动调用 `node:crypto` 原生实现；浏览器下 `aesGcmSealAsync`/`OpenAsync` 自动调用 `WebCrypto` `crypto.subtle`。
-- **Java**：`AesGcm` 优先通过标准 JCA `AES/GCM/NoPadding` 触发 JVM 硬件指令集，低版本受限策略环境自动回退 BouncyCastle 轻量级引擎。
+- **Java** 的 `AesGcm` 优先通过 JCA `AES/GCM/NoPadding` 运行。是否使用硬件加速由 JVM、Provider 和处理器决定。受密钥策略限制时可回退至 Bouncy Castle 轻量级引擎。
 
 详细调用签名见 [TypeScript AEAD API](/manual/typescript/api/aead.html) 与 [Java AEAD API](/manual/java/api/aead.html)。

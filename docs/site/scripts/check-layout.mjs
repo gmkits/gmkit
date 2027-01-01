@@ -192,17 +192,44 @@ async function verifyHomeActions(page) {
     .some(({ name }) => name.includes('/gmkit-search-')));
   if (preloaded) issues.push('打开搜索前不应下载搜索索引');
 
-  await page.getByRole('button', { name: 'Maven', exact: true }).click();
-  const dependency = await page.locator('.gm-command code').textContent();
-  if (!dependency.includes('<artifactId>gmkit</artifactId>')) issues.push('Maven 安装示例未切换');
+  const { packages } = JSON.parse(await readFile(new URL('../catalog/packages.json', import.meta.url), 'utf8'));
+  const tsVersion = packages.find(pkg => pkg.id === 'typescript').version;
+  const javaVersion = packages.find(pkg => pkg.id === 'java').version;
+  const badge = await page.locator('.gm-brand span').textContent();
+  if (tsVersion === javaVersion ? badge !== `v${tsVersion}`
+    : !badge.includes(`TS v${tsVersion}`) || !badge.includes(`Java v${javaVersion}`)) {
+    issues.push('页首版本与包目录不一致');
+  }
+  const installers = {
+    npm: `npm install gmkitx@${tsVersion}`,
+    pnpm: `pnpm add gmkitx@${tsVersion}`,
+    yarn: `yarn add gmkitx@${tsVersion}`,
+    Maven: `<dependency>
+  <groupId>cn.gmkit</groupId>
+  <artifactId>gmkit</artifactId>
+  <version>${javaVersion}</version>
+</dependency>`,
+    Gradle: `implementation("cn.gmkit:gmkit:${javaVersion}")`,
+  };
   // 只在当前测试页记录复制内容，不写入运行者的剪贴板。
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async (text) => { window.copiedInstall = text; } },
     });
   });
-  await page.getByRole('button', { name: '复制安装代码' }).click();
-  if (await page.evaluate(() => window.copiedInstall) !== dependency) issues.push('复制内容与当前安装示例不符');
+  for (const [name, expected] of Object.entries(installers)) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.click();
+    if (await button.getAttribute('aria-pressed') !== 'true'
+      || await page.locator('.gm-command code').textContent() !== expected) {
+      issues.push(`${name} 安装示例或选中状态错误`);
+    }
+    await page.evaluate(() => { window.copiedInstall = null; });
+    await page.getByRole('button', { name: '复制安装代码' }).click();
+    if (await page.evaluate(() => window.copiedInstall) !== expected) {
+      issues.push(`${name} 复制内容与包目录不符`);
+    }
+  }
 
   await page.getByRole('button', { name: '后量子', exact: true }).click();
   const features = await page.locator('.gm-features').innerText();

@@ -1,8 +1,8 @@
 # GMKit Java (`cn.gmkit`)
 
-GMKit Java 主包 `cn.gmkit:gmkit` 为标准 `Multi-Release JAR`（根字节码保持 Java 8 `major=52` 基线，仅依赖 `bcprov-jdk18on:1.87`，零新增第三方依赖），在 JDK 9/11/25 下自动分层启用 JPMS `module-info.class` 与 JVM JCA 原生指令集（含 JDK 11 `ChaCha20-Poly1305`/`X25519` 及 JDK 25 `ML-KEM`/`ML-DSA`/`HKDF`），统一提供国密算法（`SM2`、`SM3`、`SM4`、`ZUC`）、256 位现代认证加密、现代哈希与密钥派生以及 NIST 后量子与 `GMH1` 混合加密；`SM9` 标识密码由独立五平台聚合包 `cn.gmkit:gmkit-sm9`（内置 JDK 8~21 JNI、JDK 22+ Project Panama FFM 与零警告纯 Java 回退引擎）提供。
+GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn.gmkit:gmkit` 提供 SM2、SM3、SM4、ZUC、认证加密、摘要与密钥派生、后量子密码和 GMH1 混合加密。`cn.gmkit:gmkit-sm9` 提供 SM9 标识密码。
 
-> 当前 `0.x` 版本尚未完成独立第三方安全审计。新增子包采用 `1.0` Bytes-First（`byte[]`）稳定契约，全部操作错误统一抛出 `GmkitException`。
+> 当前 `0.x` 版本尚未完成独立第三方安全审计。主包使用 `GmkitException`，独立 SM9 包使用 `SM9Exception`。
 
 ## Maven 依赖
 
@@ -12,31 +12,52 @@ GMKit Java 主包 `cn.gmkit:gmkit` 为标准 `Multi-Release JAR`（根字节码�
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-仅在需要 SM9 标识密码时额外引入：
+仅使用 SM9 时引入以下制品即可。
 
 ```xml
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
+
+两个制品均通过 Maven 传递依赖 `org.bouncycastle:bcprov-jdk18on:1.87`。手动部署时须将该 JAR 加入运行时类路径。已有 Bouncy Castle 的项目应核对依赖树，避免将 `jdk18on` 与 `jdk15on`、`jdk15to18` 混用。
+
+### SM9 运行方式
+
+标准 JAR 不含动态库。默认 Java 后端使用 Bouncy Castle 的群运算、双线性配对、SM3 和 SM4 等原语，GMKit 负责协议、编码、密钥生命周期和旧格式兼容。无需安装 Rust、GmSSL 或配置原生访问权限。
+
+从 `0.10.3` 升级时，应用可继续使用原有方法和 `-Dgmkit.sm9.backend=pure`。启动时用 `SM9.isAvailable()` 检查后端，扩展接口要求 `SM9.capabilityLevel() == 2`。Java 后端的 `SM9.nativeAbiVersion()` 为 `0`。如确实要求 JNI 或 FFM，请单独提供匹配的原生库并按 [SM9 运行说明](https://gmkit.cn/manual/java/sm9.html) 配置。
+
+### 在不同 JDK 上测量 SM9
+
+在仓库根目录用 JDK 25 打包一次，然后在每个待测 JDK 上运行同一个基准 JAR。以下命令测量单线程、复用密钥时的签名、验签、IBE 加解密和 KEM 封装与解封装。消息为 64 字节，KEM 输出为 32 字节。
+
+```sh
+mvn -f packages/java/pom.xml -pl gmkit-benchmarks -am -DskipTests package
+java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.11.0.jar \
+  '.*SM9Benchmark.*' -f 2 -wi 3 -w 1s -i 5 -r 1s -t 1 \
+  -jvmArgs '-Dgmkit.sm9.backend=pure' -rf json -rff sm9-jmh.json
+```
+
+签名、验签、封装及复用解密私钥的密钥交换在再次使用公开配对值时启用 BC 的固定底数预计算。每个已建表的公开配对值约占 24 KiB，首次调用和密钥交换中的临时配对值使用通用路径。预热后的基准不代表首次调用延迟。JVM 会按版本加载适用的类，实际性能仍取决于 CPU、JIT 和负载。JDK 版本本身不能证明启用了 SM9 专用硬件指令。
 
 ## 子包划分
 
 | Java 包 | 核心公共类 | 职责 |
 |:--|:--|:--|
 | `cn.gmkit.{sm2,sm3,sm4,zuc,core}` | `SM2`, `SM3`, `SM4`, `ZUC`, `HexCodec`, `GmSecurityContexts` | 国密核心算法、严格编解码与安全上下文 |
-| `cn.gmkit.aead` | `AesGcm`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AeadResult` | 256 位现代认证加密（`AesGcm` 优先调用 JVM JCA 硬件指令集） |
+| `cn.gmkit.aead` | `AesGcm`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `AeadResult` | 认证加密，`AesGcm` 优先调用 JCA |
 | `cn.gmkit.hash` | `Sha2`, `Sha3` | `SHA-256/384/512`、`SHA3-256/384/512`、`SHAKE128/256` 与对应 HMAC |
 | `cn.gmkit.kdf` | `Hkdf`, `HkdfHash`, `Pbkdf2`, `Argon2id`, `Argon2idOptions` | 支持 `SM3` / `SHA-2` / `SHA3-256` 的 HKDF/PBKDF2 与 RFC 9106 Argon2id |
 | `cn.gmkit.pqc` | `MlKem`, `MlKemVariant`, `MlDsa`, `MlDsaVariant`, `X25519`, `ByteKeyPair` | NIST FIPS 203/204 后量子 KEM/签名与 RFC 7748 X25519 |
 | `cn.gmkit.hybrid` | `HybridKem`, `HybridKemSuite`, `HybridSeal`, `HybridSealSuite` | `SM2-MLKEM768` / `X25519-MLKEM768` 混合 KEM 与跨语言 `GMH1` 混合信封 |
-| `cn.gmkit.sm9`（`gmkit-sm9`） | `SM9`, `SM9SignMasterKey`, `SM9EncMasterKey` | 内置 Linux/macOS/Windows 五平台 GmSSL JNI 运行时 |
+| `cn.gmkit.sm9`（`gmkit-sm9`） | `SM9`, `SM9SignMasterKey`, `SM9EncMasterKey` | 标识签名、IBE、KEM、密钥交换与文件或内存 PEM |
 
 ## 快速验证
 

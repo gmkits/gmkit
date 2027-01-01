@@ -7,6 +7,31 @@ interface SM9Backend {
 
     String version();
 
+    default String unavailableVersion() { return version(); }
+
+    static String nativeVersion(String backend, int abi) {
+        String engine = abi == 2 ? "Rust ABI 2" : abi == 1 ? "external ABI 1" : "unavailable";
+        return "GmKit SM9 " + backend + " (" + engine + ")";
+    }
+
+    default int nativeAbiVersion() { return 0; }
+
+    default int capabilityLevel() {
+        return !isAvailable() ? 0 : isNative() ? nativeAbiVersion() : 2;
+    }
+
+    default long sm9Open(int op, long handle, int flags, byte[] a, byte[] b) {
+        throw new SM9Exception("SM9 v2 required");
+    }
+
+    default byte[] sm9Call(int op, long handle, int flags, byte[] a, byte[] b) {
+        throw new SM9Exception("SM9 v2 required");
+    }
+
+    default void sm9Close(long handle) {
+        throw new SM9Exception("SM9 v2 required");
+    }
+
     boolean isAvailable();
 
     boolean isNative();

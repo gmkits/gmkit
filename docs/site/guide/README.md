@@ -16,7 +16,7 @@ tag:
 
 # 开始使用
 
-选择项目使用的语言，安装 GMKit `0.10.3`，再用同一个 SM3 摘要检查结果。浏览器和 Java 服务一起接入时，可以直接对照[跨语言协议示例](/manual/interoperability.html)。
+按项目语言安装 `gmkitx 0.10.3` 或 GMKit Java `0.11.0`，再用同一个 SM3 摘要检查结果。浏览器和 Java 服务一起接入时，可以直接对照[跨语言协议示例](/manual/interoperability.html)。
 
 <div class="quickstart-grid">
   <article class="quickstart-card">
@@ -36,7 +36,7 @@ tag:
 ## 四步完成首次接入
 
 <ol class="quickstart-flow">
-  <li><strong>安装</strong><span>锁定 <code>0.10.3</code>，检查包入口、字符编码和安全随机源。</span></li>
+  <li><strong>安装</strong><span>锁定对应制品的版本，检查包入口、字符编码和安全随机源。</span></li>
   <li><strong>核对摘要</strong><span>对 <code>abc</code> 计算 SM3，核对完整的 64 位十六进制结果。</span></li>
   <li><strong>运行示例</strong><span>用 SM2 签名并验签，或用 SM4-GCM 加密再解密一笔订单。</span></li>
   <li><strong>验证失败处理</strong><span>把金额改为 <code>99.00</code> 后重新验签，或修改认证标签后尝试解密，确认应用拒绝这笔订单。</span></li>

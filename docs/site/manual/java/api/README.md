@@ -16,7 +16,7 @@ tag:
 
 # Java API 说明书
 
-GMKit Java `0.10.3` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-sm9`。按模块查看公开类型、重载、Builder 字段、默认值、异常和资源生命周期。首次使用可先[选择 Maven 依赖](#maven-依赖)。
+GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-sm9`。按模块查看公开类型、重载、Builder 字段、默认值、异常和资源生命周期。首次使用可先[选择 Maven 依赖](#maven-依赖)。
 
 <ApiPackageSummary package-id="java" />
 
@@ -53,9 +53,9 @@ GMKit Java `0.10.3` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
     <small>ZUC-128、byte/word/bit 长度、EEA3 和 EIA3。</small>
   </a>
   <a class="doc-path-card" href="./sm9.html">
-    <span class="doc-path-label">8 个公开类型</span>
+    <span class="doc-path-label">16 个公开类型</span>
     <strong>SM9</strong>
-    <small>五平台诊断、KGC/用户私钥、签名、IBE、PEM 和句柄生命周期。</small>
+    <small>运行时诊断、身份密钥、签名、IBE、密钥封装与交换、PEM 和资源关闭。</small>
   </a>
   <a class="doc-path-card" href="./integration.html">
     <span class="doc-path-label">2 个公开类型</span>
@@ -101,7 +101,7 @@ GMKit Java `0.10.3` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
@@ -113,18 +113,18 @@ GMKit Java `0.10.3` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.10.3</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-`gmkit-sm9` 采用 Multi-Release JAR 分发，包含五个平台的本地库和纯 Java 实现。JDK 8–21 的本地后端使用 JNI，JDK 22+ 开启原生访问后使用 FFM。启动时通过 `SM9.isAvailable()` 与 `SM9.nativeVersion()` 检查运行状态和实际后端。平台、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
+`gmkit-sm9` 支持 Java 8+。Maven 会引入 `bcprov-jdk18on:1.87`，无需单独安装动态库。启动时用 `SM9.isAvailable()` 判断后端是否可用，用 `SM9.nativeVersion()` 查看实际后端。密钥封装、密钥交换和选项式 IBE 需要 `SM9.capabilityLevel() == 2`。可选原生后端、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
 
 <ApiTable label="Java 制品选择" min-width="62rem">
 
 | 制品 | 包 | 能力 | 额外运行条件 |
 |:--|:--|:--|:--|
 | `cn.gmkit:gmkit` | `cn.gmkit` 下的核心及算法包 | 公共工具、国密、AEAD、SHA、KDF、PQC 和混合加密 | Bouncy Castle 依赖随 Maven 解析 |
-| `cn.gmkit:gmkit-sm9` | `cn.gmkit.sm9` | SM9 签名、IBE、PEM | 使用本地后端时需匹配操作系统与 CPU 架构 |
+| `cn.gmkit:gmkit-sm9` | `cn.gmkit.sm9` | SM9 签名、IBE、KEM、密钥交换、文件和内存 PEM | Bouncy Castle 依赖随 Maven 解析 |
 
 </ApiTable>
 
@@ -161,6 +161,8 @@ SM2、SM3、SM4 同时提供实例类和 `*Util` 静态类；ZUC 的两个公开
 | ZUC/EEA3/EIA3 | `ZUC` 或 `ZUCUtil` | 两者均为同语义静态方法 |
 | SM9 一次性签名/IBE | `SM9` 门面 | 自动管理一次性签名上下文 |
 | SM9 流式签名 | `SM9Signature` | 支持分块 `update`，必须关闭 |
+| SM9 密钥封装 | `SM9.kemEncapsulate` / `SM9.kemDecapsulate` | 只发送密文点，封装结果用完关闭 |
+| SM9 密钥交换 | `SM9.keyExchange` | 一次会话完成双方协商，可启用双向确认 |
 
 </ApiTable>
 
@@ -180,7 +182,7 @@ if (!byInstance.equals(byUtility)) {
 }
 ```
 
-`SM2` 和 `SM4` 保存安全上下文，`SM3` 无状态。请勿跨线程共享可变上下文。SM9 的密钥和签名上下文应通过 try-with-resources 关闭。
+`SM2` 和 `SM4` 保存安全上下文，`SM3` 无状态。请勿跨线程共享可变上下文。SM9 的密钥、签名上下文、封装结果和交换会话应通过 try-with-resources 关闭。
 
 ## 输入、返回与失败总则
 
@@ -269,7 +271,7 @@ if (verified) {
 }
 ```
 
-算法页会给出更精确的失败边界。例如 SM4-GCM 的 tag 不匹配一定抛异常，SM2 合法输入验签不通过返回 `false`，SM9 `verify` 的 native 非成功码也返回 `false`。
+算法页会给出更精确的失败边界。例如 SM4-GCM 的 tag 不匹配一定抛异常，SM2 合法输入验签不通过返回 `false`，SM9 `verify` 在签名或身份不匹配时返回 `false`。
 
 ## 运行仓库中的文档案例
 
@@ -280,10 +282,16 @@ cd packages/java
 mvn -pl gmkit -Dtest=PublicApiManualExamplesTest test
 ```
 
-文档验证 lane 只运行 SM9 平台诊断和 native 不可用时的失败边界，不执行签名、IBE、PEM 或句柄案例；这些案例不能在 native 缺失时以 skipped 计为成功。强制构建并执行 GmSSL 固定向量与 JNI 测试使用：
+SM9 示例可在标准 Java 后端运行。固定向量及其来源见 `vectors/sm9.json`。在仓库根目录单独执行 SM9 测试。
 
-```powershell
-./scripts/sm9-native.ps1 -Test
+```bash
+mvn -f packages/java/pom.xml -pl gmkit-sm9 test
+```
+
+需要验证可选 JNI 桥接时，可另外构建本机原生库并强制执行 JNI 测试。
+
+```bash
+node scripts/build-sm9-native.mjs --stage --test --package-runtime
 ```
 
 ## 已发布版本签名

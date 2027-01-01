@@ -20,7 +20,7 @@ tag: [API, TypeScript, Java]
 |:--|:--|:--|
 | `gmkitx` | `package.json#exports` 开放的 `gmkitx`、`gmkitx/gm`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 与 `gmkitx/package.json` | `src/*`、`dist/chunk-*` 深度导入 |
 | `cn.gmkit:gmkit` | 发布 JAR 中 `cn.gmkit` 下的 public 类型和成员 | package-private 实现、测试源码 |
-| `cn.gmkit:gmkit-sm9` | 发布 JAR 中 `cn.gmkit.sm9` 的 public 类型和成员 | JNI bridge/loader 的 package-private 实现 |
+| `cn.gmkit:gmkit-sm9` | 发布 JAR 中 `cn.gmkit.sm9` 的 public 类型和成员 | Java 后端、原生库桥接与加载器等内部实现 |
 
 Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，不表示两端 API、ABI、异常或对象生命周期相同。
 
@@ -167,10 +167,14 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 
 | 类型 | 作用 |
 |:--|:--|
-| `SM9` | native 可用性、密钥、签名验签和 IBE 门面 |
+| `SM9` | 后端能力、签名验签、IBE、KEM 和密钥交换门面 |
 | `SM9SignMasterKey`, `SM9SignKey` | 签名主密钥/公开主密钥与用户签名私钥 |
 | `SM9EncMasterKey`, `SM9EncKey` | 加密主密钥/公开主密钥与用户解密私钥 |
 | `SM9Signature` | 可复用流式签名/验签上下文 |
+| `SM9EncryptOptions`, `SM9DecryptOptions` | IBE 读写参数 |
+| `Sm9CipherScheme`, `Sm9MacMode`, `Sm9DecryptMacPolicy` | IBE 方案、认证与兼容策略 |
+| `Sm9KemEncapsulation`, `SM9KeyPackage` | 分离密钥与传输点，显式转换 DER |
+| `SM9KeyExchange` | 带可选双向确认的一次性密钥交换 |
 | `SM9Exception`, `SM9UnsupportedPlatformException` | 操作失败与平台不支持异常 |
 
 SM9 handle 类型都实现 `AutoCloseable`，详细生命周期见 [SM9](/algorithms/SM9.html)。

@@ -1,0 +1,33 @@
+[package]
+name = "gmkit-sm9"
+description = "Portable SM9 identity-based signatures, encryption, encapsulation and key exchange"
+repository = "https://github.com/gmkits/gmkit"
+readme = "README.md"
+categories = ["cryptography"]
+keywords = ["sm9", "gmkit", "signature", "kem", "ibe"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64ct = { version = "1.8", features = ["alloc"] }
+cbc = { version = "0.2", features = ["zeroize"] }
+crypto-bigint = { version = "0.7.12", default-features = false, features = ["subtle", "zeroize"] }
+ecb = { version = "0.2", features = ["zeroize"] }
+hmac = { version = "0.13", features = ["zeroize"] }
+pbkdf2 = "0.13"
+sm3 = { version = "0.5", features = ["zeroize"] }
+sm4 = { version = "0.6", features = ["zeroize"] }
+subtle = "2.6"
+zeroize.workspace = true
+
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+getrandom = "0.4"
+
+[dev-dependencies]
+hex-literal = "1"
+
+[[bench]]
+name = "operations"
+harness = false

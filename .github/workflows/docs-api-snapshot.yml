@@ -33,6 +33,10 @@ on:
         required: true
         type: boolean
         default: true
+      sync_site:
+        description: Refresh the default-branch site and latest APIs after a verified stable release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -177,6 +181,15 @@ jobs:
         run: >-
           node docs/site/scripts/generate-api-versions.mjs
           --output "${{ runner.temp }}/api-package/manifest/versions.json"
+      # Never advance the public version index or deploy a snapshot ahead of its registry artifacts.
+      - name: Wait for published target package before snapshot deployment
+        if: needs.resolve.outputs.deploy == 'true' && needs.resolve.outputs.mode == 'snapshot'
+        env:
+          DOCS_DEPLOY_REQUIRED: 'true'
+        run: >-
+          node .github/scripts/check-docs-packages.mjs
+          --target "${{ needs.resolve.outputs.target }}"
+          --version "${{ steps.package.outputs.version }}"
       - name: Upload API manifest summary
         uses: actions/upload-artifact@v7
         with:
@@ -360,3 +373,22 @@ jobs:
           done
           echo "Public API snapshot, versions.json, or www HTTPS redirect was not ready after EdgeOne purge" >&2
           exit 1
+
+  sync-site:
+    name: Refresh the main site and latest API documentation
+    needs: [resolve, deploy]
+    if: >-
+      inputs.sync_site &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      needs.resolve.outputs.mode == 'snapshot' &&
+      needs.resolve.outputs.deploy == 'true' &&
+      needs.resolve.outputs.publish_manifest == 'true' &&
+      needs.deploy.result == 'success'
+    # The site rsync preserves verified immutable snapshots and versions.json.
+    # Calling the workflow here propagates failures and releases the shared
+    # docs-production-deploy lock before the site job requests it.
+    uses: ./.github/workflows/docs.yml
+    with:
+      deploy: true
+      require_packages: false
+    secrets: inherit

@@ -1,7 +1,6 @@
 package cn.gmkit.sm9;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
@@ -11,9 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * SM9 主密钥 / 用户密钥 PEM 导出导入测试（需要 native 库）。
+ * SM9 主密钥 / 用户密钥 PEM 导出导入测试。
  */
-@EnabledIf("cn.gmkit.sm9.SM9Assumptions#nativeAvailable")
 class SM9KeyPemTest {
 
     private static final String PASSWORD = "Passw0rd!";

@@ -14,20 +14,22 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * SM9 native 库加载器，负责按操作系统 / CPU 架构定位、校验（SHA-256）并加载 GmSSL 桥接库。
+ * SM9 native 库加载器，负责按操作系统 / CPU 架构定位、校验（SHA-256）并加载 SM9 动态库。
  *
  * <h2>加载策略</h2>
  * <ul>
  *     <li>显式属性 {@code -Dgmkit.sm9.native.path=/abs/path/to/libgmkitsm9.so}：强制只加载指定文件（失败即报错，不静默回退）；</li>
  *     <li>FFM（JDK 22+）：优先解压并校验 JAR 内置 {@code META-INF/gmkit/sm9-native.sha256} 签章资源；仅当 JAR 未打包当前平台资源时，
  *         才扫描 {@code java.library.path} 中的非当前工作目录（排除 {@code .} 及相对路径）绝对目录；</li>
- *     <li>JNI（JDK 8~21）：尝试 {@code System.loadLibrary("gmkitsm9")} 后回退至带 SHA-256 校验的 JAR 内置资源。</li>
+ *     <li>JNI（JDK 8~21）：优先校验内置资源，未打包当前平台时再尝试 {@code System.loadLibrary("gmkitsm9")}。</li>
  * </ul>
  *
  * <h2>平台标识</h2>
@@ -35,7 +37,7 @@ import java.util.regex.Pattern;
  * {@code windows-x86_64}。
  *
  * <h2>依赖链</h2>
- * 桥接库 {@code gmkitsm9} 依赖 GmSSL 的 {@code gmssl} 动态库，因此必须先加载 {@code gmssl}：
+ * 内置 v2 只包含 gmkitsm9。外部 v1 桥接库依赖 GmSSL 的 {@code gmssl} 动态库，因此必须先加载 {@code gmssl}：
  * <ul>
  *     <li>Linux：{@code libgmssl.so.3} -> {@code libgmkitsm9.so}</li>
  *     <li>macOS：{@code libgmssl.3.dylib} -> {@code libgmkitsm9.dylib}</li>
@@ -56,9 +58,36 @@ final class SM9NativeLoader {
 
     private static final String RESOURCE_ROOT = "native";
 
+    private static final String BUNDLE_METADATA = "META-INF/gmkit/sm9-native.properties";
     private static final String HASH_MANIFEST = "META-INF/gmkit/sm9-native.sha256";
 
     private static boolean loaded;
+    private static boolean loadedBundle;
+
+    static synchronized boolean loadedBundle() { return loadedBundle; }
+
+    private static Set<String> declaredPlatforms() {
+        try (InputStream in = openResource(BUNDLE_METADATA)) {
+            if (in == null) return null;
+            Properties props = new Properties();
+            props.load(in);
+            if (!"2".equals(props.getProperty("bundle.format"))
+                    || !"2".equals(props.getProperty("abi.version"))
+                    || !"gmkit-sm9-rs".equals(props.getProperty("engine"))) {
+                throw new SM9Exception("Unsupported SM9 bundle or ABI");
+            }
+            Set<String> platforms = new HashSet<>();
+            for (String item : props.getProperty("platforms", "").split(",", -1)) {
+                String platform = item.trim();
+                if (!platform.matches("[a-z0-9_]+-[a-z0-9_]+") || !platforms.add(platform)) {
+                    throw new SM9Exception("Invalid SM9 bundle platforms");
+                }
+            }
+            return platforms;
+        } catch (IllegalArgumentException | IOException ex) {
+            throw new SM9Exception("Invalid SM9 bundle", ex);
+        }
+    }
 
     private static Path[] extractedBundledFfmPaths;
 
@@ -191,15 +220,30 @@ final class SM9NativeLoader {
             return;
         }
 
+        // Only an absent target permits a system lookup. Never bypass a broken bundle.
+        SM9UnsupportedPlatformException unbundled = null;
+        if (hasBundledRuntime()) {
+            try {
+                loadFromResources();
+                loaded = true;
+                return;
+            } catch (SM9UnsupportedPlatformException ex) {
+                unbundled = ex;
+            }
+        }
+
         // 2. 系统已安装（java.library.path）。
         Throwable systemLoadError;
         try {
             System.loadLibrary(BRIDGE_LIB_NAME);
             loaded = true;
             return;
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
+        } catch (UnsatisfiedLinkError | RuntimeException ex) {
+            if (unbundled != null) {
+                unbundled.addSuppressed(ex);
+                throw unbundled;
+            }
             systemLoadError = ex;
-            // 回退到 JAR 内置资源。
         }
 
         // 3. JAR 内置资源。
@@ -219,6 +263,7 @@ final class SM9NativeLoader {
         } catch (RuntimeException ex) {
             throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
         }
+        SM9Exports.check(bridge, false);
         Path dir = bridge.toAbsolutePath().getParent();
         Throwable dependencyError = null;
         if (dir != null) {
@@ -227,7 +272,7 @@ final class SM9NativeLoader {
         }
         try {
             System.load(bridge.toAbsolutePath().toString());
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
+        } catch (UnsatisfiedLinkError | RuntimeException ex) {
             SM9Exception failure = new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
             addSuppressed(failure, dependencyError);
             throw failure;
@@ -240,15 +285,17 @@ final class SM9NativeLoader {
         Path bridgeFile = pair[1];
         boolean success = false;
         try {
+            SM9Exports.check(bridgeFile, true);
             Throwable dependencyError = tryLoadFromFile(dependencyFile);
             if (dependencyError != null) {
                 throw new SM9Exception(SM9Messages.nativeUnavailable(dependencyError), dependencyError);
             }
             try {
                 System.load(bridgeFile.toAbsolutePath().toString());
-            } catch (UnsatisfiedLinkError | SecurityException ex) {
+            } catch (UnsatisfiedLinkError | RuntimeException ex) {
                 throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);
             }
+            loadedBundle = true;
             success = true;
         } finally {
             if (!success) {
@@ -261,43 +308,43 @@ final class SM9NativeLoader {
     }
 
     private static Path[] extractVerifiedBundledPair(String tempPrefix) {
+        Set<String> platforms = declaredPlatforms();
+        Map<String, String> hashes = platforms == null ? null : loadHashManifest();
+        if (platforms == null && hasResource(HASH_MANIFEST)) {
+            throw new SM9Exception("Missing SM9 bundle metadata");
+        }
         String platform = detectPlatform();
-        String dependency = dependencyLibFileName();
         String bridge = bridgeLibFileName();
-        String depResource = RESOURCE_ROOT + "/" + platform + "/" + dependency;
         String bridgeResource = RESOURCE_ROOT + "/" + platform + "/" + bridge;
 
+        if (platforms != null && !platforms.contains(platform)) {
+            String prefix = RESOURCE_ROOT + "/" + platform + "/";
+            if (hasResource(bridgeResource) || hashes.keySet().stream().anyMatch(name -> name.startsWith(prefix))) {
+                throw new SM9Exception("Undeclared SM9 bundle resource for " + platform);
+            }
+            throw new SM9UnsupportedPlatformException("No bundled SM9 library for " + platform);
+        }
+
         Path tempDir = createRestrictedTempDirectory(tempPrefix);
-        Path dependencyFile = null;
         Path bridgeFile = null;
         boolean success = false;
         try {
             // 区分“未打包 native 的本地开发类目录”与“已携带 native 但缺失 SHA-256 清单的篡改包”。
-            if (!hasResource(HASH_MANIFEST) && !hasResource(depResource) && !hasResource(bridgeResource)) {
+            if (platforms == null && !hasResource(HASH_MANIFEST) && !hasResource(bridgeResource)) {
                 throw new SM9UnsupportedPlatformException(
                     SM9Messages.nativeUnavailable(new IllegalStateException(
                         "JAR 未内置当前平台 native 资源 / bundled native resources not present for " + platform)));
             }
 
-            // 两个文件全部通过 SHA-256 完整性检查后再返回/加载，避免桥接库已损坏时先执行依赖库代码。
-            Map<String, String> hashes = loadHashManifest();
-            dependencyFile = extractIfPresent(platform, dependency, tempDir, hashes);
+            if (platforms == null) throw new SM9Exception("Missing SM9 bundle metadata");
             bridgeFile = extractIfPresent(platform, bridge, tempDir, hashes);
-            if (dependencyFile == null || bridgeFile == null) {
-                throw new SM9UnsupportedPlatformException(
-                    SM9Messages.nativeUnavailable(new IllegalStateException(
-                        "缺少 native 资源 / missing native resource: "
-                            + RESOURCE_ROOT + "/" + platform + "/"
-                            + (dependencyFile == null ? dependency : bridge))));
-            }
-            restrictExtractedLibraryPermissions(dependencyFile);
+            if (bridgeFile == null) throw new SM9Exception("Missing SM9 resource: " + bridgeResource);
             restrictExtractedLibraryPermissions(bridgeFile);
             success = true;
-            return new Path[]{dependencyFile.toAbsolutePath(), bridgeFile.toAbsolutePath()};
+            return new Path[]{null, bridgeFile.toAbsolutePath()};
         } finally {
             if (!success) {
                 deleteQuietly(bridgeFile);
-                deleteQuietly(dependencyFile);
                 deleteQuietly(tempDir);
             }
         }
@@ -336,11 +383,16 @@ final class SM9NativeLoader {
         }
     }
 
+    // 只有其中一个清单也视为原生包，交由加载器检验，不能静默绕过损坏的包。
+    static boolean hasBundledRuntime() {
+        return hasResource(BUNDLE_METADATA) || hasResource(HASH_MANIFEST);
+    }
+
     private static boolean hasResource(String resource) {
         try (InputStream in = openResource(resource)) {
             return in != null;
-        } catch (IOException ignored) {
-            return false;
+        } catch (IOException ex) {
+            throw new SM9Exception("Cannot check SM9 resource: " + resource, ex);
         }
     }
 
@@ -418,7 +470,7 @@ final class SM9NativeLoader {
         try {
             System.load(file.toAbsolutePath().toString());
             return null;
-        } catch (UnsatisfiedLinkError | SecurityException ex) {
+        } catch (UnsatisfiedLinkError | RuntimeException ex) {
             // 返回原因给上层；不能静默丢失依赖加载失败的诊断信息。
             return ex;
         }
@@ -446,6 +498,7 @@ final class SM9NativeLoader {
                     throw new SM9Exception("SM9 native SHA-256 清单条目重复 / duplicate native hash entry: " + resource);
                 }
             }
+            if (result.isEmpty()) throw new SM9Exception("Empty SM9 native hash manifest");
             return result;
         } catch (IOException ex) {
             throw new SM9Exception(SM9Messages.nativeUnavailable(ex), ex);

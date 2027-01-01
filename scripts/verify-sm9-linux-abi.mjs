@@ -57,20 +57,13 @@ export function verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlib
     throw new Error(`${fileName} 未解析出任何 GLIBC 符号版本，拒绝静默放行`);
   }
 
-  const isBridge = fileName === 'libgmkitsm9.so';
-  const isGmssl = fileName === 'libgmssl.so.3';
-  if (!isBridge && !isGmssl) {
-    throw new Error(`未知 Linux SM9 动态库文件名：${fileName}`);
-  }
-
+  if (fileName !== 'libgmkitsm9.so') throw new Error('Unexpected SM9 runtime library: ' + fileName);
   for (const lib of needed) {
-    if (BASE_ALLOWED_NEEDED.has(lib)) continue;
-    if (isBridge && lib === 'libgmssl.so.3') continue;
-    throw new Error(`${fileName} 存在超出基线白名单的动态库依赖：${lib}`);
+    if (!BASE_ALLOWED_NEEDED.has(lib)) {
+      throw new Error(fileName + ' 存在超出基线白名单的动态库依赖：' + lib);
+    }
   }
-  if (isBridge && !needed.includes('libgmssl.so.3')) {
-    throw new Error('libgmkitsm9.so 必须显式依赖 libgmssl.so.3');
-  }
+  if (!needed.includes('libc.so.6')) throw new Error('libgmkitsm9.so missing libc.so.6');
 
   const violations = glibcVersions.filter(
     (version) => compareVersionTuples(parseVersionTuple(version), maxTuple) > 0,
@@ -90,14 +83,11 @@ export function verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlib
 }
 
 export function verifyLinuxRuntimeDirectory(directory, maxGlibc = '2.34') {
-  const results = [];
-  for (const fileName of ['libgmssl.so.3', 'libgmkitsm9.so']) {
-    const fullPath = path.join(directory, fileName);
-    const dynamicText = execFileSync('readelf', ['-d', fullPath], { encoding: 'utf8' });
-    const versionText = execFileSync('readelf', ['-V', fullPath], { encoding: 'utf8' });
-    results.push(verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlibc }));
-  }
-  return results;
+  const fileName = 'libgmkitsm9.so';
+  const fullPath = path.join(directory, fileName);
+  const dynamicText = execFileSync('readelf', ['-d', fullPath], { encoding: 'utf8' });
+  const versionText = execFileSync('readelf', ['-V', fullPath], { encoding: 'utf8' });
+  return [verifyLinuxElfText({ fileName, dynamicText, versionText, maxGlibc })];
 }
 
 async function main() {
@@ -115,11 +105,7 @@ async function main() {
     throw new Error(`无效的 Linux runtime 目录：${dir || '<empty>'}`);
   }
   const entries = await readdir(dir);
-  for (const requiredFile of ['libgmssl.so.3', 'libgmkitsm9.so']) {
-    if (!entries.includes(requiredFile)) {
-      throw new Error(`目录 ${dir} 缺少 ${requiredFile}`);
-    }
-  }
+  if (entries.length !== 1 || entries[0] !== 'libgmkitsm9.so') throw new Error('Expected only libgmkitsm9.so in ' + dir);
   const reports = verifyLinuxRuntimeDirectory(dir, maxGlibc);
   for (const report of reports) {
     console.log(

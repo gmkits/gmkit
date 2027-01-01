@@ -183,7 +183,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
         return new SM9EncMasterKey(handle, true);
     }
 
-    private long handleLocked() {
+    long handleLocked() {
         if (closed || handle == 0L) {
             throw new SM9Exception(SM9Messages.handleClosed("SM9EncMasterKey"));
         }
@@ -214,6 +214,81 @@ public final class SM9EncMasterKey implements AutoCloseable {
             }
         } finally {
             lock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * 将私钥导出为加密的 PEM 字节。
+     * @param password 非空加密口令
+     * @return 加密 PEM 字节串
+     * @throws SM9Exception 口令或密钥无效，或后端不支持
+     */
+    public byte[] toEncryptedPem(String password) {
+        lock.readLock().lock();
+        try {
+            requirePrivateMasterKey("toEncryptedPem");
+            return SM9V2.exportPem(4, handleLocked(), password, false);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * 从加密 PEM 字节导入私钥。
+     * @param password 非空解密口令
+     * @param pem 加密 PEM 字节串
+     * @return 需关闭的私钥对象
+     * @throws SM9Exception 口令或 PEM 无效，或后端不支持
+     */
+    public static SM9EncMasterKey fromEncryptedPem(String password, byte[] pem) {
+        return new SM9EncMasterKey(SM9V2.importPem(4, password, pem));
+    }
+
+    /**
+     * 导出主公钥 PEM 字节。
+     * @param compressed 是否压缩公钥点
+     * @return 主公钥 PEM 字节串
+     * @throws SM9Exception 密钥无效或后端不支持
+     */
+    public byte[] toPublicPem(boolean compressed) {
+        lock.readLock().lock();
+        try {
+            return SM9V2.exportPem(5, handleLocked(), null, compressed);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * 从 PEM 字节导入主公钥。
+     * @param pem 主公钥 PEM 字节串
+     * @return 只能执行公开操作的主公钥对象
+     * @throws SM9Exception PEM 无效或后端不支持
+     */
+    public static SM9EncMasterKey fromPublicPem(byte[] pem) {
+        return new SM9EncMasterKey(SM9V2.importPem(5, null, pem), true);
+    }
+
+    ReentrantReadWriteLock.ReadLock readLock() { return lock.readLock(); }
+
+    /**
+     * 按指定方案进行 IBE 加密。
+     * @param plaintext 1 字节至 16 MiB 明文
+     * @param id 接收方标识
+     * @param options 加密参数
+     * @return DER 密文
+     * @throws SM9Exception 参数无效或加密失败
+     */
+    public byte[] encrypt(byte[] plaintext, String id, SM9EncryptOptions options) {
+        if (SM9Checks.requireNonEmpty(plaintext, "plaintext").length > SM9.MAX_SINGLE_IBE_PLAINTEXT_BYTES) {
+            throw new SM9Exception("SM9 input too large");
+        }
+        int flags = SM9Checks.requireNonNull(options, "options").flags();
+        lock.readLock().lock();
+        try {
+            return SM9V2.call(10, handleLocked(), flags, SM9V2.id(id), plaintext);
+        } finally {
+            lock.readLock().unlock();
         }
     }
 }

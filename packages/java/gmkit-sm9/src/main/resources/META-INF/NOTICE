@@ -1,9 +1,8 @@
 GMKit SM9
 Copyright 2026 GMKit Maintainers
 
-This product includes native binaries built from GmSSL v3.1.1:
-https://github.com/guanzhi/GmSSL
-
-GmSSL and GMKit are licensed under the Apache License, Version 2.0.
-The GmSSL license text is packaged at META-INF/licenses/gmssl/LICENSE.
-The exact source commit and native binary hashes are recorded under META-INF/gmkit/.
+GMKit SM9 is licensed under the Apache License, Version 2.0.
+The Java backend uses Bouncy Castle (bcprov-jdk18on) as an external dependency.
+Optional builds containing the gmkit-sm9-rs native runtime include its
+dependency notices in META-INF/licenses/rust/THIRD-PARTY.txt and the source
+commit, Cargo.lock digest and per-platform SHA-256 checksums in META-INF/gmkit/.

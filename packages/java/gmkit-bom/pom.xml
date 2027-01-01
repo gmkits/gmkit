@@ -7,13 +7,13 @@
     <parent>
         <groupId>cn.gmkit</groupId>
         <artifactId>gmkit-parent</artifactId>
-        <version>0.10.3</version>
+        <version>0.11.0</version>
     </parent>
 
     <artifactId>gmkit-bom</artifactId>
     <packaging>pom</packaging>
     <name>GMKit BOM</name>
-    <description>GMKit Maven BOM，用于统一 gmkit 与内置多平台 runtime 的 gmkit-sm9 版本</description>
+    <description>GMKit Maven BOM，用于统一 gmkit 与 gmkit-sm9 版本</description>
 
     <dependencyManagement>
         <dependencies>

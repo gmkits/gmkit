@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.11.0 - 2027-01-01
+
+- `gmkit-sm9` 新增 `SM9.kemEncapsulate`、`SM9.kemDecapsulate` 与 `SM9.keyExchange`。密钥长度按字节指定，范围为 1–1024。双向确认模式下，双方各自验证对端确认值后才能读取密钥。
+- 带选项的 IBE 支持 XOR、SM4-ECB、零 IV CBC 和前置 IV CBC。单次明文上限 16 MiB，默认使用标准 SM3 认证。无选项入口保留 1–255 字节和旧版 HMAC 写入格式，v2 后端同时读取该范围内的标准与旧版未压缩 XOR 密文。
+- 新增压缩点、内存 PEM 和 `SM9.capabilityLevel()`。标准 JAR 不再附带动态库。默认 Java 后端支持等级 `2`，JNI 与 FFM 可按需选用。外部 `0.10.3` 原生库仅支持等级 `1`。
+- 主包与独立 SM9 包保持 Java 8 基线。`gmkit-sm9` 新增编译及运行时依赖 `org.bouncycastle:bcprov-jdk18on:1.87`，Maven 和 Gradle 自动解析。手动部署时须将 BC 加入类路径。
+
 ## 0.10.3 - 2026-12-31
 
 - **新增五大 `1.0` Bytes-First 密码子包（零新增第三方依赖，保持 Java 8 兼容）**：

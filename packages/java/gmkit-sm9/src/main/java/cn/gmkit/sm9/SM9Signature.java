@@ -150,6 +150,19 @@ public final class SM9Signature implements AutoCloseable {
      * @throws SM9Exception 私钥为空/已关闭、模式错误、上下文已完成/关闭或 native 签名失败时抛出
      */
     public byte[] sign(SM9SignKey signKey) {
+        return sign(signKey, false);
+    }
+
+    /**
+     * 结束分块签名，选择签名点格式。压缩需要能力等级 2。
+     * 参数或能力检查失败时保留已输入的数据，进入签名阶段后需先 reset 才能重用。
+     *
+     * @param signKey 用户签名私钥
+     * @param compressed 是否使用压缩点
+     * @return DER 编码的签名
+     * @throws SM9Exception 上下文、密钥或能力不满足要求，或签名失败
+     */
+    public byte[] sign(SM9SignKey signKey, boolean compressed) {
         lock.writeLock().lock();
         try {
             ensureModeLocked(true, "sign");
@@ -157,9 +170,13 @@ public final class SM9Signature implements AutoCloseable {
             signKey.readLock().lock();
             try {
                 long keyHandle = signKey.handleLocked();
-                // 参数/句柄检查失败时尚未调用 JNI finish，保留累计消息以便用有效密钥重试。
+                // Reject unsupported compression before consuming a v1 context.
+                if (compressed) SM9V2.backend();
                 finished = true;
-                byte[] signature = SM9Dispatcher.sm9SignFinish(ctx, keyHandle);
+                byte[] signature = compressed
+                        ? SM9V2.call(14, ctx, 0, java.nio.ByteBuffer.allocate(Long.BYTES).putLong(keyHandle).array(),
+                                SM9V2.EMPTY)
+                        : SM9Dispatcher.sm9SignFinish(ctx, keyHandle);
                 if (signature == null) {
                     throw new SM9Exception(SM9Messages.operationReturnedNull("sign finish"));
                 }

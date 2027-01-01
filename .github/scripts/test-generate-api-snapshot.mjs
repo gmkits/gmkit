@@ -238,7 +238,10 @@ test('工作流 YAML 不再出现 !contains(github.ref_name, "-")、tag 抢跑�
   assert.equal(releaseWf.includes('PINNED_COMMIT: ${{ inputs.commit }}'), true);
   assert.equal(releaseWf.includes('refs/tags/$SIBLING_TAG^{commit}'), true);
 
-  // publish-java.yml 在上传 Maven Central 前核对重打包的 gmkit-sm9 主 JAR 与五平台受测聚合 JAR 的 SHA-256 一致
-  assert.equal(publishJava.includes('gmkit-sm9-aggregate.sha256'), true);
+  // publish-java.yml 在上传 Maven Central 前核对重打包的 gmkit-sm9 主 JAR 与受测 Java 候选 JAR 的 SHA-256 一致
+  assert.equal(publishJava.includes('gmkit-sm9-candidate.sha256'), true);
+  assert.equal(publishJava.includes('--java-only --dir candidate'), true);
+  assert.equal(publishJava.includes('sm9-runtime-bundle'), false);
+  assert.match(publishJava, /sync-api-snapshot:[\s\S]+?- maven-central[\s\S]+?-f sync_site=true/u);
   assert.equal(publishJava.includes('test "$actual_sm9_sha" = "$expected_sm9_sha"'), true);
 });
