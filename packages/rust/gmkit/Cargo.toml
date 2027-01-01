@@ -8,14 +8,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+# Monorepo tests use the shared vectors and Java source tree. Package only
+# self-contained Rust tests, examples and benchmarks with the library.
+include = ["src/**", "README.md", "benches/**", "tests/sm2_exchange.rs", "examples/**"]
 
 [features]
 default = ["sm2", "sm3", "sm4-simd", "zuc", "sm9"]
 sm4-simd = ["sm4", "gmcrypto-core/sm4-bitsliced-simd"]
-sm2 = ["dep:sm2", "dep:primeorder", "sm3"]
+sm2 = ["dep:sm2", "dep:primeorder", "dep:subtle", "dep:getrandom", "sm3"]
 sm3 = ["dep:sm3", "dep:hmac", "dep:hkdf", "dep:pbkdf2"]
-sm4 = ["dep:sm4", "dep:cbc", "dep:ecb", "dep:cfb-mode", "dep:ofb", "dep:ctr", "dep:gmcrypto-core"]
-zuc = ["dep:zuc"]
+sm4 = ["dep:getrandom", "dep:sm4", "dep:cbc", "dep:ecb", "dep:cfb-mode", "dep:ofb", "dep:ctr", "dep:gmcrypto-core"]
+zuc = ["dep:zuc", "dep:subtle"]
 sm9 = ["dep:gmkit-sm9"]
 
 [dependencies]
@@ -34,11 +37,11 @@ ofb = { version = "0.7.1", features = ["zeroize"], optional = true }
 ctr = { version = "0.10.1", features = ["zeroize"], optional = true }
 gmcrypto-core = { version = "1.21.1", default-features = false, features = ["sm4-aead"], optional = true }
 zuc = { version = "0.4.1", optional = true }
-subtle = "2.6"
+subtle = { version = "2.6", optional = true }
 zeroize.workspace = true
 
 [target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
-getrandom = "0.4"
+getrandom = { version = "0.4", optional = true }
 
 [dev-dependencies]
 hex = "0.4"
