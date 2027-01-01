@@ -23,19 +23,37 @@ public final class GmMessage {
         this.body = body;
     }
 
-    /** 构造八位字节串消息。 */
+    /**
+     * 构造八位字节串消息。
+     *
+     * @param profile 消息所属协议
+     * @param content 原始内容字节
+     * @return 构造或解析后的消息
+     */
     public static GmMessage data(Profile profile, byte[] content) {
         return wrap(profile, MessageType.DATA, octets(content));
     }
 
-    /** 构造 SM3 摘要消息。分离内容模式下接收方需另行提供相同的原始字节。 */
+    /**
+     * 构造 SM3 摘要消息。分离内容模式下接收方需另行提供相同的原始字节。
+     *
+     * @param profile 消息所属协议
+     * @param content 原始内容字节
+     * @param detached 是否省略消息中的内容字节
+     * @return 构造或解析后的消息
+     */
     public static GmMessage digested(Profile profile, byte[] content, boolean detached) {
         ASN1Sequence inner = encapsulate(profile, content, detached);
         return wrap(profile, MessageType.DIGESTED_DATA, seq(integer(profile.digestVersion()),
                 algorithm(GmOids.SM3_256), inner, octets(sm3(content))));
     }
 
-    /** 解析单个完整 DER ContentInfo。拒绝尾随数据、非规范编码及未知协议。 */
+    /**
+     * 解析单个完整 DER ContentInfo。拒绝尾随数据、非规范编码及未知协议。
+     *
+     * @param der 完整 DER 编码
+     * @return 构造或解析后的消息
+     */
     public static GmMessage parse(byte[] der) {
         try {
             ASN1Sequence outer = sequence(read(der), 2, 2);
@@ -55,8 +73,10 @@ public final class GmMessage {
     }
 
     /**
-     * 显式兼容 Data、DigestedData 的 BER 不定长 SEQUENCE 和 [0] 外层。
-     * 禁止对签名或鉴别消息做此转换，返回值总是规范 DER。
+     * 显式兼容 Data、DigestedData 的 BER 不定长 SEQUENCE 和 [0] 外层。禁止对签名或鉴别消息做此转换，返回值总是规范 DER。
+     *
+     * @param input 待解析字节串
+     * @return 构造或解析后的消息
      */
     public static GmMessage parseBer(byte[] input) {
         GmMessage message = parse(encode(read(input, true)));
@@ -104,18 +124,34 @@ public final class GmMessage {
 
     ASN1Sequence fields() { return ASN1Sequence.getInstance(body); }
 
-    /** 所属国标。 */
+    /**
+     * 识别 SM2 或 SM9 消息协议。
+     *
+     * @return 所属国标。
+     */
     public Profile profile() { return profile; }
 
-    /** 外层消息类型。 */
+    /**
+     * 读取内容类型标识。
+     *
+     * @return 外层消息类型。
+     */
     public MessageType type() { return type; }
 
-    /** 规范 DER，返回独立副本。 */
+    /**
+     * 按 DER 规则序列化。
+     *
+     * @return 规范 DER，返回独立副本。
+     */
     public byte[] encoded() {
         return encode(seq(oid(profile.oid(type)), explicit(0, body)));
     }
 
-    /** 返回 Data、SignedData 或 DigestedData 中的原始内容。分离内容时返回 null。 */
+    /**
+     * 提取未经验证的内容。
+     *
+     * @return 返回 Data、SignedData 或 DigestedData 中的原始内容。分离内容时返回 null。
+     */
     public byte[] content() {
         if (type == MessageType.DATA) return bytes(body);
         require(type == MessageType.SIGNED_DATA || type == MessageType.DIGESTED_DATA, "content message");
@@ -130,7 +166,12 @@ public final class GmMessage {
         return embedded == null ? detached.clone() : embedded;
     }
 
-    /** 检查摘要，内嵌内容传 null。摘要校验不提供身份认证。 */
+    /**
+     * 检查摘要，内嵌内容传 null。摘要校验不提供身份认证。
+     *
+     * @param detached 分离的原始内容，内嵌消息传 null
+     * @return 校验通过时返回 true
+     */
     public boolean verifyDigest(byte[] detached) {
         require(type == MessageType.DIGESTED_DATA, "DigestedData");
         return MessageDigest.isEqual(sm3(resolveContent(detached)), bytes(fields().getObjectAt(3)));

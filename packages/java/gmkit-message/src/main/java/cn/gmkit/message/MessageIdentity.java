@@ -36,12 +36,23 @@ public final class MessageIdentity {
         this.identityData = identityData;
     }
 
-    /** 使用 DER Name 和正整数证书序列号构造颁发者标识。 */
+    /**
+     * 使用 DER Name 和正整数证书序列号构造颁发者标识。
+     *
+     * @param issuerNameDer 颁发者 Name 的 DER
+     * @param serial 证书正序列号
+     * @return 已校验结构的标识
+     */
     public static MessageIdentity sm2(byte[] issuerNameDer, BigInteger serial) {
         return from(Profile.SM2, seq(read(issuerNameDer), new ASN1Integer(serial)));
     }
 
-    /** 从证书中提取颁发者和序列号，不执行证书链验证。 */
+    /**
+     * 从证书中提取颁发者和序列号，不执行证书链验证。
+     *
+     * @param certificateDer X.509 证书 DER
+     * @return 已校验结构的标识
+     */
     public static MessageIdentity fromCertificate(byte[] certificateDer) {
         Certificate certificate = Certificate.getInstance(read(certificateDer));
         require(certificate.getSignatureAlgorithm().equals(certificate.getTBSCertificate().getSignature()),
@@ -57,13 +68,25 @@ public final class MessageIdentity {
         return sm2(encode(certificate.getIssuer()), certificate.getSerialNumber().getValue());
     }
 
-    /** 使用原始标识字节和 UTC 起始时间（yyyyMMddHHmmssZ）构造无截止日期的 SM9 标识。 */
+    /**
+     * 使用原始标识字节和 UTC 起始时间（yyyyMMddHHmmssZ）构造无截止日期的 SM9 标识。
+     *
+     * @param id 原始用户标识字节
+     * @param validStartUtc UTC 起始时间，精确到秒
+     * @return 已校验结构的标识
+     */
     public static MessageIdentity sm9(byte[] id, String validStartUtc) {
         return from(Profile.SM9, seq(oid(GmOids.SM9), new DERUTF8String("SM9"), octets(id),
                 new ASN1GeneralizedTime(validStartUtc)));
     }
 
-    /** 读取完整标识，包括可选序列号、有效期和扩展。 */
+    /**
+     * 读取完整标识，包括可选序列号、有效期和扩展。
+     *
+     * @param profile 消息所属协议
+     * @param der 完整 DER 编码
+     * @return 已校验结构的标识
+     */
     public static MessageIdentity parse(Profile profile, byte[] der) {
         return from(profile, read(der));
     }
@@ -109,16 +132,28 @@ public final class MessageIdentity {
 
     ASN1Sequence value() { return value; }
 
-    /** 标识所属协议。 */
+    /**
+     * 识别 SM2 或 SM9 消息协议。
+     *
+     * @return 标识所属协议。
+     */
     public Profile profile() { return profile; }
 
-    /** 用于 SM9 密码运算的字节，与用于传输的标识 DER 分开。 */
+    /**
+     * 直接读取标识中的二进制数据。
+     *
+     * @return 用于 SM9 密码运算的字节，与用于传输的标识 DER 分开。
+     */
     public byte[] identityData() {
         if (identityData == null) throw new IllegalStateException("SM2 has no identityData");
         return identityData.clone();
     }
 
-    /** 传输使用的完整 ASN.1 结构。 */
+    /**
+     * 按 DER 规则序列化。
+     *
+     * @return 传输使用的完整 ASN.1 结构。
+     */
     public byte[] encoded() { return encode(value); }
 
     @Override

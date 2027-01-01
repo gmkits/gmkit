@@ -23,7 +23,15 @@ public final class Signatures {
 
     private Signatures() {}
 
-    /** 同一份内容由一个或多个签名者分别签名，每个签名者标识只能出现一次。 */
+    /**
+     * 同一份内容由一个或多个签名者分别签名，每个签名者标识只能出现一次。
+     *
+     * @param content 原始内容字节
+     * @param detached 是否省略消息中的内容字节
+     * @param signedAttrs 是否加入签名摘要属性
+     * @param signers 同一协议下的签名者集合
+     * @return 构造或解析后的消息
+     */
     public static GmMessage sign(byte[] content, boolean detached, boolean signedAttrs, Signer... signers) {
         require(signers.length > 0 && signers.length <= 256, "signer count");
         Profile profile = signers[0].identity.profile();
@@ -101,7 +109,14 @@ public final class Signatures {
         }
     }
 
-    /** 验证全部签名且签名者集合必须与预期相同。顺序无关，拒绝缺项、额外项或重复身份。 */
+    /**
+     * 验证全部签名且签名者集合必须与预期相同。顺序无关，拒绝缺项、额外项或重复身份。
+     *
+     * @param message 已解析消息
+     * @param detached 分离的原始内容，内嵌消息传 null
+     * @param verifiers 预期签名者的完整集合，顺序不限
+     * @return 校验通过时返回 true
+     */
     public static boolean verifyAll(GmMessage message, byte[] detached, Verifier... verifiers) {
         require(message.type() == MessageType.SIGNED_DATA, "SignedData");
         return verify(message, verifiers, message.resolveContent(detached));

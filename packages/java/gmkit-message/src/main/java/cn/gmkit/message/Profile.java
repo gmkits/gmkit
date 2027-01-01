@@ -2,7 +2,10 @@ package cn.gmkit.message;
 
 /** 国标消息协议。 */
 public enum Profile {
-    SM2(2), SM9(4);
+    /** GB/T 35275—2026。 */
+    SM2(2),
+    /** GB/T 47471—2026。 */
+    SM9(4);
 
     private final String root;
 
@@ -10,7 +13,12 @@ public enum Profile {
         root = "1.2.156.10197.6.1.4." + arc + ".";
     }
 
-    /** 消息类型标识符，独立于算法和设备标识。 */
+    /**
+     * 消息类型标识符，独立于算法和设备标识。
+     *
+     * @param type 消息类型
+     * @return 消息类型 OID
+     */
     public String oid(MessageType type) {
         return root + (this == SM2 ? type.sm2Arc : type.sm9Arc);
     }

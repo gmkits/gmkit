@@ -26,7 +26,13 @@ public final class RecipientKey {
         this.unwrap = unwrap;
     }
 
-    /** 提供证书标识及对应的 SM2 私钥。 */
+    /**
+     * 提供证书标识及对应的 SM2 私钥。
+     *
+     * @param id 用户标识
+     * @param privateKeyHex 私钥十六进制串
+     * @return 用于解封的接收者密钥
+     */
     public static RecipientKey sm2(MessageIdentity id, String privateKeyHex) {
         require(id.profile() == Profile.SM2, "SM2 recipient");
         Objects.requireNonNull(privateKeyHex, "privateKeyHex");
@@ -36,7 +42,13 @@ public final class RecipientKey {
         });
     }
 
-    /** 提供完整标识和绑定到 identityData 的 SM9 解密私钥。 */
+    /**
+     * 提供完整标识和绑定到 identityData 的 SM9 解密私钥。
+     *
+     * @param id 用户标识
+     * @param key SM9 用户解密私钥
+     * @return 用于解封的接收者密钥
+     */
     public static RecipientKey sm9(MessageIdentity id, SM9EncKey key) {
         require(id.profile() == Profile.SM9 && Arrays.equals(id.identityData(), key.getIdBytes()),
                 "SM9 recipient identity");

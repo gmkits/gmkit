@@ -271,7 +271,7 @@ fn valid_time(tag: u8, v: &[u8]) -> bool {
 }
 
 /// Explicit legacy reader for data and digest containers. Only SEQUENCE and
-/// [0] EXPLICIT may use indefinite lengths. Primitive values remain canonical.
+/// `[0]` EXPLICIT may use indefinite lengths. Primitive values remain canonical.
 /// Do not use normalization as part of a signature-verification pipeline.
 pub fn normalize_data_ber(input: &[u8]) -> Result<Vec<u8>> {
     if input.len() > MAX_SIZE {

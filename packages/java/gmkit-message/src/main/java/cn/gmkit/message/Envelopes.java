@@ -41,26 +41,52 @@ public final class Envelopes {
         return EncryptedContentInfo.data(profile, seq(oid(GmOids.SM4_CBC), octets(iv)), result.ciphertext());
     }
 
-    /** 使用调用方持有的 SM4 密钥生成 EncryptedData，采用 CBC 和 PKCS#7。 */
+    /**
+     * 使用调用方持有的 SM4 密钥生成 EncryptedData，采用 CBC 和 PKCS#7。
+     *
+     * @param profile 消息所属协议
+     * @param key 16 字节 SM4 密钥
+     * @param plaintext 待加密的明文
+     * @return 构造或解析后的消息
+     */
     public static GmMessage encrypt(Profile profile, byte[] key, byte[] plaintext) {
         require(plaintext.length <= MAX_BYTES, "plaintext");
         return GmMessage.wrap(profile, MessageType.ENCRYPTED_DATA, seq(integer(2), cbc(profile, key, plaintext)));
     }
 
-    /** 解密对称 EncryptedData。 */
+    /**
+     * 解密对称 EncryptedData。
+     *
+     * @param message 已解析消息
+     * @param key 16 字节 SM4 密钥
+     * @return 明文副本
+     */
     public static byte[] decrypt(GmMessage message, byte[] key) {
         require(message.type() == MessageType.ENCRYPTED_DATA, "EncryptedData");
         return parts(message).content.decrypt(key, null, null);
     }
 
-    /** 使用 SM9 IBE 直接加密消息，采用 XOR 和标准 SM3 认证。 */
+    /**
+     * 使用 SM9 IBE 直接加密消息，采用 XOR 和标准 SM3 认证。
+     *
+     * @param master 可信 SM9 主公钥
+     * @param id 用户标识
+     * @param plaintext 待加密的明文
+     * @return 构造或解析后的消息
+     */
     public static GmMessage encryptSm9(SM9EncMasterKey master, MessageIdentity id, byte[] plaintext) {
         byte[] cipher = master.encryptForId(plaintext, id.identityData(), SM9EncryptOptions.defaults());
         ASN1Sequence info = EncryptedContentInfo.data(Profile.SM9, algorithm(GmOids.SM9_XOR), cipher);
         return GmMessage.wrap(Profile.SM9, MessageType.ENCRYPTED_DATA, seq(integer(2), info));
     }
 
-    /** 解密 SM9 IBE EncryptedData。 */
+    /**
+     * 解密 SM9 IBE EncryptedData。
+     *
+     * @param message 已解析消息
+     * @param key SM9 用户解密私钥
+     * @return 明文副本
+     */
     public static byte[] decryptSm9(GmMessage message, SM9EncKey key) {
         require(message.type() == MessageType.ENCRYPTED_DATA, "EncryptedData");
         EncryptedContentInfo content = parts(message).content;
@@ -68,7 +94,13 @@ public final class Envelopes {
         return key.decrypt(content.ciphertext(), SM9DecryptOptions.defaults());
     }
 
-    /** 使用随机生成的 SM4 密钥和 IV 构造 CBC 数字信封。 */
+    /**
+     * 使用随机生成的 SM4 密钥和 IV 构造 CBC 数字信封。
+     *
+     * @param data 原始内容字节
+     * @param recipients 一个或多个接收者，直接 KEM 限一个
+     * @return 构造或解析后的消息
+     */
     public static GmMessage seal(byte[] data, Recipient... recipients) {
         return create(data, recipients, (profile, infos, key, plaintext) ->
                 GmMessage.wrap(profile, MessageType.ENVELOPED_DATA,
@@ -76,8 +108,13 @@ public final class Envelopes {
     }
 
     /**
-     * 构造鉴别数字信封。每次生成 12 字节 nonce 和 16 字节标签。
-     * authAttrsDer 为完整的 DER SET OF Attribute，缺省时传 null。
+     * 构造鉴别数字信封。每次生成 12 字节 nonce 和 16 字节标签。authAttrsDer 为完整的 DER SET OF Attribute，缺省时传 null。
+     *
+     * @param mode SM4 的 GCM 或 CCM 模式
+     * @param authAttrsDer 鉴别属性 SET 的 DER，缺省传 null
+     * @param data 原始内容字节
+     * @param recipients 一个或多个接收者，直接 KEM 限一个
+     * @return 构造或解析后的消息
      */
     public static GmMessage authenticate(SM4CipherMode mode, byte[] authAttrsDer, byte[] data,
                                          Recipient... recipients) {
@@ -99,13 +136,31 @@ public final class Envelopes {
         });
     }
 
-    /** 构造签封。版本 1 对明文签名，SM9 版本 2 对接收者集合和加密信息的 DER 拼接签名。 */
+    /**
+     * 构造签封。版本 1 对明文签名，SM9 版本 2 对接收者集合和加密信息的 DER 拼接签名。
+     *
+     * @param signer 本地签名者
+     * @param version SM2 使用 1，SM9 使用 1 或 2
+     * @param signedAttrs 是否加入签名摘要属性
+     * @param data 原始内容字节
+     * @param recipients 一个或多个接收者，直接 KEM 限一个
+     * @return 构造或解析后的消息
+     */
     public static GmMessage signAndSeal(Signer signer, int version, boolean signedAttrs, byte[] data,
                                         Recipient... recipients) {
         return signAndSealAll(new Signer[]{signer}, version, signedAttrs, data, recipients);
     }
 
-    /** 使用同一版本规则创建包含多个签名者的签封。 */
+    /**
+     * 使用同一版本规则创建包含多个签名者的签封。
+     *
+     * @param signers 同一协议下的签名者集合
+     * @param version SM2 使用 1，SM9 使用 1 或 2
+     * @param signedAttrs 是否加入签名摘要属性
+     * @param data 原始内容字节
+     * @param recipients 一个或多个接收者，直接 KEM 限一个
+     * @return 构造或解析后的消息
+     */
     public static GmMessage signAndSealAll(Signer[] signers, int version, boolean signedAttrs,
                                            byte[] data, Recipient... recipients) {
         Signer[] expected = signers.clone();
@@ -137,24 +192,53 @@ public final class Envelopes {
         }
     }
 
-    /** 打开普通 CBC 数字信封。上层应在调用前完成独立的真实性检查。 */
+    /**
+     * 打开普通 CBC 数字信封。上层应在调用前完成独立的真实性检查。
+     *
+     * @param message 已解析消息
+     * @param key 与接收者匹配的解封密钥
+     * @return 明文副本
+     */
     public static byte[] open(GmMessage message, RecipientKey key) {
         require(message.type() == MessageType.ENVELOPED_DATA, "EnvelopedData");
         return open(message, key, null, parts(message));
     }
 
-    /** 按默认约定打开 GCM 信封，要求 16 字节标签且无鉴别属性。 */
+    /**
+     * 按默认约定打开 GCM 信封，要求 16 字节标签且无鉴别属性。
+     *
+     * @param message 已解析消息
+     * @param key 与接收者匹配的解封密钥
+     * @return 明文副本
+     */
     public static byte[] openAuthenticated(GmMessage message, RecipientKey key) {
         return openAuthenticated(message, key, SM4CipherMode.GCM, null);
     }
 
-    /** 约定 16 字节标签，并按外部指定的算法和鉴别属性打开信封。 */
+    /**
+     * 约定 16 字节标签，并按外部指定的算法和鉴别属性打开信封。
+     *
+     * @param message 已解析消息
+     * @param key 与接收者匹配的解封密钥
+     * @param mode SM4 的 GCM 或 CCM 模式
+     * @param expectedAttrsDer 独立约定的鉴别属性 SET 的 DER，缺省传 null
+     * @return 明文副本
+     */
     public static byte[] openAuthenticated(GmMessage message, RecipientKey key, SM4CipherMode mode,
                                            byte[] expectedAttrsDer) {
         return openAuthenticated(message, key, mode, 16, expectedAttrsDer);
     }
 
-    /** 按调用方预先约定的算法、标签字节数和鉴别属性验证，禁止从输入中推断预期参数。 */
+    /**
+     * 按调用方预先约定的算法、标签字节数和鉴别属性验证，禁止从输入中推断预期参数。
+     *
+     * @param message 已解析消息
+     * @param key 与接收者匹配的解封密钥
+     * @param mode SM4 的 GCM 或 CCM 模式
+     * @param tagLength 协议约定的标签字节数
+     * @param expectedAttrsDer 独立约定的鉴别属性 SET 的 DER，缺省传 null
+     * @return 明文副本
+     */
     public static byte[] openAuthenticated(GmMessage message, RecipientKey key, SM4CipherMode mode,
                                            int tagLength, byte[] expectedAttrsDer) {
         require(message.type() == MessageType.AUTH_ENVELOPED_DATA, "AuthEnvelopedData");
@@ -166,12 +250,28 @@ public final class Envelopes {
         return open(message, key, null, parts);
     }
 
-    /** 打开签封，要求版本号与本地协议一致，并验证指定签名者的签名。 */
+    /**
+     * 打开签封，要求版本号与本地协议一致，并验证指定签名者的签名。
+     *
+     * @param message 已解析消息
+     * @param key 与接收者匹配的解封密钥
+     * @param verifier 预期签名者及公钥
+     * @param expectedVersion 协议预先约定的签封版本
+     * @return 明文副本
+     */
     public static byte[] openSigned(GmMessage message, RecipientKey key, Verifier verifier, int expectedVersion) {
         return openSignedAll(message, key, expectedVersion, verifier);
     }
 
-    /** 要求签封版本和签名者集合完整匹配且全部验签通过。 */
+    /**
+     * 要求签封版本和签名者集合完整匹配且全部验签通过。
+     *
+     * @param message 已解析消息
+     * @param key 与接收者匹配的解封密钥
+     * @param expectedVersion 协议预先约定的签封版本
+     * @param verifiers 预期签名者的完整集合，顺序不限
+     * @return 明文副本
+     */
     public static byte[] openSignedAll(GmMessage message, RecipientKey key, int expectedVersion, Verifier... verifiers) {
         require(message.type() == MessageType.SIGNED_AND_ENVELOPED_DATA, "SignedAndEnvelopedData");
         Parts parts = parts(message);
@@ -212,7 +312,12 @@ public final class Envelopes {
         require(version == 1 || (profile == Profile.SM9 && version == 2), "signed envelope version");
     }
 
-    /** 读取参与鉴别的完整 DER 属性集合。仅在鉴别解密成功后才可信。 */
+    /**
+     * 读取参与鉴别的完整 DER 属性集合。仅在鉴别解密成功后才可信。
+     *
+     * @param message 已解析消息
+     * @return 鉴别属性集合的 DER 副本，缺省返回 null
+     */
     public static byte[] authenticatedAttributes(GmMessage message) {
         require(message.type() == MessageType.AUTH_ENVELOPED_DATA, "AuthEnvelopedData");
         return parts(message).aad;

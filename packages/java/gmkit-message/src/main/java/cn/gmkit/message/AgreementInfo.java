@@ -27,13 +27,28 @@ public final class AgreementInfo {
         this.hid = hid;
     }
 
-    /** 封装 SM2 临时 SEC1 点、用户证书及 ID。 */
+    /**
+     * 封装 SM2 临时 SEC1 点、用户证书及 ID。
+     *
+     * @param point 临时公钥原始点
+     * @param certificateDer X.509 证书 DER
+     * @param id 原始用户标识字节
+     * @return 构造或解析后的消息
+     */
     public static GmMessage sm2(byte[] point, byte[] certificateDer, byte[] id) {
         return GmMessage.wrap(Profile.SM2, MessageType.KEY_AGREEMENT_INFO,
                 seq(integer(1), new DERBitString(point), read(certificateDer), octets(id)));
     }
 
-    /** 封装 SM9 临时点及双方标识。hid 为 3 时按 DER 规则省略。 */
+    /**
+     * 封装 SM9 临时点及双方标识。hid 为 3 时按 DER 规则省略。
+     *
+     * @param point 临时公钥原始点
+     * @param a 协商发起方标识
+     * @param b 协商响应方标识
+     * @param hid 协议约定的单字节函数识别符
+     * @return 构造或解析后的消息
+     */
     public static GmMessage sm9(byte[] point, MessageIdentity a, MessageIdentity b, int hid) {
         require(hid >= 0 && hid <= 255, "hid");
         require(a.profile() == Profile.SM9 && b.profile() == Profile.SM9, "SM9 parties");
@@ -43,7 +58,12 @@ public final class AgreementInfo {
                 : seq(integer(2), temp, octets(a.encoded()), octets(b.encoded()), octets(new byte[]{(byte) hid})));
     }
 
-    /** 从已解析消息获取参数，不执行密钥派生。 */
+    /**
+     * 从已解析消息获取参数，不执行密钥派生。
+     *
+     * @param msg 已解析协商消息
+     * @return 协商参数
+     */
     public static AgreementInfo from(GmMessage msg) {
         require(msg.type() == MessageType.KEY_AGREEMENT_INFO, "KeyAgreementInfo");
         ASN1Sequence s = sequence(msg.fields(), 4, msg.profile() == Profile.SM2 ? 4 : 5);
@@ -68,16 +88,40 @@ public final class AgreementInfo {
                 MessageIdentity.parse(Profile.SM9, bytes(s.getObjectAt(3))), hid);
     }
 
-    /** 临时公钥原始点。 */
+    /**
+     * 获取对端传输的临时公钥。
+     *
+     * @return 临时公钥原始点。
+     */
     public byte[] point() { return point.clone(); }
-    /** SM2 证书 DER，SM9 返回 null。 */
+    /**
+     * 获取协商参与方证书。
+     *
+     * @return SM2 证书 DER，SM9 返回 null。
+     */
     public byte[] certificate() { return certificate == null ? null : certificate.clone(); }
-    /** SM2 用户 ID，SM9 返回 null。 */
+    /**
+     * 读取用户标识。
+     *
+     * @return SM2 用户 ID，SM9 返回 null。
+     */
     public byte[] userId() { return userId == null ? null : userId.clone(); }
-    /** SM9 发起方，SM2 返回 null。 */
+    /**
+     * 读取协商发起方。
+     *
+     * @return SM9 发起方，SM2 返回 null。
+     */
     public MessageIdentity initiator() { return initiator; }
-    /** SM9 响应方，SM2 返回 null。 */
+    /**
+     * 读取协商响应方。
+     *
+     * @return SM9 响应方，SM2 返回 null。
+     */
     public MessageIdentity responder() { return responder; }
-    /** SM9 hid，SM2 返回 -1。 */
+    /**
+     * 读取私钥生成函数识别符。
+     *
+     * @return SM9 hid，SM2 返回 -1。
+     */
     public int hid() { return hid; }
 }

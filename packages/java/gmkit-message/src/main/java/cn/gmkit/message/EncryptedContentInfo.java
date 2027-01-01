@@ -88,23 +88,56 @@ public final class EncryptedContentInfo {
         return new SM4().decrypt(key, ciphertext, options(mode, iv, aad, tagLength, tag));
     }
 
-    /** 读取普通信封、签封、鉴别信封或加密消息中的加密信息。 */
+    /**
+     * 读取普通信封、签封、鉴别信封或加密消息中的加密信息。
+     *
+     * @param message 已解析消息
+     * @return 加密内容信息
+     */
     public static EncryptedContentInfo from(GmMessage message) {
         return Envelopes.parts(message).content;
     }
 
-    /** 内层内容类型。 */
+    /**
+     * 读取内容类型标识。
+     *
+     * @return 内层内容类型。
+     */
     public MessageType type() { return type; }
-    /** 内容加密算法 OID。 */
+    /**
+     * 读取内容加密算法标识。
+     *
+     * @return 内容加密算法 OID。
+     */
     public String algorithm() { return algorithm; }
-    /** IV 或 nonce。 */
+    /**
+     * 读取算法参数中的初始向量。
+     *
+     * @return IV 或 nonce。
+     */
     public byte[] iv() { return iv == null ? null : iv.clone(); }
-    /** 鉴别码字节数，非鉴别加密为零。 */
+    /**
+     * 读取算法参数中的 ICVlen。
+     *
+     * @return 鉴别码字节数，非鉴别加密为零。
+     */
     public int tagLength() { return tagLength; }
-    /** 密文，分离时返回 null。 */
+    /**
+     * 提取加密内容字段。
+     *
+     * @return 密文，分离时返回 null。
+     */
     public byte[] ciphertext() { return ciphertext == null ? null : ciphertext.clone(); }
-    /** 第一项共享信息，缺失时返回 null。 */
+    /**
+     * 读取 sharedInfo1。
+     *
+     * @return 第一项共享信息，缺失时返回 null。
+     */
     public byte[] sharedInfo1() { return sharedInfo1 == null ? null : sharedInfo1.clone(); }
-    /** 第二项共享信息，缺失时返回 null。 */
+    /**
+     * 读取 sharedInfo2。
+     *
+     * @return 第二项共享信息，缺失时返回 null。
+     */
     public byte[] sharedInfo2() { return sharedInfo2 == null ? null : sharedInfo2.clone(); }
 }

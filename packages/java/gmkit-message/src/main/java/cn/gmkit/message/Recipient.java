@@ -33,7 +33,13 @@ public final class Recipient {
         this.wrap = wrap;
     }
 
-    /** 采用 SM2 加密内容密钥，DER 密文外有 OCTET STRING。 */
+    /**
+     * 采用 SM2 加密内容密钥，DER 密文外有 OCTET STRING。
+     *
+     * @param id 用户标识
+     * @param publicKeyHex 公钥点十六进制串
+     * @return 接收者及其密钥传输方式
+     */
     public static Recipient sm2(MessageIdentity id, String publicKeyHex) {
         require(id.profile() == Profile.SM2, "SM2 recipient");
         Objects.requireNonNull(publicKeyHex, "publicKeyHex");
@@ -43,7 +49,13 @@ public final class Recipient {
         });
     }
 
-    /** 采用 SM9 XOR 和标准 SM3 认证，支持多个接收者。 */
+    /**
+     * 采用 SM9 XOR 和标准 SM3 认证，支持多个接收者。
+     *
+     * @param id 用户标识
+     * @param master 可信 SM9 主公钥
+     * @return 接收者及其密钥传输方式
+     */
     public static Recipient sm9(MessageIdentity id, SM9EncMasterKey master) {
         require(id.profile() == Profile.SM9, "SM9 recipient");
         Objects.requireNonNull(master, "master");
@@ -51,7 +63,13 @@ public final class Recipient {
                 key -> read(master.encryptForId(key, id.identityData(), SM9EncryptOptions.defaults())));
     }
 
-    /** 单接收者直接使用 KEM 输出的密钥，消息中仅携带 SM9KeyBlob1。 */
+    /**
+     * 单接收者直接使用 KEM 输出的密钥，消息中仅携带 SM9KeyBlob1。
+     *
+     * @param id 用户标识
+     * @param master 可信 SM9 主公钥
+     * @return 接收者及其密钥传输方式
+     */
     public static Recipient kem(MessageIdentity id, SM9EncMasterKey master) {
         require(id.profile() == Profile.SM9, "SM9 recipient");
         Objects.requireNonNull(master, "master");
