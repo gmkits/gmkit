@@ -4,11 +4,21 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checkJavaOnly, verifyCandidate } from './audit-maven-release.mjs'
+import { checkArtifacts, checkJavaOnly, javaModules, verifyCandidate } from './audit-maven-release.mjs'
 
 const workflow = await readFile(new URL('../.github/workflows/publish-java.yml', import.meta.url), 'utf8')
 
+test('the release includes the parent, BOM and all three runtime modules only', () => {
+  const artifacts = ['gmkit-parent', 'gmkit-bom', 'gmkit', 'gmkit-sm9', 'gmkit-message']
+  checkArtifacts(artifacts)
+  for (const missing of artifacts) {
+    assert.throws(() => checkArtifacts(artifacts.filter(name => name !== missing)), /发布仓库/u)
+  }
+  assert.throws(() => checkArtifacts([...artifacts, 'gmkit-benchmarks']), /发布仓库/u)
+})
+
 test('both Java preflights install locally and only the Central step deploys', () => {
+  const reactor = `-pl gmkit-bom,${javaModules.join(',')} -am`
   const commands = workflow.replace(/\\\r?\n/gu, ' ').split(/\r?\n(?= {0,8}\S)/u)
     .filter(block => /\bmvn\s/u.test(block))
   const preflights = commands.filter(block => block.includes('-Prelease') && /\binstall\b/u.test(block) && !block.includes('central-publish'))
@@ -16,13 +26,14 @@ test('both Java preflights install locally and only the Central step deploys', (
   for (const [i, dir] of ['maven-release', 'signed-maven-release'].entries()) {
     const command = preflights[i]
     assert.ok(command.includes('-Dmaven.repo.local=${{ runner.temp }}/' + dir + '"'))
-    assert.match(command, /-pl gmkit-bom,gmkit,gmkit-sm9 -am/u)
+    assert.ok(command.includes(reactor))
     assert.match(command, /\sinstall\s*$/u)
     assert.doesNotMatch(command, /DeploymentRepository/u)
   }
   const deployments = commands.filter(block => /\bdeploy\b/u.test(block))
   assert.equal(deployments.length, 1)
   assert.match(deployments[0], /-Prelease,central-publish/u)
+  assert.ok(deployments[0].includes(reactor))
 })
 
 test('Central publishes the same Java candidate that passed every smoke job', () => {
@@ -34,7 +45,15 @@ test('Central publishes the same Java candidate that passed every smoke job', ()
   assert.ok(smoke.includes('name: gmkit-sm9-java-candidate'))
   for (const job of [packaged, central]) {
     assert.ok(job.includes('gmkit-sm9-candidate.sha256'))
+    assert.ok(job.includes('gmkit-message-candidate.sha256'))
     assert.ok(job.includes('release-summary/source.commit'))
+  }
+  const hashes = central.slice(central.indexOf('test "$actual_message_sha" = "$expected_message_sha"'),
+    central.indexOf('> "${{ runner.temp }}/audited-jars.sha256"'))
+  for (const name of javaModules) {
+    const path = `packages/java/${name}/target/${name}-` + '${{ needs.verify-release.outputs.version }}'
+    assert.ok(hashes.includes(`"${path}.jar"`))
+    assert.ok(hashes.includes(`"${path}-sources.jar"`))
   }
   for (const os of ['ubuntu-24.04', 'ubuntu-24.04-arm', 'macos-15-intel', 'macos-latest', 'windows-2022']) {
     assert.ok(smoke.includes(os))
@@ -84,21 +103,27 @@ test('smoke accepts only the release version, source revision and exact candidat
   await assert.rejects(verifyCandidate(dir, summary, '1.2.3', revision), /exactly one candidate/u)
 })
 
-test('BC must be a regular compile dependency managed by the published parent', async t => {
+test('published POMs must inherit BC and keep the message dependencies and BOM in lockstep', async t => {
   const tmp = await mkdtemp(join(tmpdir(), 'gmkit-release-pom-'))
   t.after(() => rm(tmp, { recursive: true, force: true }))
   const parent = join(tmp, 'parent.pom')
   const child = join(tmp, 'sm9.pom')
+  const message = join(tmp, 'message.pom')
+  const bom = join(tmp, 'bom.pom')
   const java = join(import.meta.dirname, '../packages/java')
   const base = await readFile(join(java, 'pom.xml'), 'utf8')
   const sm9 = await readFile(join(java, 'gmkit-sm9/pom.xml'), 'utf8')
+  const messagePom = await readFile(join(java, 'gmkit-message/pom.xml'), 'utf8')
+  const bomPom = await readFile(join(java, 'gmkit-bom/pom.xml'), 'utf8')
   const version = base.match(/<version>([^<]+)<\/version>/u)[1]
   const compile = spawnSync('javac', ['-proc:none', '-d', tmp, join(import.meta.dirname, 'sm9/ReleasePomCheck.java')],
     { encoding: 'utf8' })
   assert.equal(compile.status, 0, compile.stderr)
-  const run = () => spawnSync('java', ['-cp', tmp, 'ReleasePomCheck', parent, child, version], { encoding: 'utf8' })
+  const run = () => spawnSync('java', ['-cp', tmp, 'ReleasePomCheck', parent, child, version, message, bom], { encoding: 'utf8' })
   await writeFile(parent, base)
   await writeFile(child, sm9)
+  await writeFile(message, messagePom)
+  await writeFile(bom, bomPom)
   const positive = run()
   assert.equal(positive.status, 0, positive.stderr)
   for (const entry of ['<scope>test</scope>', '<optional>true</optional>', '<version>1.86</version>']) {
@@ -108,6 +133,14 @@ test('BC must be a regular compile dependency managed by the published parent', 
     assert.match(negative.stderr, /non-optional compile dependency/u)
   }
   await writeFile(child, sm9)
+  await writeFile(message, messagePom.replace('<artifactId>bcprov-jdk18on</artifactId>', '$&<optional>true</optional>'))
+  assert.match(run().stderr, /gmkit-message requires a non-optional compile dependency/u)
+  await writeFile(message, messagePom.replace('${project.version}', '0.10.1'))
+  assert.match(run().stderr, /gmkit-message must depend on gmkit/u)
+  await writeFile(message, messagePom)
+  await writeFile(bom, bomPom.replace('<artifactId>gmkit-message</artifactId>', '<artifactId>missing</artifactId>'))
+  assert.match(run().stderr, /gmkit-bom must manage gmkit-message/u)
+  await writeFile(bom, bomPom)
   await writeFile(parent, base.replace('<bouncycastle.version>1.87', '<bouncycastle.version>1.86'))
   assert.match(run().stderr, /Expected Bouncy Castle 1\.87/u)
 })

@@ -35,6 +35,7 @@ jobs:
             packages/java/pom.xml
             packages/java/gmkit/pom.xml
             packages/java/gmkit-sm9/pom.xml
+            packages/java/gmkit-message/pom.xml
             packages/java/gmkit-bom/pom.xml
       - uses: actions/setup-node@v7
         with:
@@ -79,6 +80,7 @@ jobs:
             packages/java/pom.xml
             packages/java/gmkit/pom.xml
             packages/java/gmkit-sm9/pom.xml
+            packages/java/gmkit-message/pom.xml
             packages/java/gmkit-bom/pom.xml
       - uses: actions/setup-node@v7
         with:
@@ -90,7 +92,7 @@ jobs:
           mvn -f packages/java/pom.xml -B -ntp
           -Prelease
           -Dgpg.skip=true -DskipTests
-          -pl gmkit-bom,gmkit,gmkit-sm9 -am
+          -pl gmkit-bom,gmkit,gmkit-sm9,gmkit-message -am
           "-Dmaven.repo.local=${{ runner.temp }}/maven-release"
           clean install
       - name: Audit file-repository release
@@ -109,6 +111,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-summary"
           git rev-parse HEAD > "$RUNNER_TEMP/release-summary/source.commit"
           sha256sum "packages/java/gmkit-sm9/target/$jar" | awk '{print $1}' > "$RUNNER_TEMP/release-summary/gmkit-sm9-candidate.sha256"
+          message_jar="gmkit-message-$VERSION.jar"
+          cmp "$RUNNER_TEMP/maven-release/cn/gmkit/gmkit-message/$VERSION/$message_jar" "packages/java/gmkit-message/target/$message_jar"
+          sha256sum "packages/java/gmkit-message/target/$message_jar" | awk '{print $1}' > "$RUNNER_TEMP/release-summary/gmkit-message-candidate.sha256"
       - name: Upload release SHA-256 summary
         uses: actions/upload-artifact@v7
         with:
@@ -215,6 +220,7 @@ jobs:
             packages/java/pom.xml
             packages/java/gmkit/pom.xml
             packages/java/gmkit-sm9/pom.xml
+            packages/java/gmkit-message/pom.xml
             packages/java/gmkit-bom/pom.xml
       - uses: actions/setup-node@v7
         with:
@@ -233,7 +239,7 @@ jobs:
         run: >
           mvn -f packages/java/pom.xml -B -ntp
           -Prelease -DskipTests
-          -pl gmkit-bom,gmkit,gmkit-sm9 -am
+          -pl gmkit-bom,gmkit,gmkit-sm9,gmkit-message -am
           "-Dmaven.repo.local=${{ runner.temp }}/signed-maven-release"
           clean install
       - name: Verify signed artifacts and record reproducible JAR hashes
@@ -251,11 +257,19 @@ jobs:
           actual_sm9_sha="$(sha256sum "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" | awk '{print $1}')"
           test -n "$expected_sm9_sha"
           test "$actual_sm9_sha" = "$expected_sm9_sha"
+          message_jar="gmkit-message-$version.jar"
+          cmp "$RUNNER_TEMP/signed-maven-release/cn/gmkit/gmkit-message/$version/$message_jar" "packages/java/gmkit-message/target/$message_jar"
+          expected_message_sha="$(cat "$GITHUB_WORKSPACE/release-summary/gmkit-message-candidate.sha256")"
+          actual_message_sha="$(sha256sum "packages/java/gmkit-message/target/$message_jar" | awk '{print $1}')"
+          test -n "$expected_message_sha"
+          test "$actual_message_sha" = "$expected_message_sha"
           sha256sum \
             "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}.jar" \
             "packages/java/gmkit/target/gmkit-${{ needs.verify-release.outputs.version }}-sources.jar" \
             "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}.jar" \
             "packages/java/gmkit-sm9/target/gmkit-sm9-${{ needs.verify-release.outputs.version }}-sources.jar" \
+            "packages/java/gmkit-message/target/gmkit-message-${{ needs.verify-release.outputs.version }}.jar" \
+            "packages/java/gmkit-message/target/gmkit-message-${{ needs.verify-release.outputs.version }}-sources.jar" \
             > "${{ runner.temp }}/audited-jars.sha256"
       - name: Publish to Maven Central and verify bit-for-bit reproducible JARs
         shell: bash
@@ -266,7 +280,7 @@ jobs:
         run: |
           mvn -f packages/java/pom.xml -B -ntp \
             -Prelease,central-publish \
-            -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9 -am deploy
+            -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9,gmkit-message -am deploy
           sha256sum -c "${{ runner.temp }}/audited-jars.sha256"
 
   sync-api-snapshot:

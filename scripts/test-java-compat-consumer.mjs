@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { javaModules } from './audit-maven-release.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -154,10 +155,12 @@ try {
   runMaven([
     '-f', javaPom,
     '-B', '-ntp', '-q',
-    '-pl', 'gmkit,gmkit-sm9',
+    '-pl', javaModules.join(','),
     '-DskipTests',
     'package',
     'dependency:build-classpath',
+    // 禁止 gmkit-message 的同仓依赖混入 0.10.1 编译基线。
+    '-DexcludeGroupIds=cn.gmkit',
     `-Dmdep.outputFile=${cpFile}`,
     '-Dmdep.appendOutput=true',
   ]);
@@ -172,12 +175,12 @@ try {
   const version = pomText.match(/<artifactId>gmkit-parent<\/artifactId>\s*<version>([^<]+)<\/version>/)?.[1];
   assert.ok(version, '无法从 packages/java/pom.xml 解析版本号');
 
-  const candidateCoreJar = path.join(javaRoot, 'gmkit', 'target', `gmkit-${version}.jar`);
-  const candidateSm9Jar = path.join(javaRoot, 'gmkit-sm9', 'target', `gmkit-sm9-${version}.jar`);
+  const candidateJars = new Map(javaModules.map(name =>
+    [name, path.join(javaRoot, name, 'target', `${name}-${version}.jar`)]));
 
   // 2) 校验候选生产 JAR：根类严格保持 Java 8 (major=52)，Multi-Release 版本层严格匹配对应字节码版本 (44 + N)
   const inspectDir = path.join(tempRoot, 'inspect-jars');
-  for (const [label, jarPath] of [['gmkit', candidateCoreJar], ['gmkit-sm9', candidateSm9Jar]]) {
+  for (const [label, jarPath] of candidateJars) {
     const outDir = path.join(inspectDir, label);
     await mkdir(outDir, { recursive: true });
     execFileSync(javaTool('jar'), ['xf', jarPath], { cwd: outDir });
@@ -247,7 +250,7 @@ try {
     consumerFile,
   ], { stdio: 'inherit' });
 
-  const candidateRuntimeCp = [candidateCoreJar, candidateSm9Jar, depClasspath].join(path.delimiter);
+  const candidateRuntimeCp = [candidateJars.get('gmkit'), candidateJars.get('gmkit-sm9'), depClasspath].join(path.delimiter);
   execFileSync(javaTool('java'), [
     '-cp', [binaryClassesDir, candidateRuntimeCp].join(path.delimiter),
     'LegacyJava0101Consumer',
@@ -275,6 +278,8 @@ import cn.gmkit.aead.ChaCha20Poly1305;
 import cn.gmkit.hash.Sha3;
 import cn.gmkit.kdf.Hkdf;
 import cn.gmkit.kdf.HkdfHash;
+import cn.gmkit.message.GmMessage;
+import cn.gmkit.message.Profile;
 import cn.gmkit.pqc.ByteKeyPair;
 import cn.gmkit.pqc.KemEncapsulation;
 import cn.gmkit.pqc.MlDsa;
@@ -341,6 +346,12 @@ public final class PackagedMultiReleaseConsumer {
         }
 
         byte[] msg = "packaged-mr-jar-check".getBytes(StandardCharsets.UTF_8);
+        for (Profile profile : Profile.values()) {
+            GmMessage parsed = GmMessage.parse(GmMessage.digested(profile, msg, false).encoded());
+            if (parsed.profile() != profile || !parsed.verifyDigest(null) || !Arrays.equals(msg, parsed.content())) {
+                throw new IllegalStateException("gmkit-message DigestedData failed for " + profile);
+            }
+        }
         byte[] key = ChaCha20Poly1305.generateKey();
         byte[] nonce = ChaCha20Poly1305.generateNonce();
         if (!Arrays.equals(msg, ChaCha20Poly1305.open(key, nonce, ChaCha20Poly1305.seal(key, nonce, msg)))) {
@@ -383,18 +394,19 @@ public final class PackagedMultiReleaseConsumer {
 }
 `;
   const mrProbeFile = path.join(consumerSrcDir, 'PackagedMultiReleaseConsumer.java');
+  const packagedCp = [...candidateJars.values(), depClasspath].join(path.delimiter);
   await writeFile(mrProbeFile, modernMrProbeSource, 'utf8');
   execFileSync(javaTool('javac'), [
     '-Xlint:-options',
     '-source', '1.8',
     '-target', '1.8',
     '-encoding', 'UTF-8',
-    '-cp', candidateRuntimeCp,
+    '-cp', packagedCp,
     '-d', sourceClassesDir,
     mrProbeFile,
   ], { stdio: 'inherit' });
   execFileSync(javaTool('java'), [
-    '-cp', [sourceClassesDir, candidateRuntimeCp].join(path.delimiter),
+    '-cp', [sourceClassesDir, packagedCp].join(path.delimiter),
     'PackagedMultiReleaseConsumer',
   ], { stdio: 'inherit' });
 

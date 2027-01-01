@@ -8,6 +8,15 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
+export const javaModules = Object.freeze(['gmkit', 'gmkit-sm9', 'gmkit-message'])
+
+export function checkArtifacts(names) {
+  const expected = ['gmkit-parent', 'gmkit-bom', ...javaModules].sort()
+  const actual = [...names].sort()
+  if (actual.length !== expected.length || actual.some((name, index) => name !== expected[index])) {
+    throw new Error(`发布仓库应只包含 ${expected.join(', ')}，实际为：${actual.join(', ')}`)
+  }
+}
 
 function parseArgs(argv) {
   const args = new Map()
@@ -60,18 +69,18 @@ async function collectFiles(dir, suffix) {
   return out.sort()
 }
 
-async function verifyMultiReleaseJar(jarFile, label, requiredMrEntries) {
+async function verifyRuntimeJar(jarFile, label, requiredEntries) {
   execFileSync('jar', ['--validate', '--file', jarFile], { stdio: 'pipe' })
   const listing = execFileSync('jar', ['--list', '--file', jarFile], { encoding: 'utf8' })
     .split(/\r?\n/u)
     .filter(Boolean)
-  for (const requiredEntry of requiredMrEntries) {
+  for (const requiredEntry of requiredEntries) {
     if (!listing.includes(requiredEntry)) {
-      throw new Error(`${label} 发布 JAR 缺少必需的 Multi-Release 条目（请确认使用 JDK 25+ 构建）：${requiredEntry}`)
+      throw new Error(`${label} 发布 JAR 缺少必需的条目：${requiredEntry}`)
     }
   }
+  if (label === 'gmkit-sm9' || label === 'gmkit-message') checkJavaOnly(listing, label)
   if (label === 'gmkit-sm9') {
-    checkJavaOnly(listing, label)
     const moduleInfo = execFileSync('jar', ['--describe-module', '--file', jarFile, '--release', '9'], { encoding: 'utf8' })
     if (!/^requires org\.bouncycastle\.provider\s*$/mu.test(moduleInfo)) {
       throw new Error('SM9 module must require org.bouncycastle.provider')
@@ -85,7 +94,11 @@ async function verifyMultiReleaseJar(jarFile, label, requiredMrEntries) {
   try {
     execFileSync('jar', ['--extract', '--file', jarFile], { cwd: extractDir })
     const manifest = await readFile(join(extractDir, 'META-INF', 'MANIFEST.MF'), 'utf8')
-    if (!/^Multi-Release:\s*true\r?$/mu.test(manifest)) {
+    if (label === 'gmkit-message' && !/^Automatic-Module-Name:\s*cn\.gmkit\.message\r?$/mu.test(manifest)) {
+      throw new Error('gmkit-message must declare Automatic-Module-Name: cn.gmkit.message')
+    }
+    const hasVersionedEntries = listing.some(entry => entry.startsWith('META-INF/versions/'))
+    if (hasVersionedEntries && !/^Multi-Release:\s*true\r?$/mu.test(manifest)) {
       throw new Error(`${label} 发布 JAR 的 MANIFEST.MF 未声明 Multi-Release: true`)
     }
     const classFiles = await collectFiles(extractDir, '.class')
@@ -111,7 +124,7 @@ async function verifySourcesJar(sourcesJarFile, label, requiredSourceEntries) {
   const listing = execFileSync('jar', ['--list', '--file', sourcesJarFile], { encoding: 'utf8' })
     .split(/\r?\n/u)
     .filter(Boolean)
-  if (label === 'gmkit-sm9') checkJavaOnly(listing, label + '-sources')
+  if (label === 'gmkit-sm9' || label === 'gmkit-message') checkJavaOnly(listing, label + '-sources')
   const forbidden = listing.filter((entry) =>
     entry.startsWith('native/')
     || /\.(?:class|so|dylib|dll)$/iu.test(entry)
@@ -166,26 +179,25 @@ async function main() {
   const repository = resolve(required(args, 'repository'))
   const signatures = args.get('require-signatures') === 'true'
   const groupDir = join(repository, 'cn', 'gmkit')
-  const expectedArtifacts = ['gmkit', 'gmkit-bom', 'gmkit-parent', 'gmkit-sm9']
   const actualArtifacts = (await readdir(groupDir, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .sort()
-  if (JSON.stringify(actualArtifacts) !== JSON.stringify(expectedArtifacts)) {
-    throw new Error(`发布仓库只能包含四个 artifact，实际为：${actualArtifacts.join(', ')}`)
-  }
+  checkArtifacts(actualArtifacts)
 
   await verifyArtifact(repository, 'gmkit-parent', version, ['.pom'], signatures)
   await verifyArtifact(repository, 'gmkit-bom', version, ['.pom'], signatures)
-  await verifyArtifact(repository, 'gmkit', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
-  await verifyArtifact(repository, 'gmkit-sm9', version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
+  for (const module of javaModules) {
+    await verifyArtifact(repository, module, version, ['.pom', '.jar', '-sources.jar', '-javadoc.jar'], signatures)
+  }
   execFileSync('java', [
     join(root, 'scripts/sm9/ReleasePomCheck.java'),
     join(groupDir, 'gmkit-parent', version, `gmkit-parent-${version}.pom`),
     join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.pom`),
     version,
+    join(groupDir, 'gmkit-message', version, `gmkit-message-${version}.pom`),
+    join(groupDir, 'gmkit-bom', version, `gmkit-bom-${version}.pom`),
   ], { stdio: 'inherit' })
-  await verifyMultiReleaseJar(join(groupDir, 'gmkit', version, `gmkit-${version}.jar`), 'gmkit', [
+  await verifyRuntimeJar(join(groupDir, 'gmkit', version, `gmkit-${version}.jar`), 'gmkit', [
     'META-INF/versions/9/module-info.class',
     'META-INF/versions/11/cn/gmkit/aead/ChaCha20JcaBridge.class',
     'META-INF/versions/21/cn/gmkit/hash/Sha3JcaBridge.class',
@@ -202,7 +214,7 @@ async function main() {
     'META-INF/versions/25/cn/gmkit/kdf/HkdfJcaBridge.java',
     'META-INF/versions/25/cn/gmkit/pqc/PqcJcaBridge.java',
   ])
-  await verifyMultiReleaseJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), 'gmkit-sm9', [
+  await verifyRuntimeJar(join(groupDir, 'gmkit-sm9', version, `gmkit-sm9-${version}.jar`), 'gmkit-sm9', [
     'META-INF/LICENSE',
     'META-INF/NOTICE',
     'cn/gmkit/sm9/SM9PureBackend.class',
@@ -218,6 +230,15 @@ async function main() {
     'META-INF/versions/9/module-info.java',
     'META-INF/versions/22/cn/gmkit/sm9/SM9FfmBackend.java',
     'META-INF/versions/22/cn/gmkit/sm9/SM9RuntimeSelector.java',
+  ])
+  const messageTypes = ['GmMessage', 'Envelopes', 'Signatures', 'AgreementInfo']
+  await verifyRuntimeJar(join(groupDir, 'gmkit-message', version, `gmkit-message-${version}.jar`), 'gmkit-message', [
+    'META-INF/LICENSE',
+    ...messageTypes.map(name => `cn/gmkit/message/${name}.class`),
+  ])
+  await verifySourcesJar(join(groupDir, 'gmkit-message', version, `gmkit-message-${version}-sources.jar`), 'gmkit-message', [
+    'META-INF/LICENSE',
+    ...messageTypes.map(name => `cn/gmkit/message/${name}.java`),
   ])
 
   process.stdout.write(`Maven release audit passed: cn.gmkit:*:${version}\n`)
