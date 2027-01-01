@@ -1,0 +1,271 @@
+//! Bounded single-octet-tag DER primitives for the GMKit wire profiles.
+//!
+//! Readers borrow their input. Use [validate] for recursive structural checks,
+//! then enforce field types, DEFAULTs and IMPLICIT constraints in the schema.
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
+pub const MAX_SIZE: usize = 16 * 1024 * 1024 + 4096;
+pub const MAX_ITEMS: usize = 256;
+const MAX_DEPTH: usize = 24;
+const MAX_NODES: usize = 32768;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Error {
+    Invalid,
+    Limit,
+}
+pub type Result<T> = std::result::Result<T, Error>;
+use Error::{Invalid, Limit};
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Invalid => "invalid DER",
+            Limit => "ASN.1 resource limit exceeded",
+        })
+    }
+}
+impl std::error::Error for Error {}
+
+/// A cursor over concatenated TLVs. The caller supplies the expected tag.
+pub struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self(bytes)
+    }
+    pub fn rest(&self) -> &'a [u8] {
+        self.0
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn finish(self) -> Result<()> {
+        if self.is_empty() {
+            Ok(())
+        } else {
+            Err(Invalid)
+        }
+    }
+    pub fn next_is(&self, tag: u8) -> bool {
+        self.0.first() == Some(&tag)
+    }
+    fn advance(&mut self, n: usize) -> Result<&'a [u8]> {
+        let (head, tail) = self.0.split_at_checked(n).ok_or(Invalid)?;
+        self.0 = tail;
+        Ok(head)
+    }
+    fn byte(&mut self) -> Result<u8> {
+        let (&byte, tail) = self.0.split_first().ok_or(Invalid)?;
+        self.0 = tail;
+        Ok(byte)
+    }
+    fn length(&mut self) -> Result<usize> {
+        match self.byte()? {
+            n @ 0..=127 => Ok(usize::from(n)),
+            n @ 0x81..=0x84 => {
+                let bytes = self.advance(usize::from(n & 127))?;
+                if bytes.first() == Some(&0) {
+                    return Err(Invalid);
+                }
+                let len = bytes.iter().fold(0usize, |x, &b| (x << 8) | usize::from(b));
+                if len < 128 {
+                    return Err(Invalid);
+                }
+                Ok(len)
+            }
+            _ => Err(Invalid),
+        }
+    }
+    pub fn take(&mut self, tag: u8) -> Result<&'a [u8]> {
+        if self.0.len() > MAX_SIZE {
+            return Err(Limit);
+        }
+        if self.byte()? != tag || tag == 0 || tag & 31 == 31 {
+            return Err(Invalid);
+        }
+        let len = self.length()?;
+        self.advance(len)
+    }
+    pub fn full(&mut self, tag: u8) -> Result<&'a [u8]> {
+        let bytes = self.0;
+        self.take(tag)?;
+        Ok(&bytes[..bytes.len() - self.0.len()])
+    }
+    pub fn any(&mut self) -> Result<&'a [u8]> {
+        self.full(*self.0.first().ok_or(Invalid)?)
+    }
+    pub fn byte_int(&mut self) -> Result<u8> {
+        match self.take(2)? {
+            [b @ 0..=127] | [0, b @ 128..=255] => Ok(*b),
+            _ => Err(Invalid),
+        }
+    }
+}
+
+pub fn tlv(tag: u8, parts: &[&[u8]]) -> Result<Vec<u8>> {
+    if tag == 0 || tag & 31 == 31 {
+        return Err(Invalid);
+    }
+    let len = parts
+        .iter()
+        .try_fold(0usize, |acc, b| acc.checked_add(b.len()))
+        .ok_or(Limit)?;
+    if len > MAX_SIZE {
+        return Err(Limit);
+    }
+    let n = len as u32;
+    let width = if n < 128 {
+        0
+    } else {
+        (32 - n.leading_zeros()).div_ceil(8) as usize
+    };
+    let total = len + 2 + width;
+    if total > MAX_SIZE {
+        return Err(Limit);
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(total).map_err(|_| Limit)?;
+    out.push(tag);
+    if width == 0 {
+        out.push(n as u8)
+    } else {
+        out.push(0x80 | width as u8);
+        out.extend_from_slice(&n.to_be_bytes()[4 - width..]);
+    }
+    for part in parts {
+        out.extend_from_slice(part)
+    }
+    Ok(out)
+}
+
+pub fn seq(parts: &[&[u8]]) -> Result<Vec<u8>> {
+    tlv(0x30, parts)
+}
+/// Encode a SET OF in the bytewise order of its complete DER elements.
+pub fn set(parts: &[&[u8]]) -> Result<Vec<u8>> {
+    if parts.len() > MAX_ITEMS {
+        return Err(Limit);
+    }
+    let mut sorted = parts.to_vec();
+    sorted.sort_unstable();
+    tlv(0x31, &sorted)
+}
+pub fn octets(value: &[u8]) -> Result<Vec<u8>> {
+    tlv(4, &[value])
+}
+pub fn integer(value: u8) -> Result<Vec<u8>> {
+    if value < 128 {
+        tlv(2, &[&[value]])
+    } else {
+        tlv(2, &[&[0, value]])
+    }
+}
+
+/// Validate one complete value, including ordered SET OFs and nested boundaries.
+/// Unknown primitive context tags are opaque. Only the universal types used by
+/// the supported message and credential profiles are accepted.
+pub fn validate(input: &[u8]) -> Result<()> {
+    let mut r = Reader::new(input);
+    check(&mut r, 0, &mut 0)?;
+    r.finish()
+}
+fn check<'a>(r: &mut Reader<'a>, depth: usize, count: &mut usize) -> Result<&'a [u8]> {
+    *count += 1;
+    if depth > MAX_DEPTH || *count > MAX_NODES {
+        return Err(Limit);
+    }
+    let tag = *r.rest().first().ok_or(Invalid)?;
+    let start = r.rest();
+    let payload = r.take(tag)?;
+    if tag & 0x20 != 0 {
+        if !matches!(tag, 0x30 | 0x31 | 0xa0..=0xbe) {
+            return Err(Invalid);
+        }
+        let mut inner = Reader::new(payload);
+        let mut previous: &[u8] = &[];
+        let mut items = 0;
+        while !inner.is_empty() {
+            items += 1;
+            if items > MAX_ITEMS {
+                return Err(Limit);
+            }
+            let child = check(&mut inner, depth + 1, count)?;
+            if tag == 0x31 && child < previous {
+                return Err(Invalid);
+            }
+            previous = child;
+        }
+    } else if !primitive(tag, payload) {
+        return Err(Invalid);
+    }
+    Ok(&start[..start.len() - r.rest().len()])
+}
+fn primitive(tag: u8, v: &[u8]) -> bool {
+    match tag {
+        1 => matches!(v, [0] | [255]),
+        2 | 10 => !matches!(v, [] | [0, 0..=127, ..] | [255, 128..=255, ..]),
+        3 => match v {
+            [0, ..] => true,
+            [n @ 1..=7, .., last] => last & ((1u8 << n) - 1) == 0,
+            _ => false,
+        },
+        4 | 0x80..=0x9e => true,
+        5 => v.is_empty(),
+        6 => {
+            let mut first = true;
+            for &b in v {
+                if first && b == 0x80 {
+                    return false;
+                }
+                first = b & 128 == 0;
+            }
+            !v.is_empty() && first
+        }
+        12 => std::str::from_utf8(v).is_ok(),
+        18 => v.iter().all(|b| b.is_ascii_digit() || *b == b' '),
+        19 => v
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || b" '()+,-./:=?".contains(b)),
+        20 => true,
+        22 | 26 => v.is_ascii(),
+        23 | 24 => valid_time(tag, v),
+        28 => v.len().is_multiple_of(4),
+        30 => v.len().is_multiple_of(2),
+        _ => false,
+    }
+}
+
+// Fixed whole-second UTC form used by the message and certificate profiles.
+fn valid_time(tag: u8, v: &[u8]) -> bool {
+    let year_len = if tag == 23 { 2 } else { 4 };
+    let Some(digits) = v.strip_suffix(b"Z") else {
+        return false;
+    };
+    if digits.len() != year_len + 10 || !digits.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+    let num = |s: &[u8]| s.iter().fold(0u32, |n, b| n * 10 + u32::from(b - b'0'));
+    let mut year = num(&digits[..year_len]);
+    if year_len == 2 {
+        year += if year < 50 { 2000 } else { 1900 };
+    }
+    let d = &digits[year_len..];
+    let days = match num(&d[..2]) {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
+            29
+        }
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&num(&d[2..4]))
+        && num(&d[4..6]) < 24
+        && num(&d[6..8]) < 60
+        && num(&d[8..]) < 60
+}
