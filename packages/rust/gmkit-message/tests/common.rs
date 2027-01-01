@@ -84,3 +84,28 @@ fn attached_and_detached_are_distinct() {
         }
     }
 }
+
+#[test]
+fn legacy_ber_is_explicit_and_scoped() {
+    for normal in [
+        data(Family::Sm2, b"\0\0").unwrap(),
+        digest(Family::Sm9, b"abc", false).unwrap(),
+    ] {
+        let mut ber = normal.clone();
+        ber[1] = 128;
+        ber[15] = 128;
+        ber.extend_from_slice(&[0; 4]);
+        assert!(inspect(&ber).is_err());
+        assert_eq!(parse_ber(&ber).unwrap(), normal);
+        ber.pop();
+        assert!(parse_ber(&ber).is_err());
+        ber.extend_from_slice(&[0, 0]);
+        assert!(parse_ber(&ber).is_err());
+    }
+    let a = identity::sm2(b"\x30\0", 1).unwrap();
+    let key = gmkit::sm2::PrivateKey::generate().unwrap();
+    let signed = signed::sign_sm2(&key, b"", &a, b"abc", false, false).unwrap();
+    assert!(parse_ber(&signed).is_err());
+    assert!(parse_ber(&[0x30, 0x80].repeat(100)).is_err());
+    assert!(parse_ber(&[4, 0x80, 0, 0]).is_err());
+}

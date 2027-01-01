@@ -318,3 +318,20 @@ pub fn inspect(input: &[u8]) -> Result<(Family, Kind, Option<u8>)> {
     }
     Ok((f, k, Some(sequence(body)?.byte_int()?)))
 }
+
+/// Explicit compatibility entry point for unprotected Data and DigestedData.
+/// The result is canonical DER. Digest verification is a separate operation.
+pub fn parse_ber(input: &[u8]) -> Result<Vec<u8>> {
+    let encoded = der::normalize_data_ber(input)?;
+    let (family, kind, body) = unwrap(&encoded)?;
+    match kind {
+        Kind::Data => {
+            Reader::new(body).take(4)?;
+        }
+        Kind::DigestedData => {
+            parse_digest(family, body)?;
+        }
+        _ => return Err(Unsupported),
+    }
+    Ok(encoded)
+}

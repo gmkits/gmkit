@@ -269,3 +269,59 @@ fn valid_time(tag: u8, v: &[u8]) -> bool {
         && num(&d[6..8]) < 60
         && num(&d[8..]) < 60
 }
+
+/// Explicit legacy reader for data and digest containers. Only SEQUENCE and
+/// [0] EXPLICIT may use indefinite lengths. Primitive values remain canonical.
+/// Do not use normalization as part of a signature-verification pipeline.
+pub fn normalize_data_ber(input: &[u8]) -> Result<Vec<u8>> {
+    if input.len() > MAX_SIZE {
+        return Err(Limit);
+    }
+    let mut reader = Reader::new(input);
+    let output = ber_value(&mut reader, 0, &mut 0)?;
+    reader.finish()?;
+    validate(&output)?;
+    Ok(output)
+}
+fn ber_value(r: &mut Reader<'_>, depth: usize, nodes: &mut usize) -> Result<Vec<u8>> {
+    *nodes += 1;
+    if depth > MAX_DEPTH || *nodes > MAX_NODES {
+        return Err(Limit);
+    }
+    match r.rest().first().copied().ok_or(Invalid)? {
+        2 | 4 | 5 | 6 => Ok(r.any()?.to_vec()),
+        tag @ (0x30 | 0xa0) => {
+            r.byte()?;
+            let indefinite = r.next_is(0x80);
+            let mut sub;
+            let contents = if indefinite {
+                r.byte()?;
+                r
+            } else {
+                let len = r.length()?;
+                sub = Reader::new(r.advance(len)?);
+                &mut sub
+            };
+            let mut payload = Vec::new();
+            for count in 0..=MAX_ITEMS {
+                if indefinite && contents.rest().starts_with(&[0, 0]) {
+                    contents.advance(2)?;
+                    break;
+                }
+                if !indefinite && contents.is_empty() {
+                    break;
+                }
+                if count == MAX_ITEMS {
+                    return Err(Limit);
+                }
+                let child = ber_value(contents, depth + 1, nodes)?;
+                if child.len() > MAX_SIZE - payload.len() {
+                    return Err(Limit);
+                }
+                payload.extend_from_slice(&child);
+            }
+            tlv(tag, &[&payload])
+        }
+        _ => Err(Invalid),
+    }
+}
