@@ -1,10 +1,15 @@
 package cn.gmkit.message;
 
 import java.security.MessageDigest;
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import cn.gmkit.sm2.SM2Signatures;
 import cn.gmkit.sm9.SM9KeyPackage;
@@ -84,20 +89,27 @@ public final class Signatures {
         ASN1Sequence s = sequence(message.fields(), 4, 6);
         require(number(s.getObjectAt(0)) == message.profile().digestVersion(), "SignedData version");
         message.content();
-        validateSigners(message, 1, 3);
+        validateSigners(message);
     }
 
-    static void validateSigners(GmMessage message, int digestIndex, int optionalStart) {
+    private static int materialsStart(GmMessage message) {
+        if (message.type() == MessageType.SIGNED_DATA) return 3;
+        require(message.type() == MessageType.SIGNED_AND_ENVELOPED_DATA, "signed message type");
+        return 4;
+    }
+
+    static void validateSigners(GmMessage message) {
         ASN1Sequence s = message.fields();
-        ASN1Set algorithms = set(s.getObjectAt(digestIndex));
+        int i = materialsStart(message);
+        // Both layouts put the digest set and content field before the optional material.
+        ASN1Set algorithms = set(s.getObjectAt(i - 2));
         require(algorithms.size() == 1, "digestAlgorithms");
         GmMessage.checkDigestAlgorithm(algorithms.getObjectAt(0));
-        int i = optionalStart;
         // Preserve external trust material without using it as an implicit trust anchor.
         for (int tag = 0; tag <= 1; tag++) {
             if (i < s.size() - 1 && tagged(s.getObjectAt(i), tag)) {
                 for (ASN1Encodable item : implicitSet(s.getObjectAt(i++), tag)) {
-                    ASN1Sequence.getInstance(item);
+                    require(ASN1Sequence.getInstance(item).size() > 0, "empty material entry");
                 }
             }
         }
@@ -107,6 +119,105 @@ public final class Signatures {
             Fields fields = new Fields(message.profile(), info);
             require(seen.add(fields.identity), "duplicate signer");
         }
+    }
+
+    /**
+     * 按线上 signerInfos 的 DER 顺序读取声明的签名人。此操作不验证签名或身份。
+     *
+     * @param message 已解析的 SignedData 或 SignedAndEnvelopedData
+     * @return 不可修改的签名人标识列表
+     */
+    public static List<MessageIdentity> signerIdentities(GmMessage message) {
+        materialsStart(message);
+        ASN1Sequence s = message.fields();
+        ASN1Set infos = set(s.getObjectAt(s.size() - 1));
+        List<MessageIdentity> ids = new ArrayList<>(infos.size());
+        for (ASN1Encodable info : infos) {
+            ids.add(MessageIdentity.from(message.profile(), ASN1Sequence.getInstance(info).getObjectAt(1)));
+        }
+        return Collections.unmodifiableList(ids);
+    }
+
+    /**
+     * 读取未经信任验证的凭据集合。调用方需独立验证每项凭据及其与签名人的关联。
+     *
+     * @param message 已解析的 SignedData 或 SignedAndEnvelopedData
+     * @return 完整的 [0] IMPLICIT DER 副本，缺省返回 {@code null}
+     */
+    public static byte[] credentials(GmMessage message) {
+        return material(message, 0);
+    }
+
+    /**
+     * 读取未经信任验证的吊销集合。
+     *
+     * @param message 已解析的 SignedData 或 SignedAndEnvelopedData
+     * @return 完整的 [1] IMPLICIT DER 副本，缺省返回 {@code null}
+     */
+    public static byte[] revocations(GmMessage message) {
+        return material(message, 1);
+    }
+
+    private static byte[] material(GmMessage message, int tag) {
+        int start = materialsStart(message);
+        ASN1Sequence s = message.fields();
+        for (int i = start; i < s.size() - 1; i++) {
+            if (tagged(s.getObjectAt(i), tag)) return encode(s.getObjectAt(i));
+        }
+        return null;
+    }
+
+    /**
+     * 替换两个可选集合，保留已签内容及全部签名字段。传 {@code null} 删除对应字段。
+     * 每个集合须按 DER 排序且至少包含一项非空 SEQUENCE。仅检查编码结构，不建立信任。
+     *
+     * @param message 已解析的 SignedData 或 SignedAndEnvelopedData
+     * @param credentials 完整的 [0] IMPLICIT 凭据集合 DER 或 {@code null}
+     * @param revocations 完整的 [1] IMPLICIT 吊销集合 DER 或 {@code null}
+     * @return 重新进行完整结构校验的新消息
+     */
+    public static GmMessage withMaterials(GmMessage message, byte[] credentials, byte[] revocations) {
+        int start = materialsStart(message);
+        ASN1Sequence s = message.fields();
+        ASN1EncodableVector fields = new ASN1EncodableVector();
+        for (int i = 0; i < start; i++) fields.add(s.getObjectAt(i));
+        if (credentials != null) fields.add(readMaterial(credentials, 0));
+        if (revocations != null) fields.add(readMaterial(revocations, 1));
+        fields.add(s.getObjectAt(s.size() - 1));
+        return GmMessage.wrap(message.profile(), message.type(), new DERSequence(fields));
+    }
+
+    private static ASN1Encodable readMaterial(byte[] der, int tag) {
+        ASN1Encodable field = read(der);
+        require(tagged(field, tag), "material tag");
+        return field;
+    }
+
+    /** SignedData 的密码学签名与应用信任策略的联合结果。 */
+    public enum VerificationResult {
+        /** 签名无效或签名人集合不匹配，未调用信任策略。 */
+        INVALID_SIGNATURE,
+        /** 全部签名有效，但应用信任策略拒绝了消息。 */
+        UNTRUSTED,
+        /** 全部签名有效且应用信任策略接受了消息。 */
+        TRUSTED
+    }
+
+    /**
+     * 先按 {@link #verifyAll} 校验全部预期签名，成功后调用一次应用提供的策略。
+     * 策略负责检查签名人、凭据、有效期及吊销状态等，策略抛出的异常直接传给调用方。
+     *
+     * @param message 已解析的 SignedData
+     * @param detached 分离的原始内容，内嵌消息传 {@code null}
+     * @param policy 应用信任策略，接收原消息，返回 true 表示接受
+     * @param verifiers 预期签名者的完整集合，顺序不限
+     * @return 签名和信任策略的联合结果
+     */
+    public static VerificationResult verifyWithPolicy(GmMessage message, byte[] detached,
+                                                      Predicate<GmMessage> policy, Verifier... verifiers) {
+        Objects.requireNonNull(policy, "policy");
+        if (!verifyAll(message, detached, verifiers)) return VerificationResult.INVALID_SIGNATURE;
+        return policy.test(message) ? VerificationResult.TRUSTED : VerificationResult.UNTRUSTED;
     }
 
     /**

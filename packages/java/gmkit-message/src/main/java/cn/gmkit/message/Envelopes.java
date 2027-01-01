@@ -332,7 +332,7 @@ public final class Envelopes {
     static void validate(GmMessage message) {
         Parts p = parts(message);
         if (p.recipients != null) Recipient.validate(message.profile(), p.recipients);
-        if (message.type() == MessageType.SIGNED_AND_ENVELOPED_DATA) Signatures.validateSigners(message, 2, 4);
+        if (message.type() == MessageType.SIGNED_AND_ENVELOPED_DATA) Signatures.validateSigners(message);
     }
 
     static Parts parts(GmMessage message) {

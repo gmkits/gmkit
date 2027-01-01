@@ -14,7 +14,7 @@ mvn -o -pl gmkit-message -am test
 |---|---|---|
 | Data | `GmMessage.data` | `content` |
 | DigestedData | `GmMessage.digested` | `verifyDigest` |
-| SignedData | `Signer.sign`、`Signatures.sign` | `Verifier.verify`、`Signatures.verifyAll` |
+| SignedData | `Signer.sign`、`Signatures.sign` | `Verifier.verify`、`Signatures.verifyAll`、`Signatures.verifyWithPolicy` |
 | EnvelopedData | `Envelopes.seal` | `Envelopes.open` |
 | AuthEnvelopedData | `Envelopes.authenticate` | `Envelopes.openAuthenticated` |
 | EncryptedData | `Envelopes.encrypt`、`encryptSm9` | `Envelopes.decrypt`、`decryptSm9` |
@@ -42,6 +42,21 @@ boolean accepted = receiver.verify(GmMessage.parse(wire), content);
 - `Signer.sm2` 和 `Verifier.sm2` 沿用空字符串映射到标准默认 ID 的规则。
 - `sm2Exact` 对原始字节逐字节计算 ZA，空数组代表显式空 ID。
 - `MessageIdentity.sm9(identityData, "20260507123456Z")` 创建含 UTC 起始时间的标识。可选扩展字段通过 `MessageIdentity.parse(Profile.SM9, identifierDer)` 保留。SM9 运算使用 `identityData()` 返回的原始字节，线上完整标识通过 `encoded()` 传输。
+
+## 签名人和信任材料
+
+SignedData 与 SignedAndEnvelopedData 都可用 `Signatures.signerIdentities(message)` 读取按 DER 顺序排列的只读签名人列表。凭据集合 `Signatures.credentials(message)` 和吊销集合 `Signatures.revocations(message)` 分别返回带 `[0] IMPLICIT`、`[1] IMPLICIT` 标签的完整 DER 副本，字段缺省时返回 `null`。
+
+`Signatures.withMaterials(message, credentials, revocations)` 返回新消息，保留原有签名及签名覆盖的内容。两个参数分别替换对应字段，传 `null` 删除该字段。集合须按 DER 排序，至少包含一项，每项均须为非空 SEQUENCE。附带材料可以被替换，应用应独立验证其来源、与预期签名人的关联、有效期及吊销状态。
+
+对上面的分离签名，应用可以提供 `Predicate<GmMessage> trustPolicy`。验签使用调用方提供的预期公钥，凭据集合不会自动成为信任锚。
+
+```java
+Signatures.VerificationResult result = Signatures.verifyWithPolicy(
+        GmMessage.parse(wire), content, trustPolicy, receiver);
+```
+
+签名无效或签名人集合不匹配时，返回 `INVALID_SIGNATURE`，跳过策略。全部签名通过后只调用一次策略，拒绝时返回 `UNTRUSTED`，接受时返回 `TRUSTED`。策略抛出的异常由调用方处理。`verifyWithPolicy` 仅适用于 SignedData。签封由应用在 `openSigned` 或 `openSignedAll` 验签解密成功后、使用明文前完成信任判断。
 
 ## SM9 鉴别信封
 
