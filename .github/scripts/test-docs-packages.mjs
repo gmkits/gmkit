@@ -7,6 +7,25 @@ const catalog = { packages: [{ id: 'typescript', version: '0.10.3' }, { id: 'jav
 const readWorkflow = name => readFile(new URL(`../workflows/${name}.yml`, import.meta.url), 'utf8');
 const quiet = { sleep: async () => {}, log: () => {} };
 
+test('message coordinates follow the published catalog or the selected Java source tag', async () => {
+  const tagged = { target: 'java', version: '1.0.0' };
+  const javaPom = await readFile(new URL('../../packages/java/pom.xml', import.meta.url), 'utf8');
+  const messageUrls = urls => urls.filter(url => url.includes('/gmkit-message/'));
+  const base = 'https://repo.maven.apache.org/maven2/cn/gmkit/gmkit-message/1.0.0/gmkit-message-1.0.0';
+  const expected = [base + '.pom', base + '.jar'];
+  const published = { packages: [catalog.packages[0], {
+    id: 'java', version: '1.0.0', coordinates: ['cn.gmkit:gmkit-message'],
+  }] };
+  assert.deepEqual(messageUrls(packageUrls(catalog)), []);
+  assert.deepEqual(messageUrls(packageUrls(published)), expected);
+  assert.deepEqual(messageUrls(packageUrls(null, { ...tagged, javaPom })), expected);
+  assert.deepEqual(messageUrls(packageUrls(published, { ...tagged, javaPom: '<module>gmkit</module>' })), []);
+  assert.equal(await checkPackages(null, {
+    ...quiet, ...tagged, javaPom, required: false,
+    request: async url => ({ status: url === expected[1] ? 404 : 200 }),
+  }), false);
+});
+
 test('the npm tarball, both Maven modules and both POM-only artifacts are required', () => {
   const urls = packageUrls(catalog);
   assert.equal(urls.length, 7);

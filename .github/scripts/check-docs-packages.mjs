@@ -4,22 +4,30 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-function targetUrls(id, version) {
+function targetUrls(id, version, includeMessages = false) {
   if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error(`Missing or invalid ${id} release version`);
   if (id === 'typescript') return [`https://registry.npmjs.org/gmkitx/-/gmkitx-${version}.tgz`];
   if (id === 'java') {
     const urls = [];
-    for (const name of ['gmkit-parent', 'gmkit-bom', 'gmkit', 'gmkit-sm9']) {
+    const jars = ['gmkit', 'gmkit-sm9'];
+    if (includeMessages) jars.push('gmkit-message');
+    for (const name of ['gmkit-parent', 'gmkit-bom', ...jars]) {
       const base = `https://repo.maven.apache.org/maven2/cn/gmkit/${name}/${version}/${name}-${version}`;
       urls.push(`${base}.pom`);
-      if (name === 'gmkit' || name === 'gmkit-sm9') urls.push(`${base}.jar`);
+      if (jars.includes(name)) urls.push(`${base}.jar`);
     }
     return urls;
   }
   throw new Error(`Unknown package target: ${id}`);
 }
 
-export function packageUrls(catalog, { target, version } = {}) {
+export function packageUrls(catalog, { target, version, javaPom } = {}) {
+  // Historical snapshots follow the checked-out tag. The main site describes
+  // published coordinates and may lag the development branch.
+  const java = catalog?.packages?.find(pkg => pkg.id === 'java');
+  const includeMessages = javaPom !== undefined
+    ? /<module>\s*gmkit-message\s*<\/module>/u.test(javaPom)
+    : (!version || version === java?.version) && java?.coordinates?.includes('cn.gmkit:gmkit-message');
   function catalogVersion(id) {
     const value = catalog?.packages?.find(pkg => pkg.id === id)?.version;
     if (!/^\d+\.\d+\.\d+$/u.test(value)) throw new Error(`Missing or invalid ${id} release version`);
@@ -30,11 +38,11 @@ export function packageUrls(catalog, { target, version } = {}) {
   }
   if (target !== undefined) {
     if (target !== 'typescript' && target !== 'java') throw new Error(`Unknown package target: ${target}`);
-    return targetUrls(target, version ?? catalogVersion(target));
+    return targetUrls(target, version ?? catalogVersion(target), includeMessages);
   }
-  const java = catalogVersion('java');
+  const javaVersion = catalogVersion('java');
   const ts = catalogVersion('typescript');
-  return [...targetUrls('typescript', ts), ...targetUrls('java', java)];
+  return [...targetUrls('typescript', ts), ...targetUrls('java', javaVersion, includeMessages)];
 }
 
 async function probe(url, request) {
@@ -57,11 +65,11 @@ async function probe(url, request) {
 // A normal push may precede publication. Release and manual deployment runs
 // have a longer window for registry propagation, and must fail on timeout.
 export async function checkPackages(catalog, {
-  required, target, version, request = fetch, sleep = delay, log = console.log,
+  required, target, version, javaPom, request = fetch, sleep = delay, log = console.log,
 } = {}) {
   const attempts = required ? 16 : 2;
   const interval = required ? 60_000 : 5_000;
-  let pending = packageUrls(catalog, { target, version });
+  let pending = packageUrls(catalog, { target, version, javaPom });
   for (let i = 1; i <= attempts; i++) {
     const results = await Promise.all(pending.map(async url => ({ url, error: await probe(url, request) })));
     const missing = results.filter(result => result.error !== null);
@@ -89,6 +97,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     required: process.env.DOCS_DEPLOY_REQUIRED === 'true',
     target: values.target,
     version: values.version,
+    javaPom: values.target === 'java' && process.env.API_SOURCE_ROOT
+      ? await readFile(resolve(process.env.API_SOURCE_ROOT, 'packages/java/pom.xml'), 'utf8')
+      : undefined,
   });
   if (!published) {
     const summary = 'Verified site retained. Deployment skipped pending package availability.';
