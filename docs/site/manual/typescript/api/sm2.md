@@ -23,7 +23,7 @@ tag:
 SM2 适合数字签名、小体积密钥材料加密和协议级密钥交换。文件、图片或大段业务数据应由 SM4-GCM/CCM 处理，再用 SM2 保护随机会话密钥。
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.10.3` 说明。字符串消息统一按 UTF-8 编码；Hex、Base64 和原始字节的区别会在各接口下单独标明。
+以下签名和默认值按 `gmkitx 0.11.0` 说明。字符串消息统一按 UTF-8 编码；Hex、Base64 和原始字节的区别会在各接口下单独标明。
 :::
 
 ::: tip 先完成一条可运行链路
@@ -40,22 +40,33 @@ import {
   OutputFormat,
   SM2,
   SM2CipherMode,
+  SM2Sm4Hybrid,
   configureRNG,
   sm2,
+  sm2CiphertextFromDer,
+  sm2CiphertextToDer,
   sm2CompressPublicKey,
   sm2Decrypt,
   sm2DecryptBytes,
   sm2DecompressPublicKey,
   sm2Encrypt,
+  sm2EncryptBytes,
   sm2GenerateKeyPair,
+  sm2GenerateKeyPairBytes,
   sm2GetPublicKeyFromPrivateKey,
+  sm2GetPublicKeyFromPrivateKeyBytes,
   sm2KeyExchange,
   sm2Sign,
+  sm2SignBytes,
+  sm2Sm4HybridDecrypt,
+  sm2Sm4HybridDecryptBytes,
+  sm2Sm4HybridEncrypt,
   sm2Verify,
 } from 'gmkitx';
 
 import type {
   KeyPair,
+  SM2ByteKeyPair,
   SignOptions,
   SM2CurveParams,
   SM2DecryptOptions,
@@ -64,6 +75,9 @@ import type {
   SM2KeyExchangeResult,
   SM2SignatureFormat,
   SM2SignatureInputFormat,
+  SM2Sm4HybridMode,
+  SM2Sm4HybridOptions,
+  SM2Sm4HybridPayload,
   VerifyOptions,
 } from 'gmkitx';
 
@@ -114,12 +128,23 @@ interface KeyPair {
   privateKey: string;
 }
 
+interface SM2ByteKeyPair {
+  publicKey: Uint8Array;
+  privateKey: Uint8Array;
+}
+
 sm2GenerateKeyPair(compressed?: boolean): KeyPair
+sm2GenerateKeyPairBytes(compressed?: boolean): SM2ByteKeyPair
 
 sm2GetPublicKeyFromPrivateKey(
   privateKey: string | Uint8Array,
   compressed?: boolean,
 ): string
+
+sm2GetPublicKeyFromPrivateKeyBytes(
+  privateKey: string | Uint8Array,
+  compressed?: boolean,
+): Uint8Array
 
 sm2CompressPublicKey(publicKey: string | Uint8Array): string
 sm2DecompressPublicKey(publicKey: string | Uint8Array): string
@@ -129,8 +154,10 @@ sm2DecompressPublicKey(publicKey: string | Uint8Array): string
 
 | API | 参数 | 默认值 | 返回值 |
 |:--|:--|:--|:--|
-| `sm2GenerateKeyPair` | `compressed?: boolean` | `false` | 新生成的 `KeyPair` |
+| `sm2GenerateKeyPair` | `compressed?: boolean` | `false` | 新生成的 Hex `KeyPair` |
+| `sm2GenerateKeyPairBytes` / `sm2.generateKeyPairBytes` | `compressed?: boolean` | `false` | 新生成的原始字节 `SM2ByteKeyPair`（32B 私钥 + 65B/33B 公钥） |
 | `sm2GetPublicKeyFromPrivateKey` | `privateKey`、`compressed?` | `compressed = false` | 从私钥派生的公钥 Hex |
+| `sm2GetPublicKeyFromPrivateKeyBytes` / `sm2.getPublicKeyFromPrivateKeyBytes` | `privateKey`、`compressed?` | `compressed = false` | 从私钥派生的 65B 或 33B 公钥 `Uint8Array` |
 | `sm2CompressPublicKey` | 压缩或非压缩公钥 | 无 | 33 字节压缩公钥的 66 字符 Hex |
 | `sm2DecompressPublicKey` | 压缩或非压缩公钥 | 无 | 65 字节非压缩公钥的 130 字符 Hex |
 
@@ -204,6 +231,12 @@ sm2Encrypt(
   options?: SM2EncryptOptions,
 ): string
 
+sm2EncryptBytes(
+  publicKey: string | Uint8Array,
+  data: string | Uint8Array,
+  options?: Omit<SM2EncryptOptions, 'outputFormat'>,
+): Uint8Array
+
 sm2Decrypt(
   privateKey: string | Uint8Array,
   encryptedData: string | Uint8Array,
@@ -214,6 +247,16 @@ sm2DecryptBytes(
   privateKey: string | Uint8Array,
   encryptedData: string | Uint8Array,
   options?: SM2DecryptOptions,
+): Uint8Array
+
+sm2CiphertextToDer(
+  ciphertext: string | Uint8Array,
+  options?: { mode?: 'C1C3C2' | 'C1C2C3'; inputFormat?: 'hex' | 'base64' },
+): Uint8Array
+
+sm2CiphertextFromDer(
+  derCiphertext: string | Uint8Array,
+  options?: { mode?: 'C1C3C2' | 'C1C2C3'; inputFormat?: 'hex' | 'base64' },
 ): Uint8Array
 ```
 
@@ -236,7 +279,7 @@ sm2DecryptBytes(
 | C1C3C2 | `C1 \|\| C3 \|\| C2` | 当前默认值，新协议优先使用 |
 | C1C2C3 | `C1 \|\| C2 \|\| C3` | 只用于对接采用旧排列的系统 |
 
-本库加密端固定输出 65 字节非压缩 C1、32 字节 C3，以及与明文等长的 C2。原始密文总长度为 `97 + 明文字节数`。加密端不输出 ASN.1 密文；解密端可以识别首字节为 `0x30` 的 ASN.1 `SEQUENCE { x, y, hash, cipher }` 密文，也能读取以 `02`/`03` 开头的压缩 C1。
+本库加密端默认输出 65 字节非压缩 C1、32 字节 C3，以及与明文等长的 C2（原始密文总长度为 `97 + 明文字节数`）；使用 `sm2EncryptBytes`（或 `sm2.encryptBytes`）可直接拿到 `Uint8Array` 原始密文。需要对接 `GM/T 0009-2023` §7.2 标准 ASN.1 DER `SM2Cipher`（`SEQUENCE { XCoordinate, YCoordinate, HASH(32B), CipherText }`）时，使用 `sm2CiphertextToDer`（`sm2.ciphertextToDer`）与 `sm2CiphertextFromDer`（`sm2.ciphertextFromDer`）在原始拼接格式与规范化 DER 之间无损转换；解密端同样可直接读取首字节为 `0x30` 的 DER 密文以及 `02`/`03` 压缩 C1。
 
 `sm2Decrypt` 将明文字节按 UTF-8 解码。图片、压缩数据、协议包以及可能包含无效 UTF-8 的内容必须使用 `sm2DecryptBytes`，否则文本解码器可能替换无法解码的字节。
 
@@ -332,6 +375,12 @@ sm2Sign(
   options?: SignOptions,
 ): string
 
+sm2SignBytes(
+  privateKey: string | Uint8Array,
+  data: string | Uint8Array,
+  options?: Omit<SignOptions, 'outputFormat'>,
+): Uint8Array
+
 sm2Verify(
   publicKey: string | Uint8Array,
   data: string | Uint8Array,
@@ -362,7 +411,7 @@ sm2Verify(
 
 ### 返回值与错误语义
 
-- `sm2Sign` 成功时返回签名字符串；私钥、随机源、输出格式、user ID 或曲线声明无效时抛出 `Error`。
+- `sm2Sign` 成功时返回签名字符串，`sm2SignBytes`（或 `sm2.signBytes`）直接返回 64 字节 `r || s` 或 ASN.1 DER `Uint8Array`；私钥、随机源、输出格式、user ID 或曲线声明无效时抛出 `Error`。
 - `sm2Verify` 成功时返回 `true`。
 - 消息或 user ID 不一致、签名被篡改、`r/s` 越界、签名编码错误、公钥错误或验签选项无效时，`sm2Verify` 都返回 `false`。该函数内部会收敛解析异常，不依靠 `try/catch` 区分失败原因。
 
@@ -562,6 +611,11 @@ encrypt(
   options?: SM2EncryptOptions,
 ): string
 
+encryptBytes(
+  data: string | Uint8Array,
+  options?: Omit<SM2EncryptOptions, 'outputFormat'>,
+): Uint8Array
+
 decrypt(
   encryptedData: string | Uint8Array,
   options?: SM2DecryptOptions,
@@ -576,6 +630,11 @@ sign(
   data: string | Uint8Array,
   options?: Omit<SignOptions, 'curveParams'>,
 ): string
+
+signBytes(
+  data: string | Uint8Array,
+  options?: Omit<SignOptions, 'curveParams' | 'outputFormat'>,
+): Uint8Array
 
 verify(
   data: string | Uint8Array,
@@ -651,6 +710,59 @@ if (!missingPrivateKeyRejected) {
 
 `SM2.verify()` 通常沿用函数式入口的 `false` 失败语义；但实例根本没有公钥时，`getPublicKey()` 会先抛出 `Error`。同理，缺少私钥的解密、签名和密钥交换会抛错。
 
+## `SM2 + SM4` 认证混合加密（`SM2Sm4Hybrid`）
+
+当业务需要用纯国密算法保护大体积报文或文件时，使用 `sm2Sm4HybridEncrypt`、`sm2Sm4HybridDecrypt`、`sm2Sm4HybridDecryptBytes` 或对象式 `SM2Sm4Hybrid`（与 Java `cn.gmkit.integration.SM2Sm4Hybrid` 安全边界对齐）。如需抗量子与跨语言自描述二进制信封，请使用 [GMH1 混合加密](./hybrid.html)。
+
+<!-- code-reference -->
+```ts
+type SM2Sm4HybridMode = 'gcm' | 'ccm';
+
+interface SM2Sm4HybridOptions {
+  mode?: SM2Sm4HybridMode;
+  iv?: string | Uint8Array;
+  aad?: string | Uint8Array;
+  tagLength?: number;
+}
+
+interface SM2Sm4HybridPayload {
+  encryptedKey: Uint8Array;
+  ciphertext: Uint8Array;
+  iv: Uint8Array;
+  aad?: Uint8Array;
+  tag: Uint8Array;
+  mode: SM2Sm4HybridMode;
+  padding: 'none';
+}
+
+sm2Sm4HybridEncrypt(
+  publicKey: string | Uint8Array,
+  plaintext: string | Uint8Array,
+  options?: SM2Sm4HybridOptions,
+): SM2Sm4HybridPayload
+
+sm2Sm4HybridDecryptBytes(
+  privateKey: string | Uint8Array,
+  payload: SM2Sm4HybridPayload,
+): Uint8Array
+
+sm2Sm4HybridDecrypt(
+  privateKey: string | Uint8Array,
+  payload: SM2Sm4HybridPayload,
+): string
+
+new SM2Sm4Hybrid()
+encrypt(publicKey, plaintext, options?): SM2Sm4HybridPayload
+decryptBytes(privateKey, payload): Uint8Array
+decrypt(privateKey, payload): string
+```
+
+安全与失败约束：
+
+- 默认采用 `'gcm'` 模式（自动生成 12 字节随机 `iv`，强制固定 `tagLength = 16` 字节 `tag`，`padding = 'none'`），也支持显式指定 `'ccm'`（7~13 字节 Nonce、4~16 偶数字节标签）。
+- 加密与解密两侧均拒绝 `'ecb'`、`'cbc'`、`'ctr'`、`'cfb'`、`'ofb'` 等未认证模式；解密侧在调用 SM2 私钥解封 `encryptedKey` 之前先校验 `mode`、`iv` 与 `tag` 长度，阻断模式降级与 GCM 标签截断。
+- 加密侧先验证接收方公钥并封装 16 字节随机会话密钥，并在加密与解密的 `finally` 分支擦除内存中的一次性会话密钥。
+
 ## 失败处理速查
 
 <ApiTable label="SM2 失败处理速查" min-width="60rem">
@@ -671,9 +783,9 @@ if (!missingPrivateKeyRejected) {
 
 ## 本页覆盖的公共 API
 
-- 函数：`sm2GenerateKeyPair`、`sm2GetPublicKeyFromPrivateKey`、`sm2CompressPublicKey`、`sm2DecompressPublicKey`、`sm2Encrypt`、`sm2Decrypt`、`sm2DecryptBytes`、`sm2Sign`、`sm2Verify`、`sm2KeyExchange`。
-- 类型：`KeyPair`、`SM2CurveParams`、`SM2EncryptOptions`、`SM2DecryptOptions`、`SignOptions`、`VerifyOptions`、`SM2SignatureFormat`、`SM2SignatureInputFormat`、`SM2KeyExchangeParams`、`SM2KeyExchangeResult`。
-- 对象式入口：`SM2` 构造器、3 个静态工厂和全部公开实例方法。
+- 函数：`sm2GenerateKeyPair`、`sm2GenerateKeyPairBytes`、`sm2GetPublicKeyFromPrivateKey`、`sm2GetPublicKeyFromPrivateKeyBytes`、`sm2CompressPublicKey`、`sm2DecompressPublicKey`、`sm2Encrypt`、`sm2EncryptBytes`、`sm2Decrypt`、`sm2DecryptBytes`、`sm2CiphertextToDer`、`sm2CiphertextFromDer`、`sm2Sign`、`sm2SignBytes`、`sm2Verify`、`sm2KeyExchange`、`sm2Sm4HybridEncrypt`、`sm2Sm4HybridDecrypt`、`sm2Sm4HybridDecryptBytes`。
+- 类型：`KeyPair`、`SM2ByteKeyPair`、`SM2CurveParams`、`SM2EncryptOptions`、`SM2DecryptOptions`、`SignOptions`、`VerifyOptions`、`SM2SignatureFormat`、`SM2SignatureInputFormat`、`SM2KeyExchangeParams`、`SM2KeyExchangeResult`、`SM2Sm4HybridMode`、`SM2Sm4HybridOptions`、`SM2Sm4HybridPayload`。
+- 对象式入口：`SM2` 构造器、3 个静态工厂、全部公开实例方法，以及 `SM2Sm4Hybrid` 类。
 
 ## 兼容成员
 
@@ -694,7 +806,7 @@ if (!missingPrivateKeyRejected) {
 
 `SignOptions.skipZComputation?: boolean` 和 `VerifyOptions.skipZComputation?: boolean` 也已弃用，默认值均为 `false`。设为 `true` 时计算 `e = SM3(M)`，不会计算标准 SM2 的 Z 值；这不是性能选项，也不是预计算摘要接口。此类签名不能由标准 Bouncy Castle `SM2Signer` 验证。
 
-TypeScript 0.10.3 没有公开的预计算 `e` 签名接口。替代方案和互操作风险见[旧系统迁移](/manual/migration.html#sm2-no-z)。
+TypeScript 0.11.0 没有公开的预计算 `e` 签名接口。替代方案和互操作风险见[旧系统迁移](/manual/migration.html#sm2-no-z)。
 
 </details>
 

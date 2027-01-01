@@ -21,8 +21,8 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 
 | 里程碑 | 核心交付内容 | 兼容性边界 |
 |:--|:--|:--|
-| **`0.10.3`（当前基线）** | 开放 TS 多子路径 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 与 Java 子包 `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`；交付 `AES-256-GCM`、`ChaCha20/XChaCha20-Poly1305`、`SHA-3/SHAKE`、`HKDF/PBKDF2/Argon2id`、`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519` 与 `GMH1` 混合加密；接入 Node 24+ 与 WebCrypto 原生优先适配层；Java 全面落地 `bcprov-jdk18on:1.87` 与 `Multi-Release JAR`（`JDK 9 / 11 / 22 FFM / 25 JCA PQC`）及 `Module.isNativeAccessEnabled()` + 纯 Java `SM9` 零警告回退 | 新增模块直接锁定 `1.0` Bytes-First 契约；`0.10.x` 国密调用与 JDK 8 根字节码基线保持向后兼容 |
-| **Java `0.11.0`** | SM9 标准包默认使用 Java 和 BC 1.87。新增 KEM、密钥交换、四种 IBE 方案、压缩点与内存 PEM。TypeScript 保持 `0.10.3`。 | 保留无选项入口、外部 v1 库兼容和 JDK 8 根字节码 |
+| **`0.10.3`（架构奠基）** | 开放 TS 多子路径 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 与 Java 子包 `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`；交付 `AES-256-GCM`、`ChaCha20/XChaCha20-Poly1305`、`SHA-3/SHAKE`、`HKDF/PBKDF2/Argon2id`、`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519` 与 `GMH1` 混合加密；接入 Node 24+ 与 WebCrypto 原生优先适配层；Java 全面落地 `bcprov-jdk18on:1.87` 与 `Multi-Release JAR`（`JDK 9 / 11 / 22 FFM / 25 JCA PQC`）及 `Module.isNativeAccessEnabled()` + 纯 Java `SM9` 零警告回退 | 新增模块直接锁定 `1.0` Bytes-First 契约；`0.10.x` 国密调用与 JDK 8 根字节码基线保持向后兼容 |
+| **`0.11.0`（当前基线）** | Java `gmkit-sm9` 标准包默认使用 Java 和 BC 1.87，新增 KEM、密钥交换、四种 IBE 方案、压缩点与内存 PEM；TypeScript `gmkitx` 接入 OpenSSL 3 原生 `SM3`/`SM4`/`SHA-2` 加速与零拷贝查表 `SM4-GCM` `GHASH`，补齐 `gmkitx/hash` 子路径、`SM2Sm4Hybrid`、SM2 DER 密文编解码及全算法对称 `*Bytes` 入口 | 保留无选项入口、外部 v1 库兼容、JDK 8 根字节码与 TS `0.10.x` 调用兼容 |
 | **`1.0.0`（正式稳定版）** | 移除无算法前缀旧别名、`export default`、启发式 `autoDecodeString`/`decodeAuto`；默认 `RNGPolicy` 切换为 `'strict'`；`SM4` 移除隐式默认 `ECB`；未认证块模式与 `SHA-1`、`no-Z` 迁入显式 `legacy` 命名空间；SM2 空 `userId: ''` 对齐 `GM/T 0009-2023`（`ENTL = 0`） | 主版本破坏性切分，此后锁定 `1.x` 语义化兼容承诺 |
 
 </ApiTable>
@@ -31,7 +31,7 @@ GMKit 正在从单一国密库演进为覆盖 **国密 + 256 位现代认证加�
 
 1. **Bytes-First（原始字节优先，零编码猜测）**：所有密钥、Nonce、盐、AAD、明文、密文与签名在 `aead`、`kdf`、`pqc`、`hybrid` 模块中均固定为 `Uint8Array`（TypeScript）与 `byte[]`（Java）。文本与 Hex/Base64 编解码仅在业务序列化边界显式调用。
 2. **单包多子路径 / 单主构件多子包**：
-   - TypeScript 保持单一 npm 包 `gmkitx`（零运行时依赖），按 `gmkitx/gm`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 切分构建块，仅引入国密或 AEAD 时不会加载后量子模块体积。
+   - TypeScript 保持单一 npm 包 `gmkitx`（零运行时依赖），按 `gmkitx/gm`、`gmkitx/hash`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 切分构建块，仅引入国密、哈希或 AEAD 时不会加载后量子模块体积。
    - Java 主包 `cn.gmkit:gmkit` 按职责拆分子包，`cn.gmkit:gmkit-sm9` 可独立引入。两者均支持 Java 8+。
 3. **宿主原生优先，纯实现无缝兜底**：TypeScript 在 Node 18~24+ 优先调用 `node:crypto`（含 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`），在浏览器 `*Async` 接口优先调用 `WebCrypto` `crypto.subtle`；Java 主包对 `AES-GCM`、`SHA-2`、`SHA-3` 优先使用可用的 JCA 实现。
 4. **防降级自描述加密信封**：跨语言混合加密信封 `GMH1` 在二进制头中固化魔数与套件 ID，并将头部和 KEM 密文绑定进 AEAD AAD，任何篡改在解密前直接拒绝。

@@ -16,6 +16,7 @@
 import { sha256 as nobleSha256, sha384 as nobleSha384, sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
 import { sha1 as nobleSha1 } from '@noble/hashes/legacy.js';
 import { hmac as nobleHmac } from '@noble/hashes/hmac.js';
+import { getNodeCrypto, getSubtleCrypto, nodeSupportsSha2 } from '../../core/runtime-crypto';
 import { normalizeInput, bytesToHex, bytesToBase64 } from '../../core/utils';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';
 
@@ -39,11 +40,110 @@ export interface SHAOptions {
  * @param format - 输出格式
  * @returns 格式化后的字符串
  */
-function formatOutput(bytes: Uint8Array, format: OutputFormatType = OutputFormat.HEX): string {
+function assertOutputFormat(format: OutputFormatType = OutputFormat.HEX): OutputFormatType {
   if (format !== OutputFormat.HEX && format !== OutputFormat.BASE64) {
     throw new Error('Invalid output format: must be hex or base64');
   }
-  return format === OutputFormat.BASE64 ? bytesToBase64(bytes) : bytesToHex(bytes);
+  return format;
+}
+
+function formatOutput(bytes: Uint8Array, format: OutputFormatType = OutputFormat.HEX): string {
+  const resolved = assertOutputFormat(format);
+  return resolved === OutputFormat.BASE64 ? bytesToBase64(bytes) : bytesToHex(bytes);
+}
+
+function toSafeBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(bytes);
+}
+
+/**
+ * 计算 SHA-256 摘要并返回原始 32 字节输出（Node 环境优先使用 OpenSSL 原生实现）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 32 字节 SHA-256 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function sha256Bytes(data: string | Uint8Array): Uint8Array {
+  const bytes = normalizeInput(data);
+  if (nodeSupportsSha2()) {
+    return new Uint8Array(getNodeCrypto().createHash('sha256').update(bytes).digest());
+  }
+  return nobleSha256(bytes);
+}
+
+/**
+ * 计算 SHA-384 摘要并返回原始 48 字节输出（Node 环境优先使用 OpenSSL 原生实现）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 48 字节 SHA-384 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function sha384Bytes(data: string | Uint8Array): Uint8Array {
+  const bytes = normalizeInput(data);
+  if (nodeSupportsSha2()) {
+    return new Uint8Array(getNodeCrypto().createHash('sha384').update(bytes).digest());
+  }
+  return nobleSha384(bytes);
+}
+
+/**
+ * 计算 SHA-512 摘要并返回原始 64 字节输出（Node 环境优先使用 OpenSSL 原生实现）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 64 字节 SHA-512 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function sha512Bytes(data: string | Uint8Array): Uint8Array {
+  const bytes = normalizeInput(data);
+  if (nodeSupportsSha2()) {
+    return new Uint8Array(getNodeCrypto().createHash('sha512').update(bytes).digest());
+  }
+  return nobleSha512(bytes);
+}
+
+/**
+ * 异步计算 SHA-256 原始字节摘要（浏览器/宿主优先委托 WebCrypto `crypto.subtle`）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 32 字节 SHA-256 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export async function sha256BytesAsync(data: string | Uint8Array): Promise<Uint8Array> {
+  const bytes = normalizeInput(data);
+  const subtle = getSubtleCrypto();
+  if (subtle && typeof subtle.digest === 'function') {
+    const buf = await subtle.digest('SHA-256', toSafeBufferSource(bytes));
+    return new Uint8Array(buf);
+  }
+  return sha256Bytes(bytes);
+}
+
+/**
+ * 异步计算 SHA-384 原始字节摘要（浏览器/宿主优先委托 WebCrypto `crypto.subtle`）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 48 字节 SHA-384 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export async function sha384BytesAsync(data: string | Uint8Array): Promise<Uint8Array> {
+  const bytes = normalizeInput(data);
+  const subtle = getSubtleCrypto();
+  if (subtle && typeof subtle.digest === 'function') {
+    const buf = await subtle.digest('SHA-384', toSafeBufferSource(bytes));
+    return new Uint8Array(buf);
+  }
+  return sha384Bytes(bytes);
+}
+
+/**
+ * 异步计算 SHA-512 原始字节摘要（浏览器/宿主优先委托 WebCrypto `crypto.subtle`）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 64 字节 SHA-512 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export async function sha512BytesAsync(data: string | Uint8Array): Promise<Uint8Array> {
+  const bytes = normalizeInput(data);
+  const subtle = getSubtleCrypto();
+  if (subtle && typeof subtle.digest === 'function') {
+    const buf = await subtle.digest('SHA-512', toSafeBufferSource(bytes));
+    return new Uint8Array(buf);
+  }
+  return sha512Bytes(bytes);
 }
 
 /**
@@ -63,9 +163,8 @@ function formatOutput(bytes: Uint8Array, format: OutputFormatType = OutputFormat
  * ```
  */
 export function sha256(data: string | Uint8Array, options?: SHAOptions): string {
-  const bytes = normalizeInput(data);
-  const hash = nobleSha256(bytes);
-  return formatOutput(hash, options?.outputFormat);
+  assertOutputFormat(options?.outputFormat);
+  return formatOutput(sha256Bytes(data), options?.outputFormat);
 }
 
 /**
@@ -82,9 +181,8 @@ export function sha256(data: string | Uint8Array, options?: SHAOptions): string 
  * ```
  */
 export function sha384(data: string | Uint8Array, options?: SHAOptions): string {
-  const bytes = normalizeInput(data);
-  const hash = nobleSha384(bytes);
-  return formatOutput(hash, options?.outputFormat);
+  assertOutputFormat(options?.outputFormat);
+  return formatOutput(sha384Bytes(data), options?.outputFormat);
 }
 
 /**
@@ -101,9 +199,8 @@ export function sha384(data: string | Uint8Array, options?: SHAOptions): string 
  * ```
  */
 export function sha512(data: string | Uint8Array, options?: SHAOptions): string {
-  const bytes = normalizeInput(data);
-  const hash = nobleSha512(bytes);
-  return formatOutput(hash, options?.outputFormat);
+  assertOutputFormat(options?.outputFormat);
+  return formatOutput(sha512Bytes(data), options?.outputFormat);
 }
 
 /**
@@ -134,6 +231,117 @@ export function sha1(data: string | Uint8Array, options?: SHAOptions): string {
 }
 
 /**
+ * 计算 HMAC-SHA256 并返回原始 32 字节输出（Node 环境优先使用 OpenSSL 原生实现）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 32 字节 HMAC-SHA256 输出
+ * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function hmacSha256Bytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array {
+  const keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+  if (nodeSupportsSha2()) {
+    return new Uint8Array(getNodeCrypto().createHmac('sha256', keyBytes).update(dataBytes).digest());
+  }
+  return nobleHmac(nobleSha256, keyBytes, dataBytes);
+}
+
+/**
+ * 计算 HMAC-SHA384 并返回原始 48 字节输出（Node 环境优先使用 OpenSSL 原生实现）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 48 字节 HMAC-SHA384 输出
+ * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function hmacSha384Bytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array {
+  const keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+  if (nodeSupportsSha2()) {
+    return new Uint8Array(getNodeCrypto().createHmac('sha384', keyBytes).update(dataBytes).digest());
+  }
+  return nobleHmac(nobleSha384, keyBytes, dataBytes);
+}
+
+/**
+ * 计算 HMAC-SHA512 并返回原始 64 字节输出（Node 环境优先使用 OpenSSL 原生实现）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 64 字节 HMAC-SHA512 输出
+ * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function hmacSha512Bytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array {
+  const keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+  if (nodeSupportsSha2()) {
+    return new Uint8Array(getNodeCrypto().createHmac('sha512', keyBytes).update(dataBytes).digest());
+  }
+  return nobleHmac(nobleSha512, keyBytes, dataBytes);
+}
+
+async function webCryptoHmacSha2(
+  webHash: 'SHA-256' | 'SHA-384' | 'SHA-512',
+  keyBytes: Uint8Array,
+  dataBytes: Uint8Array
+): Promise<Uint8Array | null> {
+  if (keyBytes.length === 0) return null; // WebCrypto importKey rejects zero-length HMAC keys
+  const subtle = getSubtleCrypto();
+  if (!subtle || typeof subtle.importKey !== 'function' || typeof subtle.sign !== 'function') {
+    return null;
+  }
+  const cryptoKey = await subtle.importKey(
+    'raw',
+    toSafeBufferSource(keyBytes),
+    { name: 'HMAC', hash: webHash },
+    false,
+    ['sign']
+  );
+  const sig = await subtle.sign('HMAC', cryptoKey, toSafeBufferSource(dataBytes));
+  return new Uint8Array(sig);
+}
+
+/**
+ * 异步计算 HMAC-SHA256 原始字节（浏览器优先委托 WebCrypto `crypto.subtle`）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 32 字节 HMAC-SHA256 输出
+ * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export async function hmacSha256BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array> {
+  const keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+  const webOut = await webCryptoHmacSha2('SHA-256', keyBytes, dataBytes);
+  return webOut ?? hmacSha256Bytes(keyBytes, dataBytes);
+}
+
+/**
+ * 异步计算 HMAC-SHA384 原始字节（浏览器优先委托 WebCrypto `crypto.subtle`）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 48 字节 HMAC-SHA384 输出
+ * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export async function hmacSha384BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array> {
+  const keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+  const webOut = await webCryptoHmacSha2('SHA-384', keyBytes, dataBytes);
+  return webOut ?? hmacSha384Bytes(keyBytes, dataBytes);
+}
+
+/**
+ * 异步计算 HMAC-SHA512 原始字节（浏览器优先委托 WebCrypto `crypto.subtle`）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 64 字节 HMAC-SHA512 输出
+ * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export async function hmacSha512BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array> {
+  const keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+  const webOut = await webCryptoHmacSha2('SHA-512', keyBytes, dataBytes);
+  return webOut ?? hmacSha512Bytes(keyBytes, dataBytes);
+}
+
+/**
  * 计算 HMAC-SHA256
  * @param key - 密钥（字符串或 Uint8Array）
  * @param data - 要认证的数据（字符串或 Uint8Array）
@@ -152,10 +360,8 @@ export function hmacSha256(
   data: string | Uint8Array,
   options?: SHAOptions
 ): string {
-  const keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-  const mac = nobleHmac(nobleSha256, keyBytes, dataBytes);
-  return formatOutput(mac, options?.outputFormat);
+  assertOutputFormat(options?.outputFormat);
+  return formatOutput(hmacSha256Bytes(key, data), options?.outputFormat);
 }
 
 /**
@@ -171,10 +377,8 @@ export function hmacSha384(
   data: string | Uint8Array,
   options?: SHAOptions
 ): string {
-  const keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-  const mac = nobleHmac(nobleSha384, keyBytes, dataBytes);
-  return formatOutput(mac, options?.outputFormat);
+  assertOutputFormat(options?.outputFormat);
+  return formatOutput(hmacSha384Bytes(key, data), options?.outputFormat);
 }
 
 /**
@@ -190,8 +394,6 @@ export function hmacSha512(
   data: string | Uint8Array,
   options?: SHAOptions
 ): string {
-  const keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-  const mac = nobleHmac(nobleSha512, keyBytes, dataBytes);
-  return formatOutput(mac, options?.outputFormat);
+  assertOutputFormat(options?.outputFormat);
+  return formatOutput(hmacSha512Bytes(key, data), options?.outputFormat);
 }

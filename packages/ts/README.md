@@ -7,15 +7,16 @@
 ## 安装与子路径导入
 
 ```bash
-npm install gmkitx@0.10.3
+npm install gmkitx@0.11.0
 ```
 
-支持 Node.js 18+（Node 24+ 自动启用更多 OpenSSL 3.5 原生算法）、现代浏览器、Edge Worker、ESM、CommonJS 与 IIFE：
+支持 Node.js 18+（OpenSSL 3 原生加速 `SM3`/`SM4`/`SHA-2`/`SHA-3`，Node 24+ 自动启用原生 `ML-KEM`/`ML-DSA`/`Argon2id`）、现代浏览器（`WebCrypto` 与查表加速 `SM4-GCM`）、Edge Worker、ESM、CommonJS 与 IIFE：
 
 | 导入路径 | 用途 | 代表导出 |
 |:--|:--|:--|
-| `gmkitx` | 聚合根入口（含 `0.x` 兼容入口与全部命名空间） | `sm2`, `sm3`, `sm4`, `zuc`, `sha`, `aead`, `kdf`, `pqc`, `hybrid` |
-| `gmkitx/gm` | 纯国密子路径（不含后量子模块体积与无前缀旧别名） | `sm2GenerateKeyPair`, `sm2Sign`, `sm3Digest`, `sm4Encrypt`, `zucEncrypt` |
+| `gmkitx` | 聚合根入口（含 `0.x` 兼容入口与全部命名空间） | `sm2`, `sm3`, `sm4`, `zuc`, `sha`, `hash`, `aead`, `kdf`, `pqc`, `hybrid` |
+| `gmkitx/gm` | 纯国密子路径（不含后量子模块体积与无前缀旧别名） | `sm2GenerateKeyPair`, `sm2Sign`, `sm2Sm4HybridEncrypt`, `sm3Digest`, `sm4Encrypt`, `zucEncrypt` |
+| `gmkitx/hash` | 统一字节级哈希、XOF 与 HMAC（对齐 Java `cn.gmkit.hash`） | `sm3DigestBytes`, `sha256Bytes`, `sha256BytesAsync`, `sha3_256`, `shake256`, `hmacSha3_256` |
 | `gmkitx/aead` | 256 位认证加密（`node:crypto` / `WebCrypto` 优先） | `aes256GcmSeal`, `aes256GcmSealAsync`, `chacha20Poly1305Seal`, `xchacha20Poly1305Seal` |
 | `gmkitx/kdf` | `SHA-3` / `SHAKE` 与密钥派生 | `sha3_256`, `shake256`, `hkdf`, `hkdfAsync`, `pbkdf2`, `argon2id`, `argon2idAsync` |
 | `gmkitx/pqc` | NIST FIPS 203/204 后量子密码与 `X25519` | `mlKem768Keygen`, `mlKem768Encapsulate`, `mlDsa65Sign`, `x25519SharedSecret` |

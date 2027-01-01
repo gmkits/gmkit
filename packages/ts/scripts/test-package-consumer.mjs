@@ -59,6 +59,7 @@ assert.equal('sm9' in api, false);
 
 // 验证新增多子路径 ESM 导入
 const gmSubpath = await import('gmkitx/gm');
+const hashSubpath = await import('gmkitx/hash');
 const aeadSubpath = await import('gmkitx/aead');
 const kdfSubpath = await import('gmkitx/kdf');
 const pqcSubpath = await import('gmkitx/pqc');
@@ -66,6 +67,14 @@ const hybridSubpath = await import('gmkitx/hybrid');
 
 assert.equal(gmSubpath.sm3Digest('abc'), expected);
 assert.equal('digest' in gmSubpath, false);
+assert.equal(Buffer.from(hashSubpath.sm3DigestBytes('abc')).toString('hex'), expected);
+assert.equal((await hashSubpath.sha256BytesAsync('abc')).length, 32);
+
+const kpBytes = gmSubpath.sm2GenerateKeyPairBytes();
+const derCt = gmSubpath.sm2CiphertextToDer(gmSubpath.sm2EncryptBytes(kpBytes.publicKey, 'DER round-trip'));
+assert.equal(gmSubpath.sm2Decrypt(kpBytes.privateKey, gmSubpath.sm2CiphertextFromDer(derCt)), 'DER round-trip');
+const gmHybridPayload = gmSubpath.sm2Sm4HybridEncrypt(kpBytes.publicKey, 'GM hybrid payload', { aad: 'ctx' });
+assert.equal(gmSubpath.sm2Sm4HybridDecrypt(kpBytes.privateKey, gmHybridPayload), 'GM hybrid payload');
 
 const aesKey = aeadSubpath.aesGcmGenerateKey(256);
 const aesNonce = aeadSubpath.aesGcmGenerateNonce();
@@ -90,6 +99,7 @@ const cjsConsumer = `
 const assert = require('node:assert/strict');
 const gmkit = require('gmkitx');
 const gm = require('gmkitx/gm');
+const hash = require('gmkitx/hash');
 const aead = require('gmkitx/aead');
 const kdf = require('gmkitx/kdf');
 const pqc = require('gmkitx/pqc');
@@ -98,6 +108,7 @@ const hybrid = require('gmkitx/hybrid');
 const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
 assert.equal(gmkit.sm3Digest('abc'), expected);
 assert.equal(gm.sm3Digest('abc'), expected);
+assert.equal(Buffer.from(hash.sm3DigestBytes('abc')).toString('hex'), expected);
 assert.equal(gmkit.digest('abc'), expected);
 assert.equal(gmkit.default.sm3Digest('abc'), expected);
 assert.equal(gmkit.DEFAULT_USER_ID, '1234567812345678');

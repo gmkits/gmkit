@@ -297,6 +297,15 @@ function resolveTextDecoder(): TextDecoder | null {
   return null;
 }
 
+function isCrossRealmUint8Array(value: unknown): value is Uint8Array {
+  return (
+    ArrayBuffer.isView(value)
+    && value.constructor?.name === 'Uint8Array'
+    && 'BYTES_PER_ELEMENT' in value
+    && (value as Uint8Array).BYTES_PER_ELEMENT === 1
+  );
+}
+
 /**
  * 将 UTF-8 字符串转换为 Uint8Array
  * @param str - 要转换的字符串
@@ -308,7 +317,8 @@ export function stringToBytes(str: string): Uint8Array {
   }
   const encoder = resolveTextEncoder();
   if (encoder) {
-    return encoder.encode(str);
+    const encoded = encoder.encode(str);
+    return encoded instanceof Uint8Array ? encoded : new Uint8Array(encoded);
   }
   return fallbackEncodeUtf8(str);
 }
@@ -337,6 +347,7 @@ export function bytesToString(bytes: Uint8Array): string {
 export function normalizeInput(data: string | Uint8Array): Uint8Array {
   if (typeof data === 'string') return stringToBytes(data);
   if (data instanceof Uint8Array) return data;
+  if (isCrossRealmUint8Array(data)) return new Uint8Array(data);
   throw new Error('Invalid input: expected string or Uint8Array');
 }
 
@@ -349,6 +360,7 @@ export function normalizeInput(data: string | Uint8Array): Uint8Array {
  */
 export function decodeInput(data: BytesLike, inputFormat: InputFormatType = InputFormat.HEX): Uint8Array {
   if (data instanceof Uint8Array) return data;
+  if (isCrossRealmUint8Array(data)) return new Uint8Array(data);
   if (typeof data !== 'string') {
     throw new Error('Invalid input: expected string or Uint8Array');
   }

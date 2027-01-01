@@ -18,9 +18,11 @@ import {
   decodeInput,
   derToRaw,
   encodeOutput,
+  hash,
   hexToBytes,
   hkdf,
   hmacSha256,
+  hmacSha3_256,
   hybridOpen,
   hybridSeal,
   mlDsa65Keygen,
@@ -30,9 +32,12 @@ import {
   mlKem768Encapsulate,
   mlKem768Keygen,
   rawToDer,
+  sha256Bytes,
   sha3_256,
+  shake256,
   sm2MlKem768Keygen,
   sm3Digest,
+  sm3DigestBytes,
   sm3Hmac,
   stringToBytes,
   x25519Keygen,
@@ -247,5 +252,29 @@ const badEnvelope = new Uint8Array(gmh1Envelope);
 badEnvelope[10] ^= 0x01;
 assert.throws(() => hybridOpen(hybridKeys.secretKey, badEnvelope, hybridAad));
 // #endregion ts-hybrid-example
+
+// #region ts-hash-example
+// 1. 计算 SM3 与 SHA-256 原始字节摘要并校验固定向量断言。
+const hashInput = stringToBytes('abc');
+assert.equal(
+  bytesToHex(sm3DigestBytes(hashInput)),
+  '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+);
+assert.equal(
+  bytesToHex(sha256Bytes(hashInput)),
+  'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+);
+
+// 2. 计算 SHA3-256、SHAKE256 与 HMAC-SHA3 并校验输出长度断言。
+assert.equal(
+  bytesToHex(hash.sha3_256(hashInput)),
+  '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532',
+);
+assert.equal(shake256(hashInput, 48).length, 48);
+assert.equal(hmacSha3_256(stringToBytes('merchant-demo-key'), hashInput).length, 32);
+
+// 3. 传入越界输出长度触发非法参数拒绝断言。
+assert.throws(() => shake256(hashInput, 0));
+// #endregion ts-hash-example
 
 console.log('TypeScript public API manual examples passed');

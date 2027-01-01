@@ -1,10 +1,12 @@
 import {
   encrypt as encryptFunc,
+  encryptBytes as encryptBytesFunc,
   decrypt as decryptFunc,
   decryptBytes as decryptBytesFunc,
   type SM4Options as FuncSM4Options,
   type SM4DecryptOptions as FuncSM4DecryptOptions,
   type SM4CipherResult,
+  type SM4BytesCipherResult,
 } from './index';
 import { CipherMode, PaddingMode, type CipherModeType, type PaddingModeType } from '../../types/constants';
 import type { BytesLike } from '../../core/utils';
@@ -129,13 +131,30 @@ export class SM4 {
   }
 
   /**
+   * 加密数据并返回原始字节结果（避免 Hex/Base64 字符串编解码开销）。
+   * @param data - 待加密的 UTF-8 字符串或原始字节
+   * @param options - 本次调用覆盖选项（如 aad/tagLength/iv）
+   * @returns 含原始 `ciphertext` 字节（AEAD 模式下另含 `tag` 字节）的 {@link SM4BytesCipherResult}
+   * @throws key、IV/nonce、mode、padding、AAD 或 tag 长度组合无效时抛出错误
+   */
+  encryptBytes(data: string | Uint8Array, options?: Partial<Omit<FuncSM4Options, 'outputFormat'>>): SM4BytesCipherResult {
+    const mergedOptions: Omit<FuncSM4Options, 'outputFormat'> = {
+      mode: this.implicitEcb ? undefined : this.mode,
+      padding: this.padding,
+      iv: this.iv,
+      ...options,
+    };
+    return encryptBytesFunc(this.key, data, mergedOptions);
+  }
+
+  /**
    * 解密数据
    * @param encryptedData - 十六进制密文或 AEAD 模式的密文结果
    * @param options - 本次调用覆盖选项（如 aad/tag/inputFormat）
    * @returns 解密得到的明文字符串
    * @throws key、IV/nonce、tag、padding、输入编码或认证校验无效时抛出错误
    */
-  decrypt(encryptedData: BytesLike | SM4CipherResult, options?: Partial<FuncSM4DecryptOptions>): string {
+  decrypt(encryptedData: BytesLike | SM4CipherResult | SM4BytesCipherResult, options?: Partial<FuncSM4DecryptOptions>): string {
     const mergedOptions: FuncSM4DecryptOptions = {
       mode: this.implicitEcb ? undefined : this.mode,
       padding: this.padding,
@@ -152,7 +171,7 @@ export class SM4 {
    * @returns 解密并完成填充/AEAD 校验后的原始字节
    * @throws key、IV/nonce、tag、padding 或认证校验无效时抛出错误
    */
-  decryptBytes(encryptedData: BytesLike | SM4CipherResult, options?: Partial<FuncSM4DecryptOptions>): Uint8Array {
+  decryptBytes(encryptedData: BytesLike | SM4CipherResult | SM4BytesCipherResult, options?: Partial<FuncSM4DecryptOptions>): Uint8Array {
     const mergedOptions: FuncSM4DecryptOptions = {
       mode: this.implicitEcb ? undefined : this.mode,
       padding: this.padding,

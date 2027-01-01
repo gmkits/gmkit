@@ -15,6 +15,12 @@
  * - 支持多种工作模式：ECB、CBC、CTR、CFB、OFB、GCM、CCM
  */
 
+import { GHASH } from '@noble/ciphers/_polyval.js';
+import {
+  getNodeCrypto,
+  nodeSupportsSm4Cipher,
+  type NodeSm4CipherName,
+} from '../../core/runtime-crypto';
 import {
   normalizeInput,
   hexToBytes,
@@ -82,60 +88,56 @@ function rotl(value: number, shift: number): number {
   return ((value << shift) | (value >>> (32 - shift))) >>> 0;
 }
 
+const MAX_NODE_GCM_PAYLOAD_BYTES = 0xffffffe0;
+
 /**
- * GCM 模式下的伽罗瓦域乘法（GF(2^128)）
+ * 使用 @noble/ciphers 的查表法 GHASH 计算 GCM 认证多项式（零中间填充缓冲区分配，退出时清零查表状态）。
  */
-function ghash(h: Uint8Array, data: Uint8Array): Uint8Array {
-  const result = new Uint8Array(16);
-
-  // 逐块处理每 16 字节的数据
-  for (let i = 0; i < data.length; i += 16) {
-    const block = data.slice(i, i + 16);
-
-    // 与上一轮结果按位异或
-    for (let j = 0; j < 16 && j < block.length; j++) {
-      result[j] ^= block[j];
-    }
-
-    // 伽罗瓦域乘法
-    result.set(gfMul(result, h));
+function computeGhash(h: Uint8Array, aadBytes: Uint8Array, cipherBytes: Uint8Array): Uint8Array {
+  const aadLen = aadBytes.length;
+  const cLen = cipherBytes.length;
+  const mac = new GHASH(h, aadLen + cLen + 16);
+  try {
+    if (aadLen > 0) mac.update(aadBytes);
+    if (cLen > 0) mac.update(cipherBytes);
+    const lenBlock = new Uint8Array(16);
+    const view = new DataView(lenBlock.buffer);
+    view.setUint32(0, Math.floor((aadLen * 8) / 0x100000000), false);
+    view.setUint32(4, (aadLen * 8) >>> 0, false);
+    view.setUint32(8, Math.floor((cLen * 8) / 0x100000000), false);
+    view.setUint32(12, (cLen * 8) >>> 0, false);
+    mac.update(lenBlock);
+    return mac.digest();
+  } finally {
+    mac.destroy();
   }
-
-  return result;
 }
 
 /**
- * 伽罗瓦域乘法（用于 GCM 模式）
+ * 在 Node.js auto 模式下委托 OpenSSL 3 原生 SM4 实现处理大块数据（关闭自动填充以严格保持 GMKit 填充校验语义）。
  */
-function gfMul(x: Uint8Array, y: Uint8Array): Uint8Array {
-  const result = new Uint8Array(16);
-  const v = new Uint8Array(y);
-
-  for (let i = 0; i < 16; i++) {
-    for (let j = 0; j < 8; j++) {
-      if (x[i] & (1 << (7 - j))) {
-        for (let k = 0; k < 16; k++) {
-          result[k] ^= v[k];
-        }
-      }
-
-      // 判断最低位是否为 1
-      const lsb = v[15] & 1;
-
-      // v 向右移 1 位
-      for (let k = 15; k > 0; k--) {
-        v[k] = (v[k] >> 1) | ((v[k - 1] & 1) << 7);
-      }
-      v[0] >>= 1;
-
-      // 若最低位为 1，则与常量 R 异或
-      if (lsb) {
-        v[0] ^= 0xe1;
-      }
-    }
+function runNodeSm4Cipher(
+  alg: NodeSm4CipherName,
+  encryptMode: boolean,
+  keyBytes: Uint8Array,
+  ivBytes: Uint8Array | null,
+  inputBytes: Uint8Array
+): Uint8Array | null {
+  if (!nodeSupportsSm4Cipher(alg)) return null;
+  if (inputBytes.length === 0) return new Uint8Array(0);
+  const nc = getNodeCrypto();
+  const cipher = encryptMode
+    ? nc.createCipheriv(alg, keyBytes, ivBytes)
+    : nc.createDecipheriv(alg, keyBytes, ivBytes);
+  if (alg === 'sm4-ecb' || alg === 'sm4-cbc') {
+    cipher.setAutoPadding(false);
   }
-
-  return result;
+  const p1 = cipher.update(inputBytes);
+  const p2 = cipher.final();
+  const out = new Uint8Array(p1.length + p2.length);
+  out.set(p1, 0);
+  out.set(p2, p1.length);
+  return out;
 }
 
 /**
@@ -420,7 +422,7 @@ function resolveAadBytes(aad?: string | Uint8Array): Uint8Array {
   throw new Error('Invalid AAD: expected string or Uint8Array');
 }
 
-function isCipherResultObject(value: unknown): value is SM4CipherResult {
+function isCipherResultObject(value: unknown): value is SM4CipherResult | SM4BytesCipherResult {
   return typeof value === 'object' && value !== null && !(value instanceof Uint8Array) && 'ciphertext' in value;
 }
 
@@ -597,6 +599,16 @@ export type SM4CCMResult = SM4CipherResult;
 /** SM4 认证加密结果的通用兼容类型别名。 */
 export type SM4AEADResult = SM4CipherResult;
 
+/**
+ * SM4 字节级加密结果（原始字节优先，不执行 Hex/Base64 字符串编码）。
+ */
+export interface SM4BytesCipherResult {
+  /** 原始密文字节。 */
+  ciphertext: Uint8Array;
+  /** GCM/CCM 模式下的原始认证标签字节；非 AEAD 模式下为 `undefined`。 */
+  tag?: Uint8Array;
+}
+
 export interface SM4DecryptOptions extends SM4Options {
   /**
    * 输入格式（用于密文与标签为字符串时）
@@ -721,49 +733,21 @@ function resolveCcmTagLength(tagLength?: number): number {
 }
 
 /**
- * 使用 SM4 加密数据
- * Encrypt data using SM4 block cipher
+ * 使用 SM4 加密数据并返回原始字节结果（避免 Hex/Base64 往返开销）。
  *
- * 支持的模式 (Supported modes):
- * - ECB: 电码本模式 (Electronic Codebook) - 不推荐用于生产环境 (Not recommended for production)
- * - CBC: 分组链接模式 (Cipher Block Chaining) - 需要IV (Requires IV)
- * - CTR: 计数器模式 (Counter mode) - 流密码模式，需要IV (Stream mode, requires IV)
- * - CFB: 密文反馈模式 (Cipher Feedback) - 流密码模式，需要IV (Stream mode, requires IV)
- * - OFB: 输出反馈模式 (Output Feedback) - 流密码模式，需要IV (Stream mode, requires IV)
- * - GCM: 伽罗瓦/计数器模式 (Galois/Counter Mode) - 认证加密，需要IV (AEAD mode, requires IV)
- * - CCM: 计数器与 CBC-MAC 模式 (Counter with CBC-MAC) - 认证加密，需要 nonce (AEAD mode, requires nonce)
- *
- * 支持的填充模式 (Supported padding modes):
- * - PKCS7: PKCS#7 填充 (PKCS#7 padding) - 默认 (Default)
- * - NONE: 无填充 (No padding) - 数据长度必须是16字节的倍数 (Data length must be multiple of 16 bytes)
- * - ZERO: 零填充 (Zero padding) - 用零字节填充 (Pad with zero bytes)
- *
- * @param key - 加密密钥（十六进制字符串，32 个字符 = 16 字节）
- *              Encryption key (hex string, 32 chars = 16 bytes)
- * @param data - 要加密的数据（字符串或 Uint8Array）
- *               Data to encrypt (string or Uint8Array)
- * @param options - 加密选项（模式、填充、IV）
- *                  Encryption options (mode, padding, IV)
- * @returns 总是返回包含 ciphertext 的对象，编码默认 Hex；GCM/CCM 额外包含 tag
- * @throws key、IV/nonce、模式、填充、编码或 AEAD 长度参数无效时抛出错误
- *
- * @example
- * // ECB 模式
- * const encrypted = encrypt(key, 'order=GMKIT-DEMO-0001&amount=88.00', { mode: CipherMode.ECB, padding: PaddingMode.PKCS7 });
- *
- * @example
- * // GCM 模式（包含认证标签）
- * const result = encrypt(key, 'order=GMKIT-DEMO-0001&amount=88.00', { mode: CipherMode.GCM, iv: '000000000000000000000000', aad: 'tenant=demo;schema=1' });
- * console.log(result.ciphertext, result.tag);
+ * @param key - 16 字节加密密钥或 32 个十六进制字符
+ * @param data - 要加密的 UTF-8 字符串或原始字节
+ * @param options - 加密选项（模式、填充、IV/nonce、AAD、tagLength）
+ * @returns 包含原始 `ciphertext` 字节（GCM/CCM 模式下另含 `tag` 字节）的 {@link SM4BytesCipherResult}
+ * @throws key、IV/nonce、模式、填充或 AEAD 长度参数无效时抛出错误
  */
-export function encrypt(
+export function encryptBytes(
   key: BytesLike,
   data: string | Uint8Array,
-  options?: SM4Options
-): SM4CipherResult {
+  options?: Omit<SM4Options, 'outputFormat'>
+): SM4BytesCipherResult {
   const mode = normalizeCipherMode(options?.mode);
   const padding = normalizePaddingMode(options?.padding);
-  const outputFormat = normalizeOutputFormat(options?.outputFormat);
 
   const keyBytes = decodeStrictHexLike(key, 'SM4 key');
   if (keyBytes.length !== 16) {
@@ -771,21 +755,14 @@ export function encrypt(
   }
 
   let dataBytes = normalizeInput(data);
-
-  // Stream/AEAD modes (CTR, CFB, OFB, GCM, CCM) don't use block padding
-  // 流密码/AEAD 模式（CTR、CFB、OFB、GCM、CCM）不使用分组填充
   const isStreamMode = mode === 'ctr' || mode === 'cfb' || mode === 'ofb' || mode === 'gcm' || mode === 'ccm';
 
-  // 应用填充 (Apply padding)
   if (!isStreamMode) {
     if (padding === 'pkcs7') {
-      // PKCS#7 填充
       dataBytes = pkcs7Pad(dataBytes, 16);
     } else if (padding === 'zero') {
-      // 零填充
       dataBytes = zeroPad(dataBytes, 16);
     } else if (padding === 'none') {
-      // 无填充，数据长度必须是16字节的倍数
       if (dataBytes.length % 16 !== 0) {
         throw new Error('Data length must be multiple of 16 bytes when padding is None');
       }
@@ -794,16 +771,19 @@ export function encrypt(
     }
   }
 
-  const roundKeys = expandKey(keyBytes);
-  const result = new Uint8Array(dataBytes.length);
-
   if (mode === 'ecb') {
+    const nativeOut = runNodeSm4Cipher('sm4-ecb', true, keyBytes, null, dataBytes);
+    if (nativeOut) return { ciphertext: nativeOut };
+    const roundKeys = expandKey(keyBytes);
+    const result = new Uint8Array(dataBytes.length);
     for (let i = 0; i < dataBytes.length; i += 16) {
       const block = dataBytes.slice(i, i + 16);
-      const encrypted = encryptBlock(block, roundKeys);
-      result.set(encrypted, i);
+      result.set(encryptBlock(block, roundKeys), i);
     }
-  } else if (mode === 'cbc') {
+    return { ciphertext: result };
+  }
+
+  if (mode === 'cbc') {
     if (!options?.iv) {
       throw new Error('IV is required for CBC mode');
     }
@@ -811,15 +791,21 @@ export function encrypt(
     if (ivBytes.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
+    const nativeOut = runNodeSm4Cipher('sm4-cbc', true, keyBytes, ivBytes, dataBytes);
+    if (nativeOut) return { ciphertext: nativeOut };
 
+    const roundKeys = expandKey(keyBytes);
+    const result = new Uint8Array(dataBytes.length);
     for (let i = 0; i < dataBytes.length; i += 16) {
       const block = dataBytes.slice(i, i + 16);
-      const xored = xor(block, ivBytes);
-      const encrypted = encryptBlock(xored, roundKeys);
+      const encrypted = encryptBlock(xor(block, ivBytes), roundKeys);
       result.set(encrypted, i);
       ivBytes = encrypted;
     }
-  } else if (mode === 'ctr') {
+    return { ciphertext: result };
+  }
+
+  if (mode === 'ctr') {
     if (!options?.iv) {
       throw new Error('IV (nonce/counter) is required for CTR mode');
     }
@@ -827,7 +813,11 @@ export function encrypt(
     if (counter.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
+    const nativeOut = runNodeSm4Cipher('sm4-ctr', true, keyBytes, counter, dataBytes);
+    if (nativeOut) return { ciphertext: nativeOut };
 
+    const roundKeys = expandKey(keyBytes);
+    const result = new Uint8Array(dataBytes.length);
     const counterBlock = new Uint8Array(counter);
     for (let i = 0; i < dataBytes.length; i += 16) {
       const keystream = encryptBlock(counterBlock, roundKeys);
@@ -835,13 +825,15 @@ export function encrypt(
       for (let j = 0; j < blockSize; j++) {
         result[i + j] = dataBytes[i + j] ^ keystream[j];
       }
-      // 按大端序递增 128 位计数器；注意 ++typedArray[j] 在 JS 中返回未截断的 256，必须先写回再判零进位
       for (let j = 15; j >= 0; j--) {
         counterBlock[j] = (counterBlock[j] + 1) & 0xff;
         if (counterBlock[j] !== 0) break;
       }
     }
-  } else if (mode === 'cfb') {
+    return { ciphertext: result };
+  }
+
+  if (mode === 'cfb') {
     if (!options?.iv) {
       throw new Error('IV is required for CFB mode');
     }
@@ -849,7 +841,11 @@ export function encrypt(
     if (shift.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
+    const nativeOut = runNodeSm4Cipher('sm4-cfb', true, keyBytes, shift, dataBytes);
+    if (nativeOut) return { ciphertext: nativeOut };
 
+    const roundKeys = expandKey(keyBytes);
+    const result = new Uint8Array(dataBytes.length);
     for (let i = 0; i < dataBytes.length; i += 16) {
       const keystream = encryptBlock(shift, roundKeys);
       const blockSize = Math.min(16, dataBytes.length - i);
@@ -860,7 +856,10 @@ export function encrypt(
       }
       shift = cipherBlock;
     }
-  } else if (mode === 'ofb') {
+    return { ciphertext: result };
+  }
+
+  if (mode === 'ofb') {
     if (!options?.iv) {
       throw new Error('IV is required for OFB mode');
     }
@@ -868,7 +867,11 @@ export function encrypt(
     if (shift.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
+    const nativeOut = runNodeSm4Cipher('sm4-ofb', true, keyBytes, shift, dataBytes);
+    if (nativeOut) return { ciphertext: nativeOut };
 
+    const roundKeys = expandKey(keyBytes);
+    const result = new Uint8Array(dataBytes.length);
     for (let i = 0; i < dataBytes.length; i += 16) {
       shift = encryptBlock(shift, roundKeys);
       const blockSize = Math.min(16, dataBytes.length - i);
@@ -876,8 +879,10 @@ export function encrypt(
         result[i + j] = dataBytes[i + j] ^ shift[j];
       }
     }
-  } else if (mode === 'gcm') {
-    // GCM 模式：带认证的伽罗瓦/计数器加密
+    return { ciphertext: result };
+  }
+
+  if (mode === 'gcm') {
     if (!options?.iv) {
       throw new Error('IV is required for GCM mode');
     }
@@ -887,71 +892,44 @@ export function encrypt(
     }
 
     const tagLength = resolveGcmTagLength(options.tagLength);
+    const aadBytes = resolveAadBytes(options.aad);
+    const roundKeys = expandKey(keyBytes);
 
-    // 计算 H = E(K, 0^128)
     const h = encryptBlock(new Uint8Array(16), roundKeys);
-
-    // 构造初始计数器块：IV || 0^31 || 1
     const j0 = new Uint8Array(16);
     j0.set(ivBytes, 0);
     j0[15] = 1;
-
-    // 对初始计数器加密得到预计数块
     const preCounterBlock = encryptBlock(j0, roundKeys);
 
-    // 为 CTR 加密准备计数器
     const counterBlock = new Uint8Array(j0);
     incrementGCMCounter(counterBlock);
 
-    // 使用 CTR 模式加密明文
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      const keystream = encryptBlock(counterBlock, roundKeys);
-      const blockSize = Math.min(16, dataBytes.length - i);
-      for (let j = 0; j < blockSize; j++) {
-        result[i + j] = dataBytes[i + j] ^ keystream[j];
+    let ciphertext: Uint8Array | null = null;
+    if (dataBytes.length <= MAX_NODE_GCM_PAYLOAD_BYTES) {
+      ciphertext = runNodeSm4Cipher('sm4-ctr', true, keyBytes, counterBlock, dataBytes);
+    }
+    if (!ciphertext) {
+      ciphertext = new Uint8Array(dataBytes.length);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        const keystream = encryptBlock(counterBlock, roundKeys);
+        const blockSize = Math.min(16, dataBytes.length - i);
+        for (let j = 0; j < blockSize; j++) {
+          ciphertext[i + j] = dataBytes[i + j] ^ keystream[j];
+        }
+        incrementGCMCounter(counterBlock);
       }
-      incrementGCMCounter(counterBlock);
     }
 
-    // 处理附加认证数据（AAD）
-    const aadBytes = resolveAadBytes(options.aad);
-
-    // 将 AAD 和密文补齐到 16 字节供 GHASH 使用
-    const aadLen = aadBytes.length;
-    const cLen = result.length;
-    const aadPadded = new Uint8Array(Math.ceil(aadLen / 16) * 16);
-    aadPadded.set(aadBytes);
-    const cPadded = new Uint8Array(Math.ceil(cLen / 16) * 16);
-    cPadded.set(result);
-
-    // 构造 GHASH 输入：AAD || C || len(AAD) || len(C)
-    const ghashData = new Uint8Array(aadPadded.length + cPadded.length + 16);
-    ghashData.set(aadPadded, 0);
-    ghashData.set(cPadded, aadPadded.length);
-
-    // 追加比特长度（64 位大端）
-    const view = new DataView(ghashData.buffer, ghashData.byteOffset, ghashData.byteLength);
-    view.setUint32(ghashData.length - 16, Math.floor((aadLen * 8) / 0x100000000), false);
-    view.setUint32(ghashData.length - 12, (aadLen * 8) >>> 0, false);
-    view.setUint32(ghashData.length - 8, Math.floor((cLen * 8) / 0x100000000), false);
-    view.setUint32(ghashData.length - 4, (cLen * 8) >>> 0, false);
-
-    // 计算 GHASH
-    const ghashResult = ghash(h, ghashData);
-
-    // 计算认证标签：GHASH(H, A, C) ⊕ E(K, J0)
+    const ghashResult = computeGhash(h, aadBytes, ciphertext);
     const tag = new Uint8Array(tagLength);
     for (let i = 0; i < tagLength; i++) {
       tag[i] = ghashResult[i] ^ preCounterBlock[i];
     }
 
-    return {
-      ciphertext: encodeOutput(result, outputFormat),
-      tag: encodeOutput(tag, outputFormat),
-      format: outputFormat,
-    };
-  } else if (mode === 'ccm') {
-    // CCM 模式：CTR + CBC-MAC 认证加密
+    return { ciphertext, tag };
+  }
+
+  if (mode === 'ccm') {
     if (!options?.iv) {
       throw new Error('Nonce is required for CCM mode');
     }
@@ -968,8 +946,8 @@ export function encrypt(
     }
 
     const tagLength = resolveCcmTagLength(options.tagLength);
-
     const aadBytes = resolveAadBytes(options.aad);
+    const roundKeys = expandKey(keyBytes);
 
     const mac = computeCCMMac(roundKeys, nonceBytes, dataBytes, aadBytes, tagLength, qLength);
     const s0 = encryptBlock(buildCCMCounterBlock(nonceBytes, qLength, 0), roundKeys);
@@ -980,17 +958,36 @@ export function encrypt(
       tag[i] = mac[i] ^ s0[i];
     }
 
-    return {
-      ciphertext: encodeOutput(ciphertext, outputFormat),
-      tag: encodeOutput(tag, outputFormat),
-      format: outputFormat,
-    };
-  } else {
-    throw new Error(`Unsupported cipher mode: ${mode}`);
+    return { ciphertext, tag };
   }
 
+  throw new Error(`Unsupported cipher mode: ${mode}`);
+}
+
+/**
+ * 使用 SM4 加密数据
+ * @param key - 加密密钥（十六进制字符串，32 个字符 = 16 字节，或 16 字节 Uint8Array）
+ * @param data - 要加密的数据（字符串或 Uint8Array）
+ * @param options - 加密选项（模式、填充、IV/nonce、AAD、tagLength、outputFormat）
+ * @returns 总是返回包含 ciphertext 的对象，编码默认 Hex；GCM/CCM 额外包含 tag
+ * @throws key、IV/nonce、模式、填充、编码或 AEAD 长度参数无效时抛出错误
+ */
+export function encrypt(
+  key: BytesLike,
+  data: string | Uint8Array,
+  options?: SM4Options
+): SM4CipherResult {
+  const outputFormat = normalizeOutputFormat(options?.outputFormat);
+  const raw = encryptBytes(key, data, options);
+  if (raw.tag !== undefined) {
+    return {
+      ciphertext: encodeOutput(raw.ciphertext, outputFormat),
+      tag: encodeOutput(raw.tag, outputFormat),
+      format: outputFormat,
+    };
+  }
   return {
-    ciphertext: encodeOutput(result, outputFormat),
+    ciphertext: encodeOutput(raw.ciphertext, outputFormat),
     format: outputFormat,
   };
 }
@@ -1033,7 +1030,7 @@ export function encrypt(
  */
 export function decrypt(
   key: BytesLike,
-  encryptedData: BytesLike | SM4CipherResult,
+  encryptedData: BytesLike | SM4CipherResult | SM4BytesCipherResult,
   options?: SM4DecryptOptions
 ): string {
   return bytesToString(decryptBytes(key, encryptedData, options));
@@ -1049,7 +1046,7 @@ export function decrypt(
  */
 export function decryptBytes(
   key: BytesLike,
-  encryptedData: BytesLike | SM4CipherResult,
+  encryptedData: BytesLike | SM4CipherResult | SM4BytesCipherResult,
   options?: SM4DecryptOptions
 ): Uint8Array {
   const mode = normalizeCipherMode(options?.mode);
@@ -1070,6 +1067,9 @@ export function decryptBytes(
   // 处理带有认证标签的 AEAD 密文（GCM / CCM）
   let ciphertextInput: BytesLike;
   let authTag: Uint8Array | undefined;
+  const objectFormat = isCipherResultObject(encryptedData) && 'format' in encryptedData
+    ? encryptedData.format
+    : undefined;
 
   if (mode === 'gcm' || mode === 'ccm') {
     if (isCipherResultObject(encryptedData)) {
@@ -1077,7 +1077,9 @@ export function decryptBytes(
       if (!encryptedData.tag) {
         throw new Error(`${mode.toUpperCase()} mode requires authentication tag`);
       }
-      authTag = decodeCipherString(encryptedData.tag, encryptedData.format, 'authentication tag');
+      authTag = encryptedData.tag instanceof Uint8Array
+        ? encryptedData.tag
+        : decodeCipherString(encryptedData.tag, objectFormat || tagFormat || inputFormat, 'authentication tag');
     } else if ((typeof encryptedData === 'string' || encryptedData instanceof Uint8Array) && options?.tag) {
       ciphertextInput = encryptedData;
       authTag = options.tag instanceof Uint8Array
@@ -1096,7 +1098,7 @@ export function decryptBytes(
   }
 
   const dataBytes = isCipherResultObject(encryptedData)
-    ? decodeWithOptionalFormat(ciphertextInput, encryptedData.format)
+    ? decodeWithOptionalFormat(ciphertextInput, objectFormat || inputFormat)
     : decodeWithOptionalFormat(ciphertextInput, inputFormat);
 
   // 流模式下的数据长度不必是块大小的整数倍
@@ -1105,15 +1107,16 @@ export function decryptBytes(
     throw new Error('Encrypted data length must be multiple of 16 bytes');
   }
 
-  const roundKeys = expandKey(keyBytes);
-  const reversedRoundKeys = (mode === 'ecb' || mode === 'cbc') ? roundKeys.slice().reverse() : roundKeys;
-  const result = new Uint8Array(dataBytes.length);
+  let result: Uint8Array | null = null;
 
   if (mode === 'ecb') {
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      const block = dataBytes.slice(i, i + 16);
-      const decrypted = encryptBlock(block, reversedRoundKeys);
-      result.set(decrypted, i);
+    result = runNodeSm4Cipher('sm4-ecb', false, keyBytes, null, dataBytes);
+    if (!result) {
+      const reversedRoundKeys = expandKey(keyBytes).slice().reverse();
+      result = new Uint8Array(dataBytes.length);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        result.set(encryptBlock(dataBytes.slice(i, i + 16), reversedRoundKeys), i);
+      }
     }
   } else if (mode === 'cbc') {
     if (!options?.iv) {
@@ -1123,16 +1126,18 @@ export function decryptBytes(
     if (ivBytes.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
-
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      const block = dataBytes.slice(i, i + 16);
-      const decrypted = encryptBlock(block, reversedRoundKeys);
-      const xored = xor(decrypted, ivBytes);
-      result.set(xored, i);
-      ivBytes = block;
+    result = runNodeSm4Cipher('sm4-cbc', false, keyBytes, ivBytes, dataBytes);
+    if (!result) {
+      const reversedRoundKeys = expandKey(keyBytes).slice().reverse();
+      result = new Uint8Array(dataBytes.length);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        const block = dataBytes.slice(i, i + 16);
+        const decrypted = encryptBlock(block, reversedRoundKeys);
+        result.set(xor(decrypted, ivBytes), i);
+        ivBytes = block;
+      }
     }
   } else if (mode === 'ctr') {
-    // CTR 解密与加密相同，均为与密钥流异或
     if (!options?.iv) {
       throw new Error('IV (nonce/counter) is required for CTR mode');
     }
@@ -1140,18 +1145,21 @@ export function decryptBytes(
     if (counter.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
-
-    const counterBlock = new Uint8Array(counter);
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      const keystream = encryptBlock(counterBlock, roundKeys);
-      const blockSize = Math.min(16, dataBytes.length - i);
-      for (let j = 0; j < blockSize; j++) {
-        result[i + j] = dataBytes[i + j] ^ keystream[j];
-      }
-      // 按大端序递增 128 位计数器；先写回 Uint8Array 再判零进位
-      for (let j = 15; j >= 0; j--) {
-        counterBlock[j] = (counterBlock[j] + 1) & 0xff;
-        if (counterBlock[j] !== 0) break;
+    result = runNodeSm4Cipher('sm4-ctr', false, keyBytes, counter, dataBytes);
+    if (!result) {
+      const roundKeys = expandKey(keyBytes);
+      result = new Uint8Array(dataBytes.length);
+      const counterBlock = new Uint8Array(counter);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        const keystream = encryptBlock(counterBlock, roundKeys);
+        const blockSize = Math.min(16, dataBytes.length - i);
+        for (let j = 0; j < blockSize; j++) {
+          result[i + j] = dataBytes[i + j] ^ keystream[j];
+        }
+        for (let j = 15; j >= 0; j--) {
+          counterBlock[j] = (counterBlock[j] + 1) & 0xff;
+          if (counterBlock[j] !== 0) break;
+        }
       }
     }
   } else if (mode === 'cfb') {
@@ -1162,19 +1170,22 @@ export function decryptBytes(
     if (shift.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
-
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      const keystream = encryptBlock(shift, roundKeys);
-      const blockSize = Math.min(16, dataBytes.length - i);
-      const cipherBlock = new Uint8Array(16);
-      for (let j = 0; j < blockSize; j++) {
-        cipherBlock[j] = dataBytes[i + j];
-        result[i + j] = dataBytes[i + j] ^ keystream[j];
+    result = runNodeSm4Cipher('sm4-cfb', false, keyBytes, shift, dataBytes);
+    if (!result) {
+      const roundKeys = expandKey(keyBytes);
+      result = new Uint8Array(dataBytes.length);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        const keystream = encryptBlock(shift, roundKeys);
+        const blockSize = Math.min(16, dataBytes.length - i);
+        const cipherBlock = new Uint8Array(16);
+        for (let j = 0; j < blockSize; j++) {
+          cipherBlock[j] = dataBytes[i + j];
+          result[i + j] = dataBytes[i + j] ^ keystream[j];
+        }
+        shift = cipherBlock;
       }
-      shift = cipherBlock;
     }
   } else if (mode === 'ofb') {
-    // OFB 解密与加密相同，均为与密钥流异或
     if (!options?.iv) {
       throw new Error('IV is required for OFB mode');
     }
@@ -1182,16 +1193,19 @@ export function decryptBytes(
     if (shift.length !== 16) {
       throw new Error('IV must be 16 bytes (32 hex characters)');
     }
-
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      shift = encryptBlock(shift, roundKeys);
-      const blockSize = Math.min(16, dataBytes.length - i);
-      for (let j = 0; j < blockSize; j++) {
-        result[i + j] = dataBytes[i + j] ^ shift[j];
+    result = runNodeSm4Cipher('sm4-ofb', false, keyBytes, shift, dataBytes);
+    if (!result) {
+      const roundKeys = expandKey(keyBytes);
+      result = new Uint8Array(dataBytes.length);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        shift = encryptBlock(shift, roundKeys);
+        const blockSize = Math.min(16, dataBytes.length - i);
+        for (let j = 0; j < blockSize; j++) {
+          result[i + j] = dataBytes[i + j] ^ shift[j];
+        }
       }
     }
   } else if (mode === 'gcm') {
-    // GCM 模式：带认证的伽罗瓦/计数器解密
     if (!options?.iv) {
       throw new Error('IV is required for GCM mode');
     }
@@ -1210,68 +1224,42 @@ export function decryptBytes(
       throw new Error(`Authentication tag length must be ${expectedTagLength} bytes for GCM mode`);
     }
 
-    // 计算 H = E(K, 0^128)
+    const roundKeys = expandKey(keyBytes);
     const h = encryptBlock(new Uint8Array(16), roundKeys);
-
-    // 构造初始计数器块：IV || 0^31 || 1
     const j0 = new Uint8Array(16);
     j0.set(ivBytes, 0);
     j0[15] = 1;
-
-    // 对初始计数器加密得到预计数块
     const preCounterBlock = encryptBlock(j0, roundKeys);
-
-    // 处理附加认证数据（AAD）
     const aadBytes = resolveAadBytes(options.aad);
+    const ghashResult = computeGhash(h, aadBytes, dataBytes);
 
-    // 将 AAD 和密文补齐到 16 字节供 GHASH 使用
-    const aadLen = aadBytes.length;
-    const cLen = dataBytes.length;
-    const aadPadded = new Uint8Array(Math.ceil(aadLen / 16) * 16);
-    aadPadded.set(aadBytes);
-    const cPadded = new Uint8Array(Math.ceil(cLen / 16) * 16);
-    cPadded.set(dataBytes);
-
-    // 构造 GHASH 输入：AAD || C || len(AAD) || len(C)
-    const ghashData = new Uint8Array(aadPadded.length + cPadded.length + 16);
-    ghashData.set(aadPadded, 0);
-    ghashData.set(cPadded, aadPadded.length);
-
-    // 追加比特长度（64 位大端）
-    const view = new DataView(ghashData.buffer, ghashData.byteOffset, ghashData.byteLength);
-    view.setUint32(ghashData.length - 16, Math.floor((aadLen * 8) / 0x100000000), false);
-    view.setUint32(ghashData.length - 12, (aadLen * 8) >>> 0, false);
-    view.setUint32(ghashData.length - 8, Math.floor((cLen * 8) / 0x100000000), false);
-    view.setUint32(ghashData.length - 4, (cLen * 8) >>> 0, false);
-
-    // 计算 GHASH
-    const ghashResult = ghash(h, ghashData);
-
-    // 计算期望的认证标签：GHASH(H, A, C) ⊕ E(K, J0)
     const expectedTag = new Uint8Array(authTag.length);
     for (let i = 0; i < authTag.length; i++) {
       expectedTag[i] = ghashResult[i] ^ preCounterBlock[i];
     }
 
-    // 校验认证标签时避免显式按内容早退；JavaScript/JIT 下不承诺严格恒时。
     if (!constantTimeEqual(authTag, expectedTag)) {
       throw new Error('Authentication tag verification failed');
     }
 
-    // 使用 CTR 模式解密密文
     const counterBlock = new Uint8Array(j0);
     incrementGCMCounter(counterBlock);
 
-    for (let i = 0; i < dataBytes.length; i += 16) {
-      const keystream = encryptBlock(counterBlock, roundKeys);
-      const blockSize = Math.min(16, dataBytes.length - i);
-      for (let j = 0; j < blockSize; j++) {
-        result[i + j] = dataBytes[i + j] ^ keystream[j];
+    if (dataBytes.length <= MAX_NODE_GCM_PAYLOAD_BYTES) {
+      result = runNodeSm4Cipher('sm4-ctr', true, keyBytes, counterBlock, dataBytes);
+    }
+    if (!result) {
+      result = new Uint8Array(dataBytes.length);
+      for (let i = 0; i < dataBytes.length; i += 16) {
+        const keystream = encryptBlock(counterBlock, roundKeys);
+        const blockSize = Math.min(16, dataBytes.length - i);
+        for (let j = 0; j < blockSize; j++) {
+          result[i + j] = dataBytes[i + j] ^ keystream[j];
+        }
+        incrementGCMCounter(counterBlock);
       }
-      incrementGCMCounter(counterBlock);
     }
   } else if (mode === 'ccm') {
-    // CCM 模式：CTR + CBC-MAC 认证解密
     if (!options?.iv) {
       throw new Error('Nonce is required for CCM mode');
     }
@@ -1297,14 +1285,11 @@ export function decryptBytes(
       throw new Error(`Ciphertext too long for CCM nonce size (max ${maxMessageLength.toString()} bytes)`);
     }
 
-    // 先 CTR 解密得到明文
-    const plaintext = ccmCtrCrypt(roundKeys, nonceBytes, qLength, dataBytes);
-    result.set(plaintext);
+    const roundKeys = expandKey(keyBytes);
+    result = ccmCtrCrypt(roundKeys, nonceBytes, qLength, dataBytes);
 
     const aadBytes = resolveAadBytes(options.aad);
-
-    // 重算并校验标签
-    const mac = computeCCMMac(roundKeys, nonceBytes, plaintext, aadBytes, authTag.length, qLength);
+    const mac = computeCCMMac(roundKeys, nonceBytes, result, aadBytes, authTag.length, qLength);
     const s0 = encryptBlock(buildCCMCounterBlock(nonceBytes, qLength, 0), roundKeys);
     const expectedTag = new Uint8Array(authTag.length);
     for (let i = 0; i < authTag.length; i++) {
@@ -1312,6 +1297,7 @@ export function decryptBytes(
     }
 
     if (!constantTimeEqual(authTag, expectedTag)) {
+      result.fill(0);
       throw new Error('Authentication tag verification failed');
     }
   } else {

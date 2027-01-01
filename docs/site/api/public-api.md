@@ -18,7 +18,7 @@ tag: [API, TypeScript, Java]
 
 | 发布单元 | 公共边界 | 非公共路径 |
 |:--|:--|:--|
-| `gmkitx` | `package.json#exports` 开放的 `gmkitx`、`gmkitx/gm`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 与 `gmkitx/package.json` | `src/*`、`dist/chunk-*` 深度导入 |
+| `gmkitx` | `package.json#exports` 开放的 `gmkitx`、`gmkitx/gm`、`gmkitx/hash`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 与 `gmkitx/package.json` | `src/*`、`dist/chunk-*` 深度导入 |
 | `cn.gmkit:gmkit` | 发布 JAR 中 `cn.gmkit` 下的 public 类型和成员 | package-private 实现、测试源码 |
 | `cn.gmkit:gmkit-sm9` | 发布 JAR 中 `cn.gmkit.sm9` 的 public 类型和成员 | Java 后端、原生库桥接与加载器等内部实现 |
 | `cn.gmkit:gmkit-message`（源码版） | `cn.gmkit.message` 的 public 类型和成员 | ASN.1 内部编解码器、测试源码 |
@@ -33,11 +33,12 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 
 | 能力 | 命名空间 | 推荐顶层函数 |
 |:--|:--|:--|
-| SM2 | `sm2` | `sm2GenerateKeyPair`, `sm2GetPublicKeyFromPrivateKey`, `sm2CompressPublicKey`, `sm2DecompressPublicKey`, `sm2Encrypt`, `sm2Decrypt`, `sm2DecryptBytes`, `sm2Sign`, `sm2Verify`, `sm2KeyExchange` |
-| SM3 | `sm3` | `sm3Digest`, `sm3Hmac` |
-| SM4 | `sm4` | `sm4Encrypt`, `sm4Decrypt`, `sm4DecryptBytes` |
-| ZUC | `zuc` | `zucEncrypt`, `zucDecrypt`, `zucDecryptBytes`, `zucKeystream`, `zucKeystreamWords`, `zucGenerateKeystream`, `eea3`, `eea3Encrypt`, `eia3` |
-| SHA | `sha` | `sha1`, `sha256`, `sha384`, `sha512`, `hmacSha256`, `hmacSha384`, `hmacSha512` |
+| SM2 | `sm2` | `sm2GenerateKeyPair`, `sm2GenerateKeyPairBytes`, `sm2GetPublicKeyFromPrivateKey`, `sm2GetPublicKeyFromPrivateKeyBytes`, `sm2CompressPublicKey`, `sm2DecompressPublicKey`, `sm2Encrypt`, `sm2EncryptBytes`, `sm2Decrypt`, `sm2DecryptBytes`, `sm2CiphertextToDer`, `sm2CiphertextFromDer`, `sm2Sign`, `sm2SignBytes`, `sm2Verify`, `sm2KeyExchange`, `sm2Sm4HybridEncrypt`, `sm2Sm4HybridDecrypt`, `sm2Sm4HybridDecryptBytes` |
+| SM3 | `sm3` | `sm3Digest`, `sm3DigestBytes`, `sm3Hmac`, `sm3HmacBytes` |
+| SM4 | `sm4` | `sm4Encrypt`, `sm4EncryptBytes`, `sm4Decrypt`, `sm4DecryptBytes` |
+| ZUC | `zuc` | `zucEncrypt`, `zucEncryptBytes`, `zucDecrypt`, `zucDecryptBytes`, `zucKeystream`, `zucKeystreamBytes`, `zucKeystreamWords`, `zucGenerateKeystream`, `eea3`, `eea3Encrypt`, `eia3` |
+| SHA | `sha` | `sha1`, `sha256`, `sha256Bytes`, `sha256BytesAsync`, `sha384`, `sha384Bytes`, `sha384BytesAsync`, `sha512`, `sha512Bytes`, `sha512BytesAsync`, `hmacSha256`, `hmacSha256Bytes`, `hmacSha256BytesAsync`, `hmacSha384`, `hmacSha384Bytes`, `hmacSha384BytesAsync`, `hmacSha512`, `hmacSha512Bytes`, `hmacSha512BytesAsync` |
+| 统一字节哈希 | `hash` | `sm3DigestBytes`, `sm3HmacBytes`, `sha256Bytes`, `sha256BytesAsync`, `sha384Bytes`, `sha384BytesAsync`, `sha512Bytes`, `sha512BytesAsync`, `hmacSha256Bytes`, `hmacSha256BytesAsync`, `hmacSha384Bytes`, `hmacSha384BytesAsync`, `hmacSha512Bytes`, `hmacSha512BytesAsync`, `sha3_256`, `sha3_384`, `sha3_512`, `shake128`, `shake256`, `hmacSha3_256`, `hmacSha3_384`, `hmacSha3_512` |
 | 256 位 AEAD | `aead` | `aesGcmGenerateKey`, `aesGcmGenerateNonce`, `aesGcmSeal`, `aesGcmOpen`, `aesGcmSealAsync`, `aesGcmOpenAsync`, `aesGcmEncrypt`, `aesGcmDecrypt`, `aes256GcmSeal`, `aes256GcmOpen`, `aes256GcmSealAsync`, `aes256GcmOpenAsync`, `aes256GcmEncrypt`, `aes256GcmDecrypt`, `chacha20Poly1305GenerateKey`, `chacha20Poly1305GenerateNonce`, `chacha20Poly1305Seal`, `chacha20Poly1305Open`, `chacha20Poly1305SealAsync`, `chacha20Poly1305OpenAsync`, `chacha20Poly1305Encrypt`, `chacha20Poly1305Decrypt`, `xchacha20Poly1305GenerateKey`, `xchacha20Poly1305GenerateNonce`, `xchacha20Poly1305Seal`, `xchacha20Poly1305Open`, `xchacha20Poly1305SealAsync`, `xchacha20Poly1305OpenAsync`, `xchacha20Poly1305Encrypt`, `xchacha20Poly1305Decrypt` |
 | SHA-3 与 KDF | `kdf` | `sha3_256`, `sha3_384`, `sha3_512`, `shake128`, `shake256`, `hmacSha3_256`, `hmacSha3_384`, `hmacSha3_512`, `hkdfExtract`, `hkdfExpand`, `hkdf`, `hkdfAsync`, `pbkdf2`, `pbkdf2Async`, `argon2id`, `argon2idAsync` |
 | 后量子与 X25519 | `pqc` | `x25519Keygen`, `x25519PublicFromPrivate`, `x25519SharedSecret`, `x25519SharedSecretAsync`, `mlKem768Keygen`, `mlKem768Encapsulate`, `mlKem768Decapsulate`, `mlKem768EncapsulateAsync`, `mlKem768DecapsulateAsync`, `mlKem1024Keygen`, `mlKem1024Encapsulate`, `mlKem1024Decapsulate`, `mlKem1024EncapsulateAsync`, `mlKem1024DecapsulateAsync`, `mlDsa65Keygen`, `mlDsa65Sign`, `mlDsa65Verify`, `mlDsa65VerifyAsync`, `mlDsa87Keygen`, `mlDsa87Sign`, `mlDsa87Verify`, `mlDsa87VerifyAsync` |
@@ -49,9 +50,9 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 
 | 能力 | 类 / 状态 | 类型 |
 |:--|:--|:--|
-| SM2 | `SM2` | `KeyPair`, `SignOptions`, `VerifyOptions`, `SM2CurveParams`, `SM2KeyExchangeParams`, `SM2KeyExchangeResult`, `SM2EncryptOptions`, `SM2DecryptOptions`, `SM2SignatureFormat`, `SM2SignatureInputFormat` |
-| SM3 | `SM3` | `SM3Options` |
-| SM4 | `SM4` | `SM4Options`, `SM4DecryptOptions`, `SM4CipherResult`, `SM4GCMResult`, `SM4CCMResult`, `SM4AEADResult` |
+| SM2 | `SM2`, `SM2Sm4Hybrid` | `KeyPair`, `SM2ByteKeyPair`, `SignOptions`, `VerifyOptions`, `SM2CurveParams`, `SM2KeyExchangeParams`, `SM2KeyExchangeResult`, `SM2EncryptOptions`, `SM2DecryptOptions`, `SM2SignatureFormat`, `SM2SignatureInputFormat`, `SM2Sm4HybridMode`, `SM2Sm4HybridOptions`, `SM2Sm4HybridPayload` |
+| SM3 | `SM3`, `SM3HashState` | `SM3Options` |
+| SM4 | `SM4` | `SM4Options`, `SM4DecryptOptions`, `SM4CipherResult`, `SM4BytesCipherResult`, `SM4GCMResult`, `SM4CCMResult`, `SM4AEADResult` |
 | ZUC | `ZUC`, `ZUCState` | `ZUCOptions`, `ZUCDecryptOptions` |
 | SHA | `SHA1`, `SHA256`, `SHA384`, `SHA512` | `SHAOptions` |
 | 现代与后量子 | `AEAD_TAG_LENGTH`, `AEAD_NONCE_LENGTH`, `XCHACHA20_NONCE_LENGTH`, `AEAD_KEY_256_LENGTH`, `ML_KEM_768_SIZES`, `ML_KEM_1024_SIZES`, `ML_DSA_65_SIZES`, `ML_DSA_87_SIZES`, `X25519_KEY_LENGTH`, `SM2_MLKEM768_SIZES`, `X25519_MLKEM768_SIZES` | `AeadDetachedResult`, `KdfHashAlgorithm`, `Argon2idOptions`, `ByteKeyPair`, `KemEncapsulation`, `MlDsaSignOptions`, `MlDsaVerifyOptions`, `HybridSealSuite`, `HybridSealOptions`, `HybridKemDeterministicSeed` |

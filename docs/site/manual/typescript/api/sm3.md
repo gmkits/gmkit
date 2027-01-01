@@ -22,7 +22,7 @@ SM3 把任意长度消息映射为固定 256 bit（32 字节）摘要。`gmkitx`
 摘要只能判断内容是否一致，不能证明消息来自谁。需要共享密钥认证时使用 HMAC-SM3；需要数字签名时使用 SM2。
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.10.3` 说明。字符串消息与字符串 HMAC key 均按 UTF-8 编码，不会自动解释为 Hex。
+以下签名和默认值按 `gmkitx 0.11.0` 说明。字符串消息与字符串 HMAC key 均按 UTF-8 编码，不会自动解释为 Hex。在默认 `'auto'` 后端模式下，Node 18~24+ 会优先委托 OpenSSL 3 原生 `sm3` 执行一次性摘要、增量状态与 HMAC。
 :::
 
 ::: tip 先运行完整案例
@@ -36,11 +36,14 @@ SM3 把任意长度消息映射为固定 256 bit（32 字节）摘要。`gmkitx`
 import {
   OutputFormat,
   SM3,
+  SM3HashState,
   constantTimeEqual,
   hexToBytes,
   sm3,
   sm3Digest,
+  sm3DigestBytes,
   sm3Hmac,
+  sm3HmacBytes,
 } from 'gmkitx';
 
 import type { SM3Options } from 'gmkitx';
@@ -50,10 +53,10 @@ import type { SM3Options } from 'gmkitx';
 
 | 使用方式 | 入口 | 适用场景 | 调用后的状态 |
 |:--|:--|:--|:--|
-| 一次性摘要 | `sm3Digest` / `sm3.digest` | 已经拿到整段消息 | 不保存状态 |
-| 一次性 HMAC | `sm3Hmac` / `sm3.hmac` | 已经拿到完整 key 和消息 | 不保存状态 |
-| 增量封装 | `new SM3()` | 分块读取文件、网络流或大消息 | `digest()` 后自动清空消息状态 |
-| 低层增量状态 | `new sm3.SM3HashState()` | 需要直接取得 32 字节摘要 | `digestBytes()` 后保持完成状态，必须手动 `reset()` |
+| 一次性摘要 | `sm3Digest` / `sm3DigestBytes` / `sm3.digest` / `sm3.digestBytes` | 已经拿到整段消息 | 不保存状态 |
+| 一次性 HMAC | `sm3Hmac` / `sm3HmacBytes` / `sm3.hmac` / `sm3.hmacBytes` | 已经拿到完整 key 和消息 | 不保存状态 |
+| 增量封装 | `new SM3()` | 分块读取文件、网络流或大消息 | `digest()` / `digestBytes()` 后自动清空消息状态 |
+| 低层增量状态 | `new SM3HashState()` / `new sm3.SM3HashState()` | 需要手动控制生命周期的 32 字节流式状态 | `digestBytes()` 后保持完成状态，必须手动 `reset()` |
 
 </ApiTable>
 
@@ -88,6 +91,10 @@ sm3Digest(
   data: string | Uint8Array,
   options?: SM3Options,
 ): string
+
+sm3DigestBytes(
+  data: string | Uint8Array,
+): Uint8Array
 ```
 
 | 参数 | 必填 | 默认值 | 说明 |
@@ -134,6 +141,11 @@ sm3Hmac(
   data: string | Uint8Array,
   options?: SM3Options,
 ): string
+
+sm3HmacBytes(
+  key: string | Uint8Array,
+  data: string | Uint8Array,
+): Uint8Array
 ```
 
 HMAC-SM3 用共享密钥认证消息内容。key 超过 64 字节时会先做一次 SM3；较短 key 会按 HMAC 规则补齐到 64 字节。API 接受空 key，但业务协议不应使用低熵、可猜测或空密钥。
@@ -194,14 +206,24 @@ SM3.digest(
   options?: SM3Options,
 ): string
 
+SM3.digestBytes(
+  data: string | Uint8Array,
+): Uint8Array
+
 SM3.hmac(
   key: string | Uint8Array,
   data: string | Uint8Array,
   options?: SM3Options,
 ): string
 
+SM3.hmacBytes(
+  key: string | Uint8Array,
+  data: string | Uint8Array,
+): Uint8Array
+
 update(data: string | Uint8Array): this
 digest(options?: SM3Options): string
+digestBytes(): Uint8Array
 reset(): this
 setOutputFormat(format: 'hex' | 'base64'): void
 getOutputFormat(): 'hex' | 'base64'
@@ -261,7 +283,7 @@ if (hasher.update('abc').digest() !== sm3Digest('abc')) {
 
 ## 低层 `SM3HashState`
 
-`SM3HashState` 通过 `sm3` 命名空间公开，不是根级具名导出。一般业务使用 `SM3` 类即可；需要直接取得原始 32 字节摘要时才使用低层状态。
+`SM3HashState` 同时从根入口 `gmkitx`、`gmkitx/gm`、`gmkitx/hash` 及 `sm3` 命名空间公开。一般业务使用 `SM3` 类即可（`new SM3().update(...).digestBytes()` 会自动重置）；需要显式锁定完成状态时使用 `SM3HashState`。
 
 <!-- code-reference -->
 ```ts
@@ -325,8 +347,8 @@ if (Array.from(reused, (value) => value.toString(16).padStart(2, '0')).join('')
 
 ## 本页覆盖的公共 API
 
-- 根导出：`sm3Digest`、`sm3Hmac`、`SM3`、`SM3Options`。
-- 命名空间成员：`sm3.digest`、`sm3.hmac`、`sm3.SM3`、`sm3.SM3HashState` 和兼容名称 `sm3.sm3Digest`。
+- 根导出：`sm3Digest`、`sm3DigestBytes`、`sm3Hmac`、`sm3HmacBytes`、`SM3`、`SM3HashState`、`SM3Options`。
+- 命名空间成员：`sm3.digest`、`sm3.digestBytes`、`sm3.hmac`、`sm3.hmacBytes`、`sm3.SM3`、`sm3.SM3HashState` 和兼容名称 `sm3.sm3Digest`。
 - 弃用根别名：`digest`、`hmac`。
 
 ## 可执行案例

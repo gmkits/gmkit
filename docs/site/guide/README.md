@@ -16,7 +16,7 @@ tag:
 
 # 开始使用
 
-按项目语言安装 `gmkitx 0.10.3` 或 GMKit Java `0.11.0`，再用同一个 SM3 摘要检查结果。浏览器和 Java 服务一起接入时，可以直接对照[跨语言协议示例](/manual/interoperability.html)。
+按项目语言安装 `gmkitx 0.11.0` 或 GMKit Java `0.11.0`，再用同一个 SM3 摘要检查结果。浏览器和 Java 服务一起接入时，可以直接对照[跨语言协议示例](/manual/interoperability.html)。
 
 <div class="quickstart-grid">
   <article class="quickstart-card">

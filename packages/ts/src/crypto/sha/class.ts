@@ -4,6 +4,8 @@
 
 import { sha256 as nobleSha256, sha384 as nobleSha384, sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
 import { sha1 as nobleSha1 } from '@noble/hashes/legacy.js';
+import { getNodeCrypto, nodeSupportsSha2 } from '../../core/runtime-crypto';
+import { sha256Bytes, sha384Bytes, sha512Bytes } from './index';
 import { normalizeInput, bytesToHex, bytesToBase64 } from '../../core/utils';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';
 
@@ -16,13 +18,21 @@ import { OutputFormat, type OutputFormatType } from '../../types/constants';
 abstract class SHABase {
   /** 底层哈希器实例 */
   protected hasher: any;
+  /** Node OpenSSL 原生增量哈希器（auto 模式下对 SHA-2 启用） */
+  protected nodeHasher: any | null = null;
   /** 输出格式（hex 或 base64） */
   protected outputFormat: OutputFormatType;
 
-  protected constructor(hasher: any, outputFormat: OutputFormatType = OutputFormat.HEX) {
+  protected constructor(hasher: any, outputFormat: OutputFormatType = OutputFormat.HEX, nodeAlg?: 'sha256' | 'sha384' | 'sha512') {
     assertOutputFormat(outputFormat);
-    this.hasher = hasher.create();
     this.outputFormat = outputFormat;
+    if (nodeAlg && nodeSupportsSha2()) {
+      this.nodeHasher = getNodeCrypto().createHash(nodeAlg);
+      this.hasher = null;
+    } else {
+      this.hasher = hasher.create();
+      this.nodeHasher = null;
+    }
   }
 
   /**
@@ -32,8 +42,28 @@ abstract class SHABase {
    */
   update(data: string | Uint8Array): this {
     const bytes = normalizeInput(data);
-    this.hasher.update(bytes);
+    if (this.nodeHasher) {
+      this.nodeHasher.update(bytes);
+    } else {
+      this.hasher.update(bytes);
+    }
     return this;
+  }
+
+  /**
+   * 完成哈希计算并返回原始字节摘要（调用后自动重置内部状态以供复用）。
+   * @returns 原始哈希摘要字节
+   * @throws 底层输入状态无效时抛出错误
+   */
+  digestBytes(): Uint8Array {
+    let hash: Uint8Array;
+    if (this.nodeHasher) {
+      hash = new Uint8Array(this.nodeHasher.digest());
+    } else {
+      hash = this.hasher.digest();
+    }
+    this.reset();
+    return hash;
   }
 
   /**
@@ -43,9 +73,7 @@ abstract class SHABase {
    * @throws 底层输入状态无效或输出编码配置无效时抛出错误
    */
   digest(): string {
-    const hash = this.hasher.digest();
-    // noble 的 digest() 会销毁当前实例；立即重建以兑现本类可复用的 API 约定。
-    this.hasher = this.getHasherConstructor().create();
+    const hash = this.digestBytes();
     return this.outputFormat === OutputFormat.BASE64 ? bytesToBase64(hash) : bytesToHex(hash);
   }
 
@@ -54,8 +82,19 @@ abstract class SHABase {
    * @returns 当前实例（支持链式调用）
    */
   reset(): this {
-    this.hasher = this.getHasherConstructor().create();
+    const nodeAlg = this.getNodeAlgorithmName();
+    if (nodeAlg && nodeSupportsSha2()) {
+      this.nodeHasher = getNodeCrypto().createHash(nodeAlg);
+      this.hasher = null;
+    } else {
+      this.hasher = this.getHasherConstructor().create();
+      this.nodeHasher = null;
+    }
     return this;
+  }
+
+  protected getNodeAlgorithmName(): 'sha256' | 'sha384' | 'sha512' | null {
+    return null;
   }
 
   /**
@@ -110,11 +149,15 @@ export class SHA256 extends SHABase {
    * @param outputFormat - 输出格式（默认 hex）
    */
   constructor(outputFormat?: OutputFormatType) {
-    super(nobleSha256, outputFormat);
+    super(nobleSha256, outputFormat, 'sha256');
   }
 
   protected getHasherConstructor(): any {
     return nobleSha256;
+  }
+
+  protected override getNodeAlgorithmName(): 'sha256' {
+    return 'sha256';
   }
 
   /**
@@ -126,8 +169,7 @@ export class SHA256 extends SHABase {
    */
   static digest(data: string | Uint8Array, outputFormat: OutputFormatType = OutputFormat.HEX): string {
     assertOutputFormat(outputFormat);
-    const bytes = normalizeInput(data);
-    const hash = nobleSha256(bytes);
+    const hash = sha256Bytes(data);
     return outputFormat === OutputFormat.BASE64 ? bytesToBase64(hash) : bytesToHex(hash);
   }
 }
@@ -143,11 +185,15 @@ export class SHA384 extends SHABase {
    * @param outputFormat - 输出格式（默认 hex）
    */
   constructor(outputFormat?: OutputFormatType) {
-    super(nobleSha384, outputFormat);
+    super(nobleSha384, outputFormat, 'sha384');
   }
 
   protected getHasherConstructor(): any {
     return nobleSha384;
+  }
+
+  protected override getNodeAlgorithmName(): 'sha384' {
+    return 'sha384';
   }
 
   /**
@@ -159,8 +205,7 @@ export class SHA384 extends SHABase {
    */
   static digest(data: string | Uint8Array, outputFormat: OutputFormatType = OutputFormat.HEX): string {
     assertOutputFormat(outputFormat);
-    const bytes = normalizeInput(data);
-    const hash = nobleSha384(bytes);
+    const hash = sha384Bytes(data);
     return outputFormat === OutputFormat.BASE64 ? bytesToBase64(hash) : bytesToHex(hash);
   }
 }
@@ -176,11 +221,15 @@ export class SHA512 extends SHABase {
    * @param outputFormat - 输出格式（默认 hex）
    */
   constructor(outputFormat?: OutputFormatType) {
-    super(nobleSha512, outputFormat);
+    super(nobleSha512, outputFormat, 'sha512');
   }
 
   protected getHasherConstructor(): any {
     return nobleSha512;
+  }
+
+  protected override getNodeAlgorithmName(): 'sha512' {
+    return 'sha512';
   }
 
   /**
@@ -192,8 +241,7 @@ export class SHA512 extends SHABase {
    */
   static digest(data: string | Uint8Array, outputFormat: OutputFormatType = OutputFormat.HEX): string {
     assertOutputFormat(outputFormat);
-    const bytes = normalizeInput(data);
-    const hash = nobleSha512(bytes);
+    const hash = sha512Bytes(data);
     return outputFormat === OutputFormat.BASE64 ? bytesToBase64(hash) : bytesToHex(hash);
   }
 }

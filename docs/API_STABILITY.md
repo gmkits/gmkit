@@ -6,7 +6,7 @@ GMKit 当前处于 `0.10.x` 向 `1.0.0` 过渡的收敛阶段：`0.10.3` 起新�
 
 | 级别 | 定义 | 变更要求 |
 |:--|:--|:--|
-| 稳定候选（`1.0-ready`） | `0.10.3` 起交付的 Bytes-First 模块（TS `gmkitx/{gm,aead,kdf,pqc,hybrid}`，Java `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`） | 保持二进制输入输出契约稳定，直通 `1.0.0` |
+| 稳定候选（`1.0-ready`） | `0.10.3` 起交付的 Bytes-First 模块（TS `gmkitx/{gm,hash,aead,kdf,pqc,hybrid}`，Java `cn.gmkit.{aead,hash,kdf,pqc,hybrid}`） | 保持二进制输入输出契约稳定，直通 `1.0.0` |
 | 公开兼容（`0.x`） | `gmkitx` 根入口与 `cn.gmkit.{sm2,sm3,sm4,zuc,core,sm9}` 现有公开 API | `0.10.x` / `0.11.x` 周期内保持调用兼容；`1.0.0` 破坏性收口前必须提供替代项与迁移说明 |
 | 弃用（Deprecated） | 仍可编译和运行，但已标记 `@deprecated` / `@Deprecated` 的历史入口 | 在 `1.0.0` 移除，新代码禁止继续接入 |
 | 内部（Internal） | 未从 `package.json#exports` 或 Java 公共类暴露的包内支持类型与测试辅助类 | 可随实现调整，不提供兼容承诺 |
@@ -18,7 +18,8 @@ TypeScript 与 Java 独立发布，但通过 `vectors/interop.json` 共享跨语
 `packages/ts/package.json#exports` 开放以下公共导入路径：
 
 - `gmkitx`：聚合根入口（含国密与现代密码命名空间）
-- `gmkitx/gm`：国密算法子路径（`sm2`、`sm3`、`sm4`、`zuc`）
+- `gmkitx/gm`：国密算法子路径（`sm2`、`sm3`、`sm4`、`zuc` 及 `SM2Sm4Hybrid`）
+- `gmkitx/hash`：统一字节级哈希、可扩展输出函数（XOF）与 HMAC（`SM3`、`SHA-2`、`SHA-3`、`SHAKE`）
 - `gmkitx/aead`：256 位现代认证加密（`AES-GCM`、`ChaCha20-Poly1305`、`XChaCha20-Poly1305`）
 - `gmkitx/kdf`：`SHA-3` / `SHAKE` 与密钥派生（`HKDF`、`PBKDF2`、`Argon2id`）
 - `gmkitx/pqc`：后量子密码与椭圆曲线密钥协商（`ML-KEM-768/1024`、`ML-DSA-65/87`、`X25519`）

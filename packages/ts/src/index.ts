@@ -20,6 +20,7 @@ import * as sm3Functions from './crypto/sm3';
 import * as sm4Functions from './crypto/sm4';
 import * as zucFunctions from './crypto/zuc';
 import * as shaFunctions from './crypto/sha';
+import * as hashFunctions from './crypto/hash';
 import * as aeadFunctions from './crypto/aead';
 import * as kdfFunctions from './crypto/kdf';
 import * as pqcFunctions from './crypto/pqc';
@@ -92,6 +93,14 @@ export const sha = {
 };
 
 /**
+ * 统一字节级（Bytes-First）哈希、可扩展输出函数（XOF）与 HMAC 命名空间（对应 `gmkitx/hash` 与 Java `cn.gmkit.hash`）。
+ * @namespace
+ */
+export const hash = {
+  ...hashFunctions,
+};
+
+/**
  * 现代 256 位认证加密（AEAD）模块命名空间（Bytes-First，宿主原生优先）。
  * 包含 AES-GCM、ChaCha20-Poly1305、XChaCha20-Poly1305 的同步与 WebCrypto 异步接口。
  * @namespace
@@ -131,20 +140,32 @@ export const hybrid = {
 // 优先使用带算法前缀的顶层函数，便于直接识别归属算法。
 /** 生成 SM2 密钥对；参数、编码、返回值和异常与 `sm2.generateKeyPair` 相同。 */
 export const sm2GenerateKeyPair = sm2Functions.generateKeyPair;
+/** 生成 SM2 原始字节密钥对；行为与 `sm2.generateKeyPairBytes` 相同。 */
+export const sm2GenerateKeyPairBytes = sm2Functions.generateKeyPairBytes;
 /** 从 32 字节 SM2 私钥派生公钥；行为与 `sm2.getPublicKeyFromPrivateKey` 相同。 */
 export const sm2GetPublicKeyFromPrivateKey = sm2Functions.getPublicKeyFromPrivateKey;
+/** 从 32 字节 SM2 私钥派生原始公钥字节；行为与 `sm2.getPublicKeyFromPrivateKeyBytes` 相同。 */
+export const sm2GetPublicKeyFromPrivateKeyBytes = sm2Functions.getPublicKeyFromPrivateKeyBytes;
 /** 将 SM2 公钥转换为 33 字节压缩点编码；行为与 `sm2.compressPublicKey` 相同。 */
 export const sm2CompressPublicKey = sm2Functions.compressPublicKey;
 /** 将 SM2 压缩公钥转换为 65 字节非压缩点编码；行为与 `sm2.decompressPublicKey` 相同。 */
 export const sm2DecompressPublicKey = sm2Functions.decompressPublicKey;
 /** 使用 SM2 公钥加密；密文排列、输出编码和异常与 `sm2.encrypt` 相同。 */
 export const sm2Encrypt = sm2Functions.encrypt;
+/** 使用 SM2 公钥加密并返回原始密文字节；行为与 `sm2.encryptBytes` 相同。 */
+export const sm2EncryptBytes = sm2Functions.encryptBytes;
 /** 使用 SM2 私钥解密为 UTF-8 文本；二进制明文应使用 {@link sm2DecryptBytes}。 */
 export const sm2Decrypt = sm2Functions.decrypt;
 /** 使用 SM2 私钥解密并返回原始字节；行为与 `sm2.decryptBytes` 相同。 */
 export const sm2DecryptBytes = sm2Functions.decryptBytes;
+/** 将原始 SM2 密文转换为 `GM/T 0009-2023` §7.2 标准 ASN.1 DER 序列字节。 */
+export const sm2CiphertextToDer = sm2Functions.ciphertextToDer;
+/** 将标准 ASN.1 DER `SM2Cipher` 序列字节解码为原始 SM2 密文字节。 */
+export const sm2CiphertextFromDer = sm2Functions.ciphertextFromDer;
 /** 生成 SM2 签名；用户标识、签名格式和异常与 `sm2.sign` 相同。 */
 export const sm2Sign = sm2Functions.sign;
+/** 生成 SM2 原始签名字节（64 字节 `r||s` 或 DER 字节）；行为与 `sm2.signBytes` 相同。 */
+export const sm2SignBytes = sm2Functions.signBytes;
 /** 验证 SM2 签名；用户标识和输入格式必须与签名端一致。 */
 export const sm2Verify = sm2Functions.verify;
 /** 执行 SM2 密钥交换；参与方角色、用户标识和派生长度见 `SM2KeyExchangeParams`。 */
@@ -152,11 +173,17 @@ export const sm2KeyExchange = sm2Functions.keyExchange;
 
 /** 计算 SM3 摘要；字符串按 UTF-8 编码，默认返回小写十六进制。 */
 export const sm3Digest = sm3Functions.digest;
+/** 计算 SM3 摘要并返回原始 32 字节输出。 */
+export const sm3DigestBytes = sm3Functions.digestBytes;
 /** 计算 HMAC-SM3；key 与消息字符串均按 UTF-8 编码。 */
 export const sm3Hmac = sm3Functions.hmac;
+/** 计算 HMAC-SM3 并返回原始 32 字节输出。 */
+export const sm3HmacBytes = sm3Functions.hmacBytes;
 
 /** 使用 SM4 加密；key、IV/nonce、mode、padding 与 AEAD 约束见 `SM4Options`。 */
 export const sm4Encrypt = sm4Functions.encrypt;
+/** 使用 SM4 加密并返回原始密文与标签字节。 */
+export const sm4EncryptBytes = sm4Functions.encryptBytes;
 /** 使用 SM4 解密为 UTF-8 文本；二进制明文应使用 {@link sm4DecryptBytes}。 */
 export const sm4Decrypt = sm4Functions.decrypt;
 /** 使用 SM4 解密并返回原始字节；AEAD 模式会先校验认证标签。 */
@@ -164,12 +191,16 @@ export const sm4DecryptBytes = sm4Functions.decryptBytes;
 
 /** 使用 ZUC-128 流密码加密；key 与 IV 必须各为 16 字节。 */
 export const zucEncrypt = zucFunctions.encrypt;
+/** 使用 ZUC-128 流密码加密并返回原始密文字节。 */
+export const zucEncryptBytes = zucFunctions.encryptBytes;
 /** 使用 ZUC-128 解密为 UTF-8 文本；二进制明文应使用 {@link zucDecryptBytes}。 */
 export const zucDecrypt = zucFunctions.decrypt;
 /** 使用 ZUC-128 解密并返回原始字节。 */
 export const zucDecryptBytes = zucFunctions.decryptBytes;
 /** 生成指定字节数的 ZUC 密钥流并返回小写 Hex 字符串。 */
 export const zucKeystream = zucFunctions.getKeystream;
+/** 生成指定字节数的 ZUC 原始密钥流字节。 */
+export const zucKeystreamBytes = zucFunctions.getKeystreamBytes;
 /** 生成指定数量的 32 位 ZUC 密钥流字，按大端顺序返回 Hex 字符串。 */
 export const zucKeystreamWords = zucFunctions.getKeystreamWords;
 /** 兼容旧版的 EEA3 密钥流入口；`length` 表示需要生成的 bit 数。 */
@@ -183,10 +214,22 @@ export const zucGenerateKeystream = zucFunctions.generateKeystream;
 
 /** 计算 SHA-256；字符串按 UTF-8 编码，默认返回小写十六进制。 */
 export const sha256 = shaFunctions.sha256;
+/** 计算 SHA-256 并返回原始 32 字节摘要。 */
+export const sha256Bytes = shaFunctions.sha256Bytes;
+/** 异步计算 SHA-256 原始 32 字节摘要（WebCrypto 优先）。 */
+export const sha256BytesAsync = shaFunctions.sha256BytesAsync;
 /** 计算 SHA-384；字符串按 UTF-8 编码，默认返回小写十六进制。 */
 export const sha384 = shaFunctions.sha384;
+/** 计算 SHA-384 并返回原始 48 字节摘要。 */
+export const sha384Bytes = shaFunctions.sha384Bytes;
+/** 异步计算 SHA-384 原始 48 字节摘要（WebCrypto 优先）。 */
+export const sha384BytesAsync = shaFunctions.sha384BytesAsync;
 /** 计算 SHA-512；字符串按 UTF-8 编码，默认返回小写十六进制。 */
 export const sha512 = shaFunctions.sha512;
+/** 计算 SHA-512 并返回原始 64 字节摘要。 */
+export const sha512Bytes = shaFunctions.sha512Bytes;
+/** 异步计算 SHA-512 原始 64 字节摘要（WebCrypto 优先）。 */
+export const sha512BytesAsync = shaFunctions.sha512BytesAsync;
 /**
  * 计算 SHA-1，仅用于核对无法立即迁移的旧协议。
  * @deprecated 新协议请使用 {@link sha256} 或更高版本。
@@ -194,10 +237,22 @@ export const sha512 = shaFunctions.sha512;
 export const sha1 = shaFunctions.sha1;
 /** 计算 HMAC-SHA-256；key 与消息字符串均按 UTF-8 编码。 */
 export const hmacSha256 = shaFunctions.hmacSha256;
+/** 计算 HMAC-SHA-256 并返回原始 32 字节输出。 */
+export const hmacSha256Bytes = shaFunctions.hmacSha256Bytes;
+/** 异步计算 HMAC-SHA-256 原始 32 字节输出（WebCrypto 优先）。 */
+export const hmacSha256BytesAsync = shaFunctions.hmacSha256BytesAsync;
 /** 计算 HMAC-SHA-384；key 与消息字符串均按 UTF-8 编码。 */
 export const hmacSha384 = shaFunctions.hmacSha384;
+/** 计算 HMAC-SHA-384 并返回原始 48 字节输出。 */
+export const hmacSha384Bytes = shaFunctions.hmacSha384Bytes;
+/** 异步计算 HMAC-SHA-384 原始 48 字节输出（WebCrypto 优先）。 */
+export const hmacSha384BytesAsync = shaFunctions.hmacSha384BytesAsync;
 /** 计算 HMAC-SHA-512；key 与消息字符串均按 UTF-8 编码。 */
 export const hmacSha512 = shaFunctions.hmacSha512;
+/** 计算 HMAC-SHA-512 并返回原始 64 字节输出。 */
+export const hmacSha512Bytes = shaFunctions.hmacSha512Bytes;
+/** 异步计算 HMAC-SHA-512 原始 64 字节输出（WebCrypto 优先）。 */
+export const hmacSha512BytesAsync = shaFunctions.hmacSha512BytesAsync;
 
 // ============================================================================
 // 弃用别名（无算法前缀的旧名）
@@ -263,6 +318,7 @@ export const hmac = sm3Hmac;
 
 export type {
   KeyPair,
+  SM2ByteKeyPair,
   SignOptions,
   VerifyOptions,
   SM2CurveParams,
@@ -276,7 +332,7 @@ export type {
 
 export { SM2 } from './crypto/sm2/class';
 
-export type { SM3Options } from './crypto/sm3';
+export { SM3HashState, type SM3Options } from './crypto/sm3';
 
 export { SM3 } from './crypto/sm3/class';
 
@@ -284,12 +340,23 @@ export type {
   SM4Options,
   SM4DecryptOptions,
   SM4CipherResult,
+  SM4BytesCipherResult,
   SM4GCMResult,
   SM4CCMResult,
   SM4AEADResult,
 } from './crypto/sm4';
 
 export { SM4 } from './crypto/sm4/class';
+
+export {
+  SM2Sm4Hybrid,
+  sm2Sm4HybridEncrypt,
+  sm2Sm4HybridDecrypt,
+  sm2Sm4HybridDecryptBytes,
+  type SM2Sm4HybridMode,
+  type SM2Sm4HybridOptions,
+  type SM2Sm4HybridPayload,
+} from './crypto/sm2-sm4-hybrid';
 
 export { ZUCState } from './crypto/zuc';
 export type { ZUCOptions, ZUCDecryptOptions } from './crypto/zuc';
@@ -509,6 +576,8 @@ export default {
   zuc,
   /** SHA 与 HMAC API 命名空间。 */
   sha,
+  /** 统一字节级哈希、XOF 与 HMAC 命名空间。 */
+  hash,
   /** 现代 256 位 AEAD 命名空间。 */
   aead,
   /** SHA-3 / SHAKE 与密钥派生命名空间。 */

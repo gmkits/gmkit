@@ -4,7 +4,11 @@
 
 - Java 独立包 `gmkit-sm9` 支持密钥封装、双向确认的密钥交换、四种 IBE 方案、压缩点和内存 PEM。保留 `0.10.3` 无选项 IBE 写入格式和长度限制。
 - `gmkit-sm9` 标准 JAR 不再内置平台动态库。Java 8+ 默认使用基于 Bouncy Castle 1.87 的 Java 后端，Maven 自动引入 `bcprov-jdk18on`。手动维护类路径的应用需补齐该依赖。Rust 实现独立维护，JNI 和 FFM 供需要原生库的部署选用。
-- TypeScript 保持 `gmkitx 0.10.3`。文档站按包分别展示版本，部署前检查 npm 和 Maven Central 的制品可用性。
+- TypeScript `gmkitx 0.11.0` 原生加速与双端模块对齐：
+  - 在 `configureCryptoBackend('auto')` 默认模式下，Node 18~24+ 自动将 `SM3`（一次性与增量 `SM3` / `SM3HashState` / `HMAC-SM3`）、`SM4`（`ECB`/`CBC`/`CTR`/`CFB`/`OFB` 与 `GCM` 密钥流）及 `SHA-2` 委托给 OpenSSL 3 原生 `node:crypto`，浏览器 `*Async` 摘要与 HMAC 委托给 `WebCrypto` `crypto.subtle`；`SM4-GCM` 全平台替换为零拷贝查表加速 `GHASH`；`getCryptoBackendReport()` 新增 `sm3`、`sm4` 与 `sha2` 后端探测字段。
+  - 新增 `gmkitx/hash` 子路径与根 `hash` 命名空间（对齐 Java `cn.gmkit.hash`），聚合 `SM3`、`SHA-2`（同步与异步）及 `SHA-3`/`SHAKE`/`HMAC-SHA3` 全部原始字节接口。
+  - 新增国密认证混合加密 `sm2Sm4HybridEncrypt`、`sm2Sm4HybridDecrypt`、`sm2Sm4HybridDecryptBytes` 与 `SM2Sm4Hybrid` 类（对齐 Java `cn.gmkit.integration.SM2Sm4Hybrid`），强制要求 `GCM`（固定 16 字节标签）或 `CCM` 模式，在私钥解封前拦截未认证模式降级并在 `finally` 中擦除一次性会话密钥。
+  - 新增 `GM/T 0009-2023` §7.2 标准 ASN.1 DER 密文转换函数 `sm2CiphertextToDer` 与 `sm2CiphertextFromDer`，并补齐 `SM2`、`SM3`、`SM4`、`ZUC` 与 `SHA-2` 对称的 `*Bytes` 原始字节入口。
 
 ## 0.10.3 - 2026-12-31
 
