@@ -15,6 +15,7 @@ export const DEFAULT_PAGES = [
   { id: 'api', category: 'api', path: '/api/', kind: 'vuepress' },
   { id: 'ts-manual', category: 'ts-manual', path: '/manual/typescript/api/sm4.html', kind: 'vuepress', mobileNav: true },
   { id: 'java-manual', category: 'java-manual', path: '/manual/java/api/sm2.html', kind: 'vuepress', mobileNav: true },
+  { id: 'java-message', category: 'java-manual', path: '/manual/java/api/message.html', kind: 'vuepress', mobileNav: true },
   { id: 'typedoc-index', category: 'typedoc', path: '/api/typescript/latest/index.html', kind: 'typedoc' },
   { id: 'typedoc-signature', category: 'typedoc', path: '/api/typescript/latest/functions/sm4.encrypt.html', kind: 'typedoc' },
   { id: 'javadoc-index', category: 'javadoc', path: '/api/java/latest/index.html', kind: 'javadoc' },

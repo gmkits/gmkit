@@ -145,6 +145,7 @@ export default defineUserConfig({
         ['SM4', '/manual/java/api/sm4'],
         ['ZUC', '/manual/java/api/zuc'],
         ['SM9', '/manual/java/api/sm9'],
+        ['国标消息（源码版）', '/manual/java/api/message'],
         ['AEAD', '/manual/java/api/aead'],
         ['SHA-2 与 SHA-3', '/manual/java/api/hash'],
         ['密钥派生', '/manual/java/api/kdf'],

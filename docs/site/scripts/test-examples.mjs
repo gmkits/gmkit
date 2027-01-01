@@ -55,6 +55,19 @@ const examples = [
     cwd: path.join(repoRoot, 'packages', 'java'),
   },
   {
+    name: 'api-java-message',
+    ...mavenExample([
+      '-pl',
+      'gmkit-message',
+      '-am',
+      '-Dgmkit.sm9.backend=pure',
+      '-Dsurefire.failIfNoSpecifiedTests=false',
+      '-Dtest=GmMessageTest',
+      'test',
+    ]),
+    cwd: path.join(repoRoot, 'packages', 'java'),
+  },
+  {
     name: 'manual-java-hybrid',
     ...mavenExample(['-pl', 'gmkit', '-Dtest=ManualJavaHybridTest', 'test']),
     cwd: path.join(repoRoot, 'packages', 'java'),

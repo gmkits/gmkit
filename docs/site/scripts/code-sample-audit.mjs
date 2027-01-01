@@ -59,6 +59,11 @@ function includedRegion(code) {
   return match ? { includePath: match[1], region: match[2] } : null;
 }
 
+// Both the site renderer and the audit pass a canonical, repository-relative path.
+export function isSampleSource(source) {
+  return /^(?:docs\/site\/examples\/node\/[\w-]+\.mjs|packages\/java\/gmkit(?:-sm9|-message)?\/src\/test\/java\/[\w/-]+\.java)$/.test(source);
+}
+
 export function extractRegion(source, region) {
   const lines = source.split(/\r?\n/);
   const start = lines.findIndex((line) => line.includes(`#region ${region}`));

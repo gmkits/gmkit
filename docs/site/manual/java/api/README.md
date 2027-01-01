@@ -57,6 +57,11 @@ GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
     <strong>SM9</strong>
     <small>运行时诊断、身份密钥、签名、IBE、密钥封装与交换、PEM 和资源关闭。</small>
   </a>
+  <a class="doc-path-card" href="./message.html">
+    <span class="doc-path-label">源码版 · 13 个公开类型</span>
+    <strong>SM2 与 SM9 国标消息</strong>
+    <small>DER 编解码、分离签名、数字信封、签封和密钥协商信息。</small>
+  </a>
   <a class="doc-path-card" href="./integration.html">
     <span class="doc-path-label">2 个公开类型</span>
     <strong>SM2 + SM4 内存混合对象</strong>

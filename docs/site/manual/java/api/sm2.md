@@ -369,6 +369,15 @@ String userId();
 
 ## 签名 API
 
+### 原始字节身份（源码版）
+
+与 [国标消息](./message.html) 等协议对接时，若对端直接提供签名者 ID 的原始字节，可在源码版的 `SM2` 实例上调用以下方法。Java `0.11.0` 尚未提供这两个方法。
+
+- `signExact(privateKeyHex, message, signerId)` 以原始 ID 计算 ZA，对消息签名并返回 DER 签名。
+- `verifyExact(publicKeyHex, message, signerId, signature)` 使用相同 ID 和原文验证 DER 签名，返回布尔值。
+
+`signerId` 为非 `null` 的 `byte[]`，长度上限为 8191 字节。空数组表示显式的零长度 ID，仍参与 ZA 计算。字符串入口对空字符串使用默认 ID `1234567812345678`。两种空值的语义不同，联调时需确认双方传入的字节。
+
 ### `SM2` 全部签名重载
 
 <!-- code-reference -->

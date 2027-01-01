@@ -385,11 +385,38 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 
 一旦进入后端的 `sign` 或 `verify` 完成阶段，重用同一对象前先调用 `reset(...)`，验签返回 `false` 也一样。参数、密钥句柄或压缩能力的前置校验失败时保留累计消息，可以改用有效参数重试。每条消息使用独立上下文，避免不同任务交错追加数据。
 
+## 二进制身份（源码版）
+
+[国标消息](./message.html) 中的 SM9 标识含有 `identityData`。直接使用这段非空的原始字节，保留零字节和非 UTF-8 字节。以下接口随源码提供，Java `0.11.0` 尚未包含。
+
+<ApiTable label="SM9 二进制身份接口" min-width="60rem">
+
+| 对象 | 方法 | 用途 |
+|:--|:--|:--|
+| `SM9SignMasterKey`、`SM9EncMasterKey` | `extractKeyForId(identityData)` | 分别派生用户签名私钥或解密私钥 |
+| `SM9SignKey`、`SM9EncKey` | `getIdBytes()` | 返回身份字节副本，字符串入口返回 UTF-8 字节 |
+| `SM9SignKey` | `matchesIdentity(identityData)` | 核实签名私钥与指定身份是否实际匹配，未绑定标签的私钥也可检查 |
+| `SM9Signature` | `verifyForId(signature, masterPublicKey, identityData)` | 验签模式下，使用签名主公钥和指定身份核验已输入的消息 |
+| `SM9EncMasterKey` | `encryptForId(plaintext, identityData, options)` | 按指定选项加密 1 字节至 16 MiB 的原文 |
+| `SM9` | `kemEncapsulateForId(master, identityData, keyLengthBytes, compressed)` | 为指定接收者封装密钥 |
+| `SM9` | `keyExchangeForId(key, peerIdentityData, initiator, keyLengthBytes, confirm, compressed)` | 用对端身份、角色及确认选项创建交换会话 |
+
+</ApiTable>
+
+通过二进制入口创建的私钥，`getId()` 返回 `null`。未绑定身份的旧签名私钥，`getId()` 和 `getIdBytes()` 都返回 `null`。
+
+`SM9SignKey` 和 `SM9EncKey` 均提供以下加密 PEM 接口。
+
+- 内存读写使用 `toEncryptedPemForId(password, expectedId)` 和 `fromEncryptedPemForId(password, pem, identityData)`。
+- 文件读写使用 `exportEncryptedPrivateKeyInfoPemForId(password, file, expectedId)` 和 `importEncryptedPrivateKeyInfoPemForId(password, file, identityData)`。
+
+导出时核对绑定的身份。PEM 中没有身份字段，应用需单独保存身份。导入时传入的标签只建立本地关联。使用签名私钥前可通过 `matchesIdentity` 核实归属。
+
 ## PEM 与身份
 
 - PEM 文件路径和口令必须非空白且不能包含 `\0`；I/O、口令或格式错误抛 `SM9Exception`。API 接受 `String` 路径，不接受 `Path` 重载。
 - 主私钥和用户私钥只提供口令加密 PEM 导出；公开主密钥可独立导出。
-- 用户 ID 使用 Java `String` 的 UTF-8 字节。首尾空格保留，全空白 ID 被拒绝，内嵌 `\0` 作为身份字节参与运算。
+- 字符串入口的用户 ID 使用 Java `String` 的 UTF-8 字节。首尾空格保留，全空白 ID 被拒绝，内嵌 `\0` 作为身份字节参与运算。
 - 文件导入 `importEncryptedPrivateKeyInfoPem` 保留传入的 `id`。签名私钥可传 `null`，解密时必须持有原始非空白身份。
 - 内存导入 `SM9SignKey.fromEncryptedPem(password, pem, id)` 接受 `null`，传入字符串时必须非空白。`SM9EncKey.fromEncryptedPem(password, pem, id)` 始终要求非空白身份。应用应把身份和 PEM 绑定保存。
 - 不要把用户 ID、文件路径或口令自动 trim 后再调用，否则可能改变身份或目标文件。

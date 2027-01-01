@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { runJavaApiDoclet } from './java-api-doclet.mjs';
+import { javaModules, javaSourceRoots, runJavaApiDoclet } from './java-api-doclet.mjs';
+
+test('站点生成与 Doclet 覆盖 Java 父 POM 中所有公开模块和手册映射', async () => {
+  const pom = await readFile(new URL('../../../packages/java/pom.xml', import.meta.url), 'utf8');
+  const modules = Array.from(pom.matchAll(/<module>([^<]+)<\/module>/g), ([, name]) => name.trim())
+    .filter((name) => name !== 'gmkit-bom' && name !== 'gmkit-benchmarks');
+  assert.deepEqual([...javaModules].sort(), modules.sort());
+  const coverage = JSON.parse(await readFile(new URL('../api/manual-coverage.json', import.meta.url), 'utf8'));
+  for (const [index, name] of javaModules.entries()) {
+    const root = javaSourceRoots[index];
+    assert.equal(path.basename(path.resolve(root, '../../..')), name);
+    const sources = Object.values(coverage.java).flat().map((fqcn) =>
+      path.join(root, ...fqcn.split('.')) + '.java');
+    assert.ok(sources.some((file) => existsSync(file)), `${name} 缺少对应的手册源码`);
+  }
+});
 
 test('JDK 21 Doclet 精确区分公共重载、泛型/数组参数、继承文档与同名不同包类型，并拒绝缺文档负例', async () => {
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'gmkit-doclet-test-'));

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { auditCodeSamples } from './code-sample-audit.mjs';
+import { auditCodeSamples, isSampleSource } from './code-sample-audit.mjs';
+
+test('only accepts supported module tests and Node examples as sample sources', () => {
+  for (const module of ['gmkit', 'gmkit-sm9', 'gmkit-message']) {
+    assert.ok(isSampleSource('packages/java/' + module + '/src/test/java/cn/gmkit/Example.java'));
+  }
+  assert.ok(isSampleSource('docs/site/examples/node/example.mjs'));
+  assert.ok(!isSampleSource('packages/java/gmkit-message/src/main/java/Example.java'));
+  assert.ok(!isSampleSource('packages/java/gmkit-other/src/test/java/Example.java'));
+  assert.ok(!isSampleSource('../docs/site/examples/node/example.mjs'));
+});
 
 const file = '/repo/docs/site/example.md';
 const readSource = async () => {

@@ -84,6 +84,7 @@ mvn -B -ntp -pl gmkit \
 | [SM4](/manual/java/api/sm4.html) | `new SM4(context)`、`SM4Options` | 设置模式、nonce、AAD 与 tag |
 | [ZUC](/manual/java/api/zuc.html) | `ZUC` | 密钥流、EEA3 和 EIA3 |
 | [SM9 独立包](/manual/java/api/sm9.html) | `SM9` | 标识签名、IBE、KEM、密钥交换、PEM 和句柄管理 |
+| [国标消息（源码版）](/manual/java/api/message.html) | `GmMessage` | SM2 与 SM9 消息的 DER 编解码、签名、数字信封和密钥协商信息 |
 | [认证加密](/manual/java/api/aead.html) | `AesGcm`、`ChaCha20Poly1305`、`XChaCha20Poly1305` | 合并或分离认证标签 |
 | [摘要与 HMAC](/manual/java/api/hash.html) | `Sha2`、`Sha3` | SHA-2、SHA-3 与 SHAKE |
 | [密钥派生](/manual/java/api/kdf.html) | `Hkdf.derive`、`Pbkdf2.derive`、`Argon2id.derive` | 派生子密钥或从口令派生密钥 |
