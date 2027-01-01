@@ -8,16 +8,15 @@ const output = join(root, 'packages/java/gmkit-sm9/src/main/resources/META-INF/l
 const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--locked'], {
   cwd: join(root, 'packages/rust'), maxBuffer: 16 * 1024 * 1024,
 }))
-const graph = new Map(metadata.resolve.nodes.map(node => [node.id, node.deps]))
-const selected = new Set()
-function visit(id) {
-  if (selected.has(id)) return
-  selected.add(id)
-  for (const edge of graph.get(id)) {
-    if (edge.dep_kinds.some(({ kind }) => kind !== 'dev')) visit(edge.pkg)
-  }
-}
-visit(metadata.packages.find(pkg => pkg.name === 'gmkit-sm9-ffi').id)
+// Metadata unifies features across all workspace members. Restrict the
+// inventory to the bridge's own build, including non-host target dependencies.
+const selected = new Set(execFileSync('cargo', [
+  'tree', '--locked', '-p', 'gmkit-sm9-ffi', '--target', 'all',
+  '--edges', 'normal,build', '--prefix', 'none', '--format', '{p}',
+], { cwd: join(root, 'packages/rust'), encoding: 'utf8' })
+  .trim().split(/\r?\n/u).map(line => line.split(' ', 2).join(' ')))
+const packages = metadata.packages.filter(pkg => selected.has(pkg.name + ' v' + pkg.version))
+if (packages.length !== selected.size) throw new Error('Could not uniquely resolve SM9 bridge dependencies')
 
 const rows = [
   'GMKit SM9 native runtime dependencies',
@@ -29,7 +28,7 @@ const rows = [
   '',
 ]
 const texts = []
-for (const pkg of metadata.packages.filter(pkg => pkg.source && selected.has(pkg.id)).sort((a, b) => a.id < b.id ? -1 : 1)) {
+for (const pkg of packages.filter(pkg => pkg.source).sort((a, b) => a.id < b.id ? -1 : 1)) {
   const label = pkg.name + ' ' + pkg.version
   rows.push(label + '    ' + pkg.license)
   const dir = dirname(pkg.manifest_path)
