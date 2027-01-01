@@ -11,18 +11,25 @@ use crate::{Error, Family, Result, der, identity, oid};
 /// Identifier (SM9) DER value. Resolve and validate the key before sealing.
 #[derive(Clone, Copy)]
 pub enum Recipient<'a> {
+    /// Encrypt the message's content key with an SM2 public key.
     Sm2 {
+        /// DER `IssuerAndSerialNumber` from the recipient's certificate.
         identifier: &'a [u8],
+        /// Trusted public key for that certificate.
         public: &'a sm2::PublicKey,
     },
-    /// A fresh content key is encrypted separately for every recipient.
+    /// Wrap the same fresh content key separately for each SM9 IBE recipient.
     Sm9Ibe {
+        /// Complete DER `Identifier` whose `identityData` is used for IBE.
         identifier: &'a [u8],
+        /// Trusted encryption master, which may contain only its public key.
         master: &'a sm9::EncMaster,
     },
-    /// Direct KEM produces the content key itself. Single recipient only.
+    /// Derive the content key directly with KEM. Only one recipient is allowed.
     Sm9Kem {
+        /// Complete DER `Identifier` whose `identityData` is used for encapsulation.
         identifier: &'a [u8],
+        /// Trusted encryption master, which may contain only its public key.
         master: &'a sm9::EncMaster,
     },
 }
@@ -30,12 +37,18 @@ pub enum Recipient<'a> {
 /// The expected full identifier and the corresponding decryption key.
 #[derive(Clone, Copy)]
 pub enum Receiver<'a> {
+    /// Select the matching SM2 recipient and unwrap its content key.
     Sm2 {
+        /// Expected DER `IssuerAndSerialNumber`.
         identifier: &'a [u8],
+        /// Private key corresponding to the identified certificate.
         private: &'a sm2::PrivateKey,
     },
+    /// Select the matching SM9 recipient for IBE decryption or KEM decapsulation.
     Sm9 {
+        /// Expected full DER `Identifier`, including all optional fields.
         identifier: &'a [u8],
+        /// User decryption key issued for the original `identityData` octets.
         user: &'a sm9::EncUser,
     },
 }

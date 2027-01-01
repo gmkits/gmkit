@@ -38,6 +38,7 @@ Rust 的 SM9 实现由项目维护。参数与标准向量见 [向量清单](../
 
 ```sh
 cargo fmt --all --check
+RUSTDOCFLAGS='-D warnings -D missing_docs' cargo doc --locked -p gmkit-asn1 -p gmkit-message --no-deps
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 cargo test --locked -p gmkit --no-default-features --features sm2,sm4,zuc --test interop

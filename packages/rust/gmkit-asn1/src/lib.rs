@@ -8,16 +8,22 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+/// Maximum total size in bytes of one encoded value, including tag and length.
 pub const MAX_SIZE: usize = 16 * 1024 * 1024 + 4096;
+/// Maximum direct children per constructed value during [validate] and per [set].
 pub const MAX_ITEMS: usize = 256;
 const MAX_DEPTH: usize = 24;
 const MAX_NODES: usize = 32768;
 
+/// Encoding, framing and resource errors for the supported ASN.1 subset.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Error {
+    /// Malformed, noncanonical or unsupported input, or an unexpected field.
     Invalid,
+    /// A byte, item, depth, node or allocation limit was reached.
     Limit,
 }
+/// A decoded or encoded value, or the [Error] that prevented processing.
 pub type Result<T> = std::result::Result<T, Error>;
 use Error::{Invalid, Limit};
 
@@ -31,19 +37,25 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// A cursor over concatenated TLVs. The caller supplies the expected tag.
+/// Borrowing cursor over consecutive tag-length-value (TLV) encodings.
+/// Reads check the outer framing and may advance the cursor even on failure.
+/// Use [validate] for recursive checks and discard the cursor after an error.
 pub struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
+    /// Start at the first byte. Validation occurs on subsequent reads.
     pub fn new(bytes: &'a [u8]) -> Self {
         Self(bytes)
     }
+    /// Borrow all unread bytes without advancing.
     pub fn rest(&self) -> &'a [u8] {
         self.0
     }
+    /// Return whether all bytes have been consumed.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    /// Require exact consumption. Trailing bytes cause [Error::Invalid].
     pub fn finish(self) -> Result<()> {
         if self.is_empty() {
             Ok(())
@@ -51,6 +63,7 @@ impl<'a> Reader<'a> {
             Err(Invalid)
         }
     }
+    /// Compare the next tag byte without consuming it. An empty cursor returns false.
     pub fn next_is(&self, tag: u8) -> bool {
         self.0.first() == Some(&tag)
     }
@@ -81,6 +94,7 @@ impl<'a> Reader<'a> {
             _ => Err(Invalid),
         }
     }
+    /// Consume the expected single-byte tag and its length and borrow only the payload.
     pub fn take(&mut self, tag: u8) -> Result<&'a [u8]> {
         if self.0.len() > MAX_SIZE {
             return Err(Limit);
@@ -91,14 +105,17 @@ impl<'a> Reader<'a> {
         let len = self.length()?;
         self.advance(len)
     }
+    /// Consume a value with the expected tag and borrow its complete TLV encoding.
     pub fn full(&mut self, tag: u8) -> Result<&'a [u8]> {
         let bytes = self.0;
         self.take(tag)?;
         Ok(&bytes[..bytes.len() - self.0.len()])
     }
+    /// Consume one complete TLV of any supported single-byte tag.
     pub fn any(&mut self) -> Result<&'a [u8]> {
         self.full(*self.0.first().ok_or(Invalid)?)
     }
+    /// Consume a minimally encoded INTEGER in the inclusive range 0 through 255.
     pub fn byte_int(&mut self) -> Result<u8> {
         match self.take(2)? {
             [b @ 0..=127] | [0, b @ 128..=255] => Ok(*b),
@@ -107,6 +124,9 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Concatenate the payload slices under one tag with a minimal definite length.
+/// The tag must fit in one byte. The caller supplies valid field contents.
+/// The complete encoding must fit within [MAX_SIZE].
 pub fn tlv(tag: u8, parts: &[&[u8]]) -> Result<Vec<u8>> {
     if tag == 0 || tag & 31 == 31 {
         return Err(Invalid);
@@ -143,6 +163,7 @@ pub fn tlv(tag: u8, parts: &[&[u8]]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Wrap pre-encoded fields in a SEQUENCE in caller-supplied order.
 pub fn seq(parts: &[&[u8]]) -> Result<Vec<u8>> {
     tlv(0x30, parts)
 }
@@ -155,9 +176,11 @@ pub fn set(parts: &[&[u8]]) -> Result<Vec<u8>> {
     sorted.sort_unstable();
     tlv(0x31, &sorted)
 }
+/// Encode raw bytes as a primitive OCTET STRING, including a possible empty value.
 pub fn octets(value: &[u8]) -> Result<Vec<u8>> {
     tlv(4, &[value])
 }
+/// Encode a nonnegative INTEGER with a leading sign octet only when required.
 pub fn integer(value: u8) -> Result<Vec<u8>> {
     if value < 128 {
         tlv(2, &[&[value]])
@@ -167,6 +190,8 @@ pub fn integer(value: u8) -> Result<Vec<u8>> {
 }
 
 /// Validate one complete value, including ordered SET OFs and nested boundaries.
+/// The maximum nesting depth is 24 below the root and the node budget is 32768.
+/// Each container may contain at most [MAX_ITEMS] direct children.
 /// Unknown primitive context tags are opaque. Only the universal types used by
 /// the supported message and credential profiles are accepted.
 pub fn validate(input: &[u8]) -> Result<()> {
@@ -272,6 +297,7 @@ fn valid_time(tag: u8, v: &[u8]) -> bool {
 
 /// Explicit legacy reader for data and digest containers. Only SEQUENCE and
 /// `[0]` EXPLICIT may use indefinite lengths. Primitive values remain canonical.
+/// The caller must separately check the message type and body schema.
 /// Do not use normalization as part of a signature-verification pipeline.
 pub fn normalize_data_ber(input: &[u8]) -> Result<Vec<u8>> {
     if input.len() > MAX_SIZE {

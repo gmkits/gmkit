@@ -13,14 +13,21 @@ pub mod attrs;
 pub mod identity;
 pub mod oid;
 
+/// Failures reported by the message codecs and operations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// Invalid input, malformed encoding or inconsistent fields.
     Invalid,
+    /// Unrecognized identifier or a profile outside the supported operations.
     Unsupported,
+    /// A size, depth, node or collection limit was exceeded.
     Limit,
+    /// Authentication, signature verification, digest comparison or decryption failed.
     Authentication,
+    /// The random source could not supply the required bytes.
     Random,
 }
+/// A value or a message processing [Error].
 pub type Result<T> = std::result::Result<T, Error>;
 use Error::{Authentication, Invalid, Unsupported};
 
@@ -59,9 +66,12 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
+/// Protocol for interpreting content identifiers, versions and field tags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
+    /// GB/T 35275—2026, using SM2 certificate identifiers.
     Sm2,
+    /// GB/T 47471—2026, using SM9 user identifiers.
     Sm9,
 }
 
@@ -69,16 +79,25 @@ pub enum Family {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Kind {
+    /// Raw content octets.
     Data = 1,
+    /// Attached or detached content with one or more signatures.
     SignedData,
+    /// Encrypted content with recipient key transport.
     EnvelopedData,
+    /// An envelope and signatures covering the version-specific signing input.
     SignedAndEnvelopedData,
+    /// Encrypted content with key or identity information supplied separately.
     EncryptedData,
+    /// Public fields exchanged by a key agreement session.
     KeyAgreementInfo,
+    /// Attached or detached content with an unkeyed SM3 digest.
     DigestedData,
+    /// An envelope with authenticated encryption and a separate tag.
     AuthEnvelopedData,
 }
 impl Kind {
+    /// All supported message kinds in ABI code order.
     pub const ALL: [Self; 8] = [
         Self::Data,
         Self::SignedData,
@@ -114,13 +133,15 @@ impl Family {
             (Self::Sm9, Kind::AuthEnvelopedData) => oid::SM9_AUTH_ENVELOPED_DATA,
         }
     }
+    /// Resolve a complete DER OID TLV in this family or return [Error::Unsupported].
     pub fn kind(self, oid: &[u8]) -> Result<Kind> {
         Kind::ALL
             .into_iter()
             .find(|&k| self.oid(k) == oid)
             .ok_or(Unsupported)
     }
-    /// Version of each structure. For SM9 signed envelopes the caller selects v1 or v2.
+    /// Fixed body version, if any. Data has no version. For SM9 signed
+    /// envelopes the caller explicitly selects v1 or v2.
     pub fn version(self, kind: Kind) -> Option<u8> {
         use Kind::*;
         match (self, kind) {
@@ -134,8 +155,11 @@ impl Family {
 /// The optional body is a single explicitly wrapped DER value.
 #[derive(Debug, Clone, Copy)]
 pub struct ContentInfo<'a> {
+    /// Family selected by the content type OID.
     pub family: Family,
+    /// Type of the optional inner value.
     pub kind: Kind,
+    /// Complete inner DER value excluding the explicit `[0]` wrapper.
     pub body: Option<&'a [u8]>,
 }
 
@@ -161,6 +185,8 @@ impl<'a> ContentInfo<'a> {
         r.finish()?;
         Ok(Self { family, kind, body })
     }
+    /// Encode the outer container, checking DER structure only. Use [inspect]
+    /// to validate the body against the declared protocol and message kind.
     pub fn encode(self) -> Result<Vec<u8>> {
         if let Some(body) = self.body {
             der::validate(body)?;
@@ -186,9 +212,11 @@ fn unwrap(input: &[u8]) -> Result<(Family, Kind, &[u8])> {
     let ci = ContentInfo::parse(input)?;
     Ok((ci.family, ci.kind, ci.body.ok_or(Invalid)?))
 }
+/// Wrap the supplied bytes, including an empty payload, as DER `Data`.
 pub fn data(f: Family, bytes: &[u8]) -> Result<Vec<u8>> {
     wrap(f, Kind::Data, &octets(bytes)?)
 }
+/// Borrow the attached `Data` bytes and return their family. Absent content is invalid.
 pub fn read_data(input: &[u8]) -> Result<(Family, &[u8])> {
     let (f, k, body) = unwrap(input)?;
     if k != Kind::Data {
@@ -235,6 +263,8 @@ fn check_algorithm(algorithm: &[u8], accepted: &[&[u8]]) -> Result<()> {
 fn check_sm3(algorithm: &[u8]) -> Result<()> {
     check_algorithm(algorithm, &[oid::SM3_256, oid::SM3])
 }
+/// Build DER `DigestedData` with an SM3 digest of `bytes`. Set `detached` to
+/// omit the content and deliver the original bytes separately.
 pub fn digest(f: Family, bytes: &[u8], detached: bool) -> Result<Vec<u8>> {
     let version = f.version(Kind::DigestedData).ok_or(Invalid)?;
     wrap(
@@ -266,12 +296,15 @@ fn parse_digest(f: Family, body: &[u8]) -> Result<DigestInfo<'_>> {
     r.finish()?;
     Ok(DigestInfo { content, hash })
 }
-/// Check integrity against the embedded digest. This gives no sender authentication.
+/// Compare the SM3 digest in either family. Supply `None` for attached content
+/// or `Some(bytes)` for detached content, even for zero bytes. A match alone
+/// does not authenticate the sender.
 pub fn verify_digest(input: &[u8], detached: Option<&[u8]>) -> Result<()> {
     digest_content(None, input, detached).map(|_| ())
 }
 
-/// Check the expected protocol family and return the digest-checked content.
+/// Check the expected family, then apply [verify_digest] and borrow the
+/// content from the message or the caller's detached input.
 pub fn verified_digest<'a>(
     expected: Family,
     input: &'a [u8],

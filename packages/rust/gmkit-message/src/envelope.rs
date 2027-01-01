@@ -49,11 +49,15 @@ fn read_attrs(reader: &mut der::Reader<'_>, tag: u8) -> Result<Option<Vec<u8>>> 
 /// SignedAndEnvelopedData is handled by the signature APIs separately.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Envelope<'a> {
+    /// EnvelopedData, AuthEnvelopedData or EncryptedData.
     pub kind: Kind,
     /// Complete DER SET OF RecipientInfo, absent only in EncryptedData.
     pub recipients: Option<&'a [u8]>,
+    /// Content type, encryption parameters and any attached ciphertext.
     pub content: EncryptedContentInfo<'a>,
+    /// Optional DER `SET OF Attribute` used as authenticated additional data.
     pub auth_attrs: Option<Vec<u8>>,
+    /// Separate authentication tag, present only for AuthEnvelopedData.
     pub mac: Option<&'a [u8]>,
     /// unprotectedAttrs or unauthAttrs, never included in the AAD.
     pub unprotected_attrs: Option<Vec<u8>>,
@@ -180,8 +184,10 @@ pub fn validate(family: Family, kind: Kind, body: &[u8]) -> Result<()> {
 /// Authenticated SM4 mode to use or require.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AuthMode {
+    /// SM4-GCM, the default authenticated mode.
     #[default]
     Gcm,
+    /// SM4-CCM, with a length limit determined by the nonce size.
     Ccm,
 }
 
@@ -189,8 +195,12 @@ pub enum AuthMode {
 /// match the caller's expectations. Attribute bytes are canonical DER SET OF.
 #[derive(Clone, Copy, Debug)]
 pub struct AuthOptions<'a> {
+    /// Mode to use for sealing or require when opening.
     pub mode: AuthMode,
+    /// Tag size in bytes. GCM permits 12–16, CCM permits even sizes 4–16.
+    /// Both modes default to 16 bytes.
     pub tag_len: u8,
+    /// Optional DER `SET OF Attribute` used as authenticated additional data.
     pub auth_attrs: Option<&'a [u8]>,
 }
 
@@ -250,7 +260,8 @@ pub fn seal_auth_with(
     wrap(family, kind, &body)
 }
 
-/// Open only the default authenticated profile. No fallback to CBC.
+/// Require SM4-GCM, a 16-byte tag and absent authenticated attributes.
+/// Outbound messages use 12-byte nonces. Incoming GCM nonces may be 12–16 bytes.
 pub fn open_auth(input: &[u8], key: Receiver<'_>) -> Result<Zeroizing<Vec<u8>>> {
     open_auth_with(input, key, AuthOptions::default())
 }
@@ -306,7 +317,7 @@ pub fn open(input: &[u8], key: Receiver<'_>) -> Result<Zeroizing<Vec<u8>>> {
     envelope.content.decrypt_sm4(&secret, None, &[])
 }
 
-/// EncryptedData using an external SM4 key with CBC and PKCS#7. The
+/// EncryptedData using an external 16-byte SM4 key with CBC and PKCS#7. The
 /// message contains neither recipients nor an authentication tag.
 pub fn encrypt(family: Family, key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     check_size(plaintext)?;
@@ -321,7 +332,8 @@ fn encrypted_data(family: Family, content: &[u8]) -> Result<Vec<u8>> {
     )
 }
 
-/// Decrypt CBC EncryptedData. Authenticate it separately before calling.
+/// Decrypt CBC EncryptedData using an external 16-byte SM4 key.
+/// Authenticate the message separately before calling.
 pub fn decrypt(input: &[u8], key: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let (message, _) = read(input, Kind::EncryptedData)?;
     message.content.decrypt_sm4(key, None, &[])

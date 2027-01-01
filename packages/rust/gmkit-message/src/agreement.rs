@@ -7,21 +7,32 @@ use crate::{
     identity, sequence, unwrap, wrap,
 };
 
+/// Public fields of a `KeyAgreementInfo` message, borrowed from the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgreementInfo<'a> {
+    /// Version 1 agreement fields for the SM2 participant.
     Sm2 {
+        /// Ephemeral SEC1 public point, 33 bytes compressed or 65 bytes uncompressed.
         point: &'a [u8],
+        /// Participant's complete DER X.509 certificate with an SM2 public key.
         certificate: &'a [u8],
+        /// Raw user ID carried verbatim, including a possible zero-length ID.
         user_id: &'a [u8],
     },
+    /// Version 2 agreement fields for the SM9 participants.
     Sm9 {
+        /// Raw ephemeral G1 point, 33 bytes compressed or 65 bytes uncompressed.
         point: &'a [u8],
+        /// Initiator's full DER `Identifier`.
         initiator: &'a [u8],
+        /// Responder's full DER `Identifier`, regardless of which party sends this value.
         responder: &'a [u8],
+        /// One-byte private key generation function identifier. The default is 3.
         hid: u8,
     },
 }
 impl<'a> AgreementInfo<'a> {
+    /// Encode the full DER `ContentInfo`, omitting the SM9 `hid` when it equals 3.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let (f, body) = match *self {
             Self::Sm2 {
@@ -68,6 +79,8 @@ impl<'a> AgreementInfo<'a> {
         };
         wrap(f, Kind::KeyAgreementInfo, &body)
     }
+    /// Check the structure and public point, then borrow the public fields.
+    /// The application must validate peer credentials and confirm the session key.
     pub fn parse(input: &'a [u8]) -> Result<Self> {
         let (f, k, body) = unwrap(input)?;
         if k != Kind::KeyAgreementInfo {

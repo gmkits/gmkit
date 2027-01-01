@@ -7,12 +7,16 @@ use crate::{
     oid, sequence,
 };
 
+/// Build a DER `IssuerAndSerialNumber` from an encoded issuer `Name` and
+/// a positive certificate serial. Use [sm2_bytes] for serials larger than `u64`.
 pub fn sm2(issuer_der: &[u8], serial: u64) -> Result<Vec<u8>> {
     let bytes = serial.to_be_bytes();
     let offset = bytes.iter().position(|b| *b != 0).ok_or(Invalid)?;
     sm2_bytes(issuer_der, &bytes[offset..])
 }
-/// Unsigned minimal positive serial, limited to 20 DER content octets.
+/// Build a DER `IssuerAndSerialNumber` using the issuer's DER `Name` and
+/// a minimal unsigned big-endian serial. The serial must be positive.
+/// Any sign padding added during encoding counts toward the 20-byte limit.
 pub fn sm2_bytes(issuer_der: &[u8], serial: &[u8]) -> Result<Vec<u8>> {
     let first = serial.first().copied().ok_or(Invalid)?;
     if first == 0 || serial.len() > 20 {
@@ -46,6 +50,8 @@ fn positive_serial(serial: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+/// Check the complete DER identity against the selected family. This checks
+/// syntax and time ordering only. The caller establishes current validity and trust.
 pub fn validate(f: Family, id: &[u8]) -> Result<()> {
     match f {
         Family::Sm2 => {
@@ -58,7 +64,8 @@ pub fn validate(f: Family, id: &[u8]) -> Result<()> {
         Family::Sm9 => sm9_id(id).map(|_| ()),
     }
 }
-/// Minimal GM/T 0090 Identifier, using a whole-second UTC GeneralizedTime.
+/// Encode a minimal GM/T 0090 `Identifier` from nonempty binary identity data
+/// and the UTC start time in `YYYYMMDDhhmmssZ` form, with seconds required.
 pub fn sm9(id: &[u8], valid_start: &str) -> Result<Vec<u8>> {
     let wire = seq(&[
         oid::SM9,

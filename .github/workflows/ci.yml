@@ -53,6 +53,10 @@ jobs:
           cargo +1.101.0 build --locked --release -p gmkit-sm9-wasm -p gmkit-ffi --target wasm32-unknown-unknown
           cargo +1.101.0 clippy --locked --target wasm32-unknown-unknown -p gmkit-ffi -- -D warnings
       - run: cargo +1.101.0 fmt --all --check
+      - name: Check public documentation for ASN.1 and messages
+        run: cargo +1.101.0 doc --locked -p gmkit-asn1 -p gmkit-message --no-deps
+        env:
+          RUSTDOCFLAGS: '-D warnings -D missing_docs'
       - run: cargo +1.101.0 clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +1.101.0 test --locked --workspace
       - name: Check optional algorithms and SM4 without SIMD

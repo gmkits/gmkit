@@ -1,4 +1,4 @@
-//! EncryptedContentInfo (section 9). The [0] and [2] tags have different
+//! EncryptedContentInfo (section 9). The `[0]` and `[2]` tags have different
 //! meanings in the two standards even though the underlying types coincide.
 
 use crate::{Error, Family, Kind, Result, der, oid};
@@ -10,9 +10,26 @@ use super::recipient;
 /// Supported content encryption algorithms. ICVlen is expressed in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cipher<'a> {
-    Sm4Cbc { iv: &'a [u8] },
-    Sm4Gcm { nonce: &'a [u8], tag_len: u8 },
-    Sm4Ccm { nonce: &'a [u8], tag_len: u8 },
+    /// SM4-CBC with PKCS#7 padding. The protocol must authenticate it separately.
+    Sm4Cbc {
+        /// 16-byte initialization vector carried as an OCTET STRING.
+        iv: &'a [u8],
+    },
+    /// SM4-GCM with a separate authentication tag.
+    Sm4Gcm {
+        /// Nonce of 12 through 16 bytes.
+        nonce: &'a [u8],
+        /// Tag length in bytes, from 12 through 16.
+        tag_len: u8,
+    },
+    /// SM4-CCM with a separate authentication tag.
+    Sm4Ccm {
+        /// Nonce of 7 through 13 bytes. Its length determines the message size limit.
+        nonce: &'a [u8],
+        /// Even tag length in bytes, from 4 through 16.
+        tag_len: u8,
+    },
+    /// Direct SM9 identity-based encryption with XOR and SM3 authentication.
     Sm9Xor,
 }
 
@@ -113,11 +130,17 @@ impl<'a> Cipher<'a> {
 /// from an attached, empty AEAD ciphertext (Some(&[])).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EncryptedContentInfo<'a> {
+    /// Outer family, which determines the implicit field tags.
     pub family: Family,
+    /// Type of the inner plaintext. High-level decryption expects [Kind::Data].
     pub content_type: Kind,
+    /// Content encryption algorithm and its public parameters.
     pub cipher: Cipher<'a>,
+    /// Encrypted bytes or `None` if detached. The AEAD tag is stored separately.
     pub ciphertext: Option<&'a [u8]>,
+    /// First shared information field, tagged `[1]` for SM2 or `[0]` for SM9.
     pub shared_info1: Option<&'a [u8]>,
+    /// Second shared information field, tagged `[2]` for SM2 or `[1]` for SM9.
     pub shared_info2: Option<&'a [u8]>,
 }
 

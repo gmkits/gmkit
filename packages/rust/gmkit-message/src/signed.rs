@@ -18,37 +18,57 @@ use std::collections::BTreeSet;
 pub enum Signer<'a> {
     /// Legacy convenience. An empty ID requests the default SM2 identity.
     Sm2 {
+        /// Signing key corresponding to the identified certificate.
         key: &'a sm2::PrivateKey,
+        /// User ID bytes for ZA, at most 8191 bytes before encoding the bit length.
         id: &'a [u8],
+        /// Complete DER `IssuerAndSerialNumber` for the signing certificate.
         identifier: &'a [u8],
     },
     /// No substitution, even when the supplied ID has length zero.
     Sm2Exact {
+        /// Signing key corresponding to the identified certificate.
         key: &'a sm2::PrivateKey,
+        /// User ID bytes for ZA, at most 8191 bytes before encoding the bit length.
         id: &'a [u8],
+        /// Complete DER `IssuerAndSerialNumber` for the signing certificate.
         identifier: &'a [u8],
     },
+    /// Sign under the SM9 identity carried in the message.
     Sm9 {
+        /// User signing key checked against the supplied identity before signing.
         key: &'a sm9::SignUser,
+        /// Complete DER `Identifier`, including the original `identityData` octets.
         identifier: &'a [u8],
     },
 }
+/// An expected signer and its independently resolved verification key.
+/// The identifier must match the complete DER value in the message.
 #[derive(Clone, Copy)]
 pub enum Verifier<'a> {
     /// Legacy convenience. An empty ID requests the default SM2 identity.
     Sm2 {
+        /// Public key obtained from the independently validated certificate.
         key: &'a sm2::PublicKey,
+        /// User ID bytes for ZA, at most 8191 bytes before encoding the bit length.
         id: &'a [u8],
+        /// Complete DER `IssuerAndSerialNumber` for the signing certificate.
         identifier: &'a [u8],
     },
     /// No substitution, even when the supplied ID has length zero.
     Sm2Exact {
+        /// Public key obtained from the independently validated certificate.
         key: &'a sm2::PublicKey,
+        /// User ID bytes for ZA, at most 8191 bytes before encoding the bit length.
         id: &'a [u8],
+        /// Complete DER `IssuerAndSerialNumber` for the signing certificate.
         identifier: &'a [u8],
     },
+    /// Verify an SM9 signature under the expected identity.
     Sm9 {
+        /// Trusted signature master, which may contain only its public key.
         key: &'a sm9::SignMaster,
+        /// Complete DER `Identifier` whose `identityData` supplies the SM9 user ID.
         identifier: &'a [u8],
     },
 }
@@ -317,13 +337,20 @@ pub(crate) fn validate_parts(
 /// Optional certificate/parameter and revocation fields are exposed as
 /// untrusted IMPLICIT TLVs for an independent validation policy.
 pub struct SignedData<'a> {
+    /// Protocol selected by the outer content type OID.
     pub family: Family,
+    /// Embedded bytes, including an empty slice for an attached empty value.
+    /// Detached messages have `None` even after external content is verified.
     pub content: Option<&'a [u8]>,
+    /// Complete optional `[0]` IMPLICIT field for certificates or public parameters.
     pub credentials: Option<&'a [u8]>,
+    /// Complete optional `[1]` IMPLICIT field for revocation material.
     pub revocations: Option<&'a [u8]>,
     infos: Vec<Info<'a>>,
 }
 impl<'a> SignedData<'a> {
+    /// Parse one complete DER `ContentInfo` and check the signed structure.
+    /// The caller must separately verify signatures and credential trust.
     pub fn parse(input: &'a [u8]) -> Result<Self> {
         let (f, k, body) = unwrap(input)?;
         if k != Kind::SignedData {
@@ -351,6 +378,7 @@ impl<'a> SignedData<'a> {
             infos,
         })
     }
+    /// Return the claimed DER identifiers in encoded `SignerInfo` order.
     pub fn identifiers(&self) -> impl Iterator<Item = &'a [u8]> + '_ {
         self.infos.iter().map(|i| i.identifier)
     }
@@ -374,7 +402,11 @@ fn verify_all(
     Ok(())
 }
 
-/// Sign once for each distinct subject. All keys must belong to the same family.
+/// Create DER `SignedData` for one or more distinct signers in one family.
+///
+/// `detached` omits the content from the message. With `attributes` enabled,
+/// each signer signs the DER attribute set containing the SM3 content digest.
+/// Otherwise each signer signs the original content bytes.
 pub fn sign(
     signers: &[Signer<'_>],
     msg: &[u8],
@@ -390,6 +422,13 @@ pub fn sign(
     ])?;
     wrap(f, Kind::SignedData, &body)
 }
+/// Verify the exact set of expected signers and borrow the verified content.
+///
+/// Supply `None` for embedded content or `Some(bytes)` for detached content,
+/// including `Some(&[])` for a detached empty message. A missing or unexpected
+/// signer or a signature mismatch yields [crate::Error::Authentication].
+/// Validate public keys independently. Use [verify_with_policy] to also
+/// evaluate the application's credential policy.
 pub fn verify<'a>(
     verifiers: &[Verifier<'_>],
     input: &'a [u8],
@@ -405,12 +444,15 @@ pub fn verify<'a>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub enum VerificationResult {
+    /// A signature or the expected signer set failed verification. Policy did not run.
     InvalidSignature,
+    /// Every signature passed, then the application's policy rejected the message.
     Untrusted,
+    /// Both signature verification and the application's policy succeeded.
     Trusted,
 }
 
-/// Verify the exact set of signers, then ask the application to validate
+/// Use the same content rules as [verify], then ask the application to validate
 /// trust, validity and revocation. A malformed message remains an error.
 /// The policy must use independent trust anchors. Attached material can be
 /// replaced without altering any signature.
@@ -434,7 +476,8 @@ pub fn verify_with_policy(
 /// SignedAndEnvelopedData, preserving all signed bytes and signer infos.
 /// Each argument is a complete IMPLICIT DER field (`[0]` for certificates
 /// or SM9 parameters, `[1]` for revocations). None removes that field.
-/// This checks the containers, not the issuer, trust or revocation status.
+/// This checks the containers only. Issuer trust and revocation checks
+/// remain the application's responsibility.
 pub fn with_materials(
     input: &[u8],
     credentials: Option<&[u8]>,
@@ -477,6 +520,8 @@ pub fn with_materials(
     wrap(family, kind, &seq(&fields)?)
 }
 
+/// Single-signer [sign] using [Signer::Sm2]. An empty `id` selects the
+/// standard default. For an explicit zero-length ID use [Signer::Sm2Exact].
 pub fn sign_sm2(
     key: &sm2::PrivateKey,
     id: &[u8],
@@ -496,6 +541,8 @@ pub fn sign_sm2(
         attributes,
     )
 }
+/// Single-signer [sign] using [Signer::Sm9]. The user key must match the
+/// `identityData` inside the complete DER `identifier`.
 pub fn sign_sm9(
     key: &sm9::SignUser,
     identifier: &[u8],
@@ -510,6 +557,8 @@ pub fn sign_sm9(
         attributes,
     )
 }
+/// Require a single SM2 signer using [verify] and [Verifier::Sm2].
+/// An empty `id` selects the standard default. Supply `None` for embedded content.
 pub fn verify_sm2(
     key: &sm2::PublicKey,
     id: &[u8],
@@ -528,6 +577,8 @@ pub fn verify_sm2(
     )
     .map(|_| ())
 }
+/// Require a single SM9 signer using [verify] and [Verifier::Sm9].
+/// Supply the full DER `identifier` and use `None` for embedded content.
 pub fn verify_sm9(
     key: &sm9::SignMaster,
     identifier: &[u8],
@@ -540,8 +591,10 @@ pub fn verify_sm9(
 use crate::envelope::{self, Receiver, Recipient, SignedParts};
 use zeroize::Zeroizing;
 
+/// Create a signed envelope with signers and recipients from the same family.
 /// Version 1 signs the plaintext. GB/T 47471 v2 signs the encoded recipient
-/// set and encrypted content info, in that order.
+/// set and encrypted content info, in that order. The `attributes` option
+/// applies the [sign] attribute rules to the selected signing input.
 pub fn sign_and_seal(
     signers: &[Signer<'_>],
     recipients: &[Recipient<'_>],
@@ -587,14 +640,22 @@ pub fn open_signed(
 /// Unverified, borrowed wire fields for independent trust processing.
 /// These fields cannot change the expected signer set used by [open_signed].
 pub struct SignedEnvelopeInfo<'a> {
+    /// Protocol selected by the outer content type OID.
     pub family: Family,
+    /// Version 1 for SM2, or 1 or 2 for SM9. Compare with an external expectation.
     pub version: u8,
+    /// Complete DER `SET OF AlgorithmIdentifier` for the message digests.
     pub digest_algorithms: &'a [u8],
+    /// Complete optional `[0]` IMPLICIT field for certificates or public parameters.
     pub credentials: Option<&'a [u8]>,
+    /// Complete optional `[1]` IMPLICIT field for revocation material.
     pub revocations: Option<&'a [u8]>,
+    /// Complete DER `SET OF SignerInfo`, including the claimed signing identities.
     pub signers: &'a [u8],
 }
 impl<'a> SignedEnvelopeInfo<'a> {
+    /// Parse one complete DER `ContentInfo` and check the signed structure.
+    /// The caller must separately verify signatures and credential trust.
     pub fn parse(input: &'a [u8]) -> Result<Self> {
         let parts = SignedParts::parse(input)?;
         Ok(Self {
