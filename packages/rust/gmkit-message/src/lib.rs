@@ -1,7 +1,4 @@
-//! GB/T 35275-2026 (SM2) and GB/T 47471-2026 (SM9) messages.
-//!
-//! Decoding a document does not authenticate its content or its credentials.
-//! Verification operations require caller-selected keys and expected identities.
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),
