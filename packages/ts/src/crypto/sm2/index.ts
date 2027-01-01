@@ -7,7 +7,7 @@
  * 使用 @noble/curves 进行高效的椭圆曲线运算
  */
 
-import {digest as sm3Digest} from '../sm3';
+import { digestBytes as sm3DigestBytes } from '../sm3';
 import {
   normalizeInput,
   hexToBytes,
@@ -59,6 +59,16 @@ export interface KeyPair {
   publicKey: string;
   /** 私钥小写十六进制字符串，固定 32 字节。 */
   privateKey: string;
+}
+
+/**
+ * 原始字节密钥对接口（避免十六进制字符串转换开销）。
+ */
+export interface SM2ByteKeyPair {
+  /** 公钥字节数组；默认 65 字节非压缩点（`0x04 || X || Y`），压缩时为 33 字节（`0x02/0x03 || X`）。 */
+  publicKey: Uint8Array;
+  /** 私钥字节数组，固定 32 字节大端标量。 */
+  privateKey: Uint8Array;
 }
 
 /**
@@ -310,8 +320,7 @@ function tryVerifyAndDecrypt(
   c3VerifyInput.set(x2, 0);
   c3VerifyInput.set(plainBytes, x2.length);
   c3VerifyInput.set(y2, x2.length + plainBytes.length);
-  const c3VerifyHex = sm3Digest(c3VerifyInput);
-  const c3Verify = hexToBytes(c3VerifyHex);
+  const c3Verify = sm3DigestBytes(c3VerifyInput);
   if (constantTimeEqual(c3, c3Verify)) {
     return plainBytes;
   }
@@ -436,15 +445,52 @@ export function decryptBytes(
   throw new Error('Decryption failed: unable to decrypt with C1C3C2 or C1C2C3 mode');
 }
 
-/**
- * 从 ASN.1 格式解密 SM2 密文
- * ASN.1 格式：SEQUENCE { x INTEGER, y INTEGER, hash OCTET STRING, cipher OCTET STRING }
- *
- * @param privateKey - 私钥（十六进制字符串）
- * @param cipherBytes - ASN.1 编码的密文
- * @returns 解密后的数据（UTF-8 字符串）
- */
-function decryptAsn1(privateKey: string, cipherBytes: Uint8Array): Uint8Array {
+function encodeDerLengthBytes(length: number): Uint8Array {
+  if (length < 0x80) {
+    return new Uint8Array([length]);
+  }
+  const octets: number[] = [];
+  let rem = length;
+  while (rem > 0) {
+    octets.unshift(rem & 0xff);
+    rem = Math.floor(rem / 256);
+  }
+  const out = new Uint8Array(1 + octets.length);
+  out[0] = 0x80 | octets.length;
+  out.set(octets, 1);
+  return out;
+}
+
+function encodeDerTlv(tag: number, content: Uint8Array): Uint8Array {
+  const lenBytes = encodeDerLengthBytes(content.length);
+  const out = new Uint8Array(1 + lenBytes.length + content.length);
+  out[0] = tag;
+  out.set(lenBytes, 1);
+  out.set(content, 1 + lenBytes.length);
+  return out;
+}
+
+function encodePositiveDerInteger(coord32: Uint8Array): Uint8Array {
+  let start = 0;
+  while (start < coord32.length - 1 && coord32[start] === 0) {
+    start++;
+  }
+  const stripped = coord32.subarray(start);
+  if ((stripped[0] & 0x80) !== 0) {
+    const padded = new Uint8Array(stripped.length + 1);
+    padded[0] = 0x00;
+    padded.set(stripped, 1);
+    return encodeDerTlv(0x02, padded);
+  }
+  return encodeDerTlv(0x02, stripped);
+}
+
+function parseDerSm2CipherComponents(cipherBytes: Uint8Array): {
+  c1Bytes: Uint8Array;
+  c1Point: any;
+  c2: Uint8Array;
+  c3: Uint8Array;
+} {
   const sequence = readDerElement(cipherBytes, 0, 0x30, 'SEQUENCE');
   if (sequence.end !== cipherBytes.length) throw new Error('Invalid ASN.1 ciphertext: trailing data');
 
@@ -468,10 +514,8 @@ function decryptAsn1(privateKey: string, cipherBytes: Uint8Array): Uint8Array {
     throw new Error('Invalid ASN.1 ciphertext: unexpected element or trailing data');
   }
 
-  // 构造 C1 点（非压缩格式）
   const c1Bytes = new Uint8Array(65);
   c1Bytes[0] = 0x04;
-  // 左填充到 32 字节
   if (xClean.length <= 32) {
     c1Bytes.set(xClean, 1 + (32 - xClean.length));
   } else {
@@ -483,6 +527,132 @@ function decryptAsn1(privateKey: string, cipherBytes: Uint8Array): Uint8Array {
     throw new Error('Invalid ASN.1 ciphertext: y coordinate too long');
   }
   const c1Point = sm2.Point.fromHex(bytesToHex(c1Bytes));
+  return { c1Bytes, c1Point, c2, c3 };
+}
+
+/**
+ * 将原始 SM2 密文（`C1||C3||C2` 或 `C1||C2||C3`）编码为 `GM/T 0009-2023` §7.2 标准 ASN.1 DER `SM2Cipher` 序列。
+ *
+ * `SM2Cipher ::= SEQUENCE { XCoordinate INTEGER, YCoordinate INTEGER, HASH OCTET STRING (32B), CipherText OCTET STRING }`
+ *
+ * @param ciphertext - 原始 SM2 密文字节或 Hex/Base64 字符串（支持未压缩 `04`、压缩 `02/03` 及无 `04` 前缀兼容点）
+ * @param options - 输入密文的排列模式（默认 `C1C3C2`）及字符串输入格式
+ * @returns 标准规范化 ASN.1 DER 编码的密文字节
+ * @throws 密文过短、曲线点不在 `sm2p256v1` 上或编码格式无效时抛出错误
+ */
+export function ciphertextToDer(
+  ciphertext: BytesLike,
+  options?: { mode?: SM2CipherModeType; inputFormat?: InputFormatType }
+): Uint8Array {
+  const mode = normalizeSM2CipherMode(options?.mode);
+  const rawBytes = ciphertext instanceof Uint8Array
+    ? ciphertext
+    : options?.inputFormat
+      ? decodeInput(ciphertext, options.inputFormat)
+      : autoDecodeString(ciphertext);
+
+  if (rawBytes.length === 0) {
+    throw new Error('Invalid SM2 ciphertext: empty data');
+  }
+
+  let c1Point: any = null;
+  let c1Consumed = 0;
+
+  const first = rawBytes[0];
+  if ((first === 0x04 && rawBytes.length >= 65 + 32 + 1) || ((first === 0x02 || first === 0x03) && rawBytes.length >= 33 + 32 + 1)) {
+    const candidateLen = first === 0x04 ? 65 : 33;
+    try {
+      c1Point = sm2.Point.fromHex(bytesToHex(rawBytes.subarray(0, candidateLen)));
+      c1Consumed = candidateLen;
+    } catch {
+      c1Point = null;
+    }
+  }
+  if (!c1Point && rawBytes.length >= 64 + 32 + 1) {
+    const prefixed = new Uint8Array(65);
+    prefixed[0] = 0x04;
+    prefixed.set(rawBytes.subarray(0, 64), 1);
+    c1Point = sm2.Point.fromHex(bytesToHex(prefixed));
+    c1Consumed = 64;
+  }
+  if (!c1Point) {
+    throw new Error('Invalid SM2 ciphertext: missing or invalid C1/C3/C2 segments');
+  }
+
+  const uncompressedC1 = c1Point.toBytes(false);
+  const c1x = uncompressedC1.subarray(1, 33);
+  const c1y = uncompressedC1.subarray(33, 65);
+  const rest = rawBytes.subarray(c1Consumed);
+  if (rest.length < 33) {
+    throw new Error('Invalid SM2 ciphertext: C2 must not be empty');
+  }
+
+  const c3 = mode === SM2CipherMode.C1C2C3
+    ? rest.subarray(rest.length - 32)
+    : rest.subarray(0, 32);
+  const c2 = mode === SM2CipherMode.C1C2C3
+    ? rest.subarray(0, rest.length - 32)
+    : rest.subarray(32);
+
+  const xDer = encodePositiveDerInteger(c1x);
+  const yDer = encodePositiveDerInteger(c1y);
+  const c3Der = encodeDerTlv(0x04, c3);
+  const c2Der = encodeDerTlv(0x04, c2);
+
+  const seqBody = new Uint8Array(xDer.length + yDer.length + c3Der.length + c2Der.length);
+  let pos = 0;
+  seqBody.set(xDer, pos); pos += xDer.length;
+  seqBody.set(yDer, pos); pos += yDer.length;
+  seqBody.set(c3Der, pos); pos += c3Der.length;
+  seqBody.set(c2Der, pos);
+  return encodeDerTlv(0x30, seqBody);
+}
+
+/**
+ * 将 `GM/T 0009-2023` §7.2 标准 ASN.1 DER `SM2Cipher` 序列解码为原始未压缩点 SM2 密文字节（`0x04||X||Y||...`）。
+ *
+ * @param derCiphertext - 规范化 ASN.1 DER 编码的 SM2 密文字节或 Hex/Base64 字符串
+ * @param options - 输出原始密文的排列模式（默认 `C1C3C2`）及字符串输入格式
+ * @returns 原始 SM2 密文字节（`0x04||X||Y||C3||C2` 或 `0x04||X||Y||C2||C3`）
+ * @throws 非规范化 DER 编码、曲线点非法、`C3` 非 32 字节或 `C2` 为空时抛出错误
+ */
+export function ciphertextFromDer(
+  derCiphertext: BytesLike,
+  options?: { mode?: SM2CipherModeType; inputFormat?: InputFormatType }
+): Uint8Array {
+  const mode = normalizeSM2CipherMode(options?.mode);
+  const derBytes = derCiphertext instanceof Uint8Array
+    ? derCiphertext
+    : options?.inputFormat
+      ? decodeInput(derCiphertext, options.inputFormat)
+      : autoDecodeString(derCiphertext);
+
+  if (derBytes.length === 0) {
+    throw new Error('Invalid ASN.1 ciphertext: empty data');
+  }
+  const { c1Bytes, c2, c3 } = parseDerSm2CipherComponents(derBytes);
+  const out = new Uint8Array(c1Bytes.length + c2.length + c3.length);
+  out.set(c1Bytes, 0);
+  if (mode === SM2CipherMode.C1C2C3) {
+    out.set(c2, c1Bytes.length);
+    out.set(c3, c1Bytes.length + c2.length);
+  } else {
+    out.set(c3, c1Bytes.length);
+    out.set(c2, c1Bytes.length + c3.length);
+  }
+  return out;
+}
+
+/**
+ * 从 ASN.1 格式解密 SM2 密文
+ * ASN.1 格式：SEQUENCE { x INTEGER, y INTEGER, hash OCTET STRING, cipher OCTET STRING }
+ *
+ * @param privateKey - 私钥（十六进制字符串）
+ * @param cipherBytes - ASN.1 编码的密文
+ * @returns 解密后的数据（原始字节）
+ */
+function decryptAsn1(privateKey: string, cipherBytes: Uint8Array): Uint8Array {
+  const { c1Point, c2, c3 } = parseDerSm2CipherComponents(cipherBytes);
   return decryptCore(privateKey, c1Point, c2, c3);
 }
 
@@ -572,8 +742,7 @@ function decryptCore(
   c3VerifyInput.set(x2, 0);
   c3VerifyInput.set(plainBytes, x2.length);
   c3VerifyInput.set(y2, x2.length + plainBytes.length);
-  const c3VerifyHex = sm3Digest(c3VerifyInput);
-  const c3Verify = hexToBytes(c3VerifyHex);
+  const c3Verify = sm3DigestBytes(c3VerifyInput);
 
   // 验证 C3：避免显式按内容早退，但不承诺 JavaScript/JIT 下严格恒时。
   if (!constantTimeEqual(c3, c3Verify)) {
@@ -630,9 +799,7 @@ function computeZ(userId: string, publicKey: string): Uint8Array {
   offset += x.length;
   data.set(y, offset);
 
-  // sm3Digest 返回 hex 字符串，需要转换为 Uint8Array
-  const zHex = sm3Digest(data);
-  return hexToBytes(zHex);
+  return sm3DigestBytes(data);
 }
 
 const SM2_N = BigInt('0x' + SM2_CURVE_PARAMS.n);
@@ -860,12 +1027,12 @@ export interface VerifyOptions {
 }
 
 /**
- * 生成 SM2 密钥对
- * @param compressed - 是否返回压缩格式的公钥（默认 false，返回非压缩格式）
- * @returns 包含公钥和私钥的对象
+ * 生成 SM2 密钥对并返回原始字节（避免十六进制转换开销）。
+ * @param compressed - 是否返回 33 字节压缩公钥（默认 `false`，返回 65 字节非压缩点）
+ * @returns 包含 `publicKey` 与 `privateKey` `Uint8Array` 的 {@link SM2ByteKeyPair}
  * @throws strict 策略缺少安全随机源、随机源返回无效数据或重试耗尽时抛出错误
  */
-export function generateKeyPair(compressed: boolean = false): KeyPair {
+export function generateKeyPairBytes(compressed: boolean = false): SM2ByteKeyPair {
   let privateKey: Uint8Array | undefined;
   for (let attempt = 0; attempt < MAX_RANDOM_SCALAR_ATTEMPTS; attempt++) {
     const candidate = sm2.keygen().secretKey;
@@ -877,14 +1044,38 @@ export function generateKeyPair(compressed: boolean = false): KeyPair {
   if (!privateKey) {
     throw new Error('Failed to generate an SM2 private key valid for signing');
   }
-
-  // 从私钥导出公钥，确保格式正确
   const publicKeyBytes = sm2.getPublicKey(privateKey, compressed);
-
   return {
-    publicKey: bytesToHex(publicKeyBytes),
-    privateKey: bytesToHex(privateKey),
+    publicKey: new Uint8Array(publicKeyBytes),
+    privateKey: new Uint8Array(privateKey),
   };
+}
+
+/**
+ * 生成 SM2 密钥对
+ * @param compressed - 是否返回压缩格式的公钥（默认 false，返回非压缩格式）
+ * @returns 包含公钥和私钥的对象
+ * @throws strict 策略缺少安全随机源、随机源返回无效数据或重试耗尽时抛出错误
+ */
+export function generateKeyPair(compressed: boolean = false): KeyPair {
+  const kp = generateKeyPairBytes(compressed);
+  return {
+    publicKey: bytesToHex(kp.publicKey),
+    privateKey: bytesToHex(kp.privateKey),
+  };
+}
+
+/**
+ * 从私钥导出原始公钥字节（避免十六进制转换开销）。
+ * @param privateKey - 32 字节私钥或十六进制字符串
+ * @param compressed - 是否返回 33 字节压缩格式（默认 `false`，返回 65 字节非压缩格式）
+ * @returns 公钥字节数组
+ * @throws 私钥长度、范围或编码无效时抛出错误
+ */
+export function getPublicKeyFromPrivateKeyBytes(privateKey: BytesLike, compressed: boolean = false): Uint8Array {
+  const cleanPrivateKey = normalizePrivateKeyInput(privateKey);
+  const privateKeyBytes = hexToBytes(cleanPrivateKey);
+  return new Uint8Array(sm2.getPublicKey(privateKeyBytes, compressed));
 }
 
 /**
@@ -892,16 +1083,10 @@ export function generateKeyPair(compressed: boolean = false): KeyPair {
  * @param privateKey - 私钥（十六进制字符串）
  * @param compressed - 是否返回压缩格式（默认 false，返回非压缩格式）
  * @returns 公钥（十六进制字符串，压缩格式：02/03 + x，非压缩格式：04 + x + y）
+ * @throws 私钥长度、范围或编码无效时抛出错误
  */
 export function getPublicKeyFromPrivateKey(privateKey: BytesLike, compressed: boolean = false): string {
-  // 自动识别输入格式
-  const cleanPrivateKey = normalizePrivateKeyInput(privateKey);
-
-  // 使用 @noble/curves 从私钥计算公钥
-  const privateKeyBytes = hexToBytes(cleanPrivateKey);
-  const publicKeyBytes = sm2.getPublicKey(privateKeyBytes, compressed);
-
-  return bytesToHex(publicKeyBytes);
+  return bytesToHex(getPublicKeyFromPrivateKeyBytes(privateKey, compressed));
 }
 
 /**
@@ -1015,8 +1200,7 @@ function kdf(z: Uint8Array, klen: number): Uint8Array {
     input[z.length + 3] = i & 0xff;
 
     // 计算 SM3(Z || ct)
-    const hashHex = sm3Digest(input);
-    const hash = hexToBytes(hashHex);
+    const hash = sm3DigestBytes(input);
 
     // 将哈希结果追加到密钥流
     const toCopy = Math.min(hash.length, klen - offset);
@@ -1037,6 +1221,74 @@ function kdf(z: Uint8Array, klen: number): Uint8Array {
   }
 
   return k;
+}
+
+/**
+ * 使用 SM2 公钥加密数据并返回原始密文字节（避免 Hex/Base64 字符串往返开销）。
+ * @param publicKey - 公钥字节数组或十六进制字符串
+ * @param data - 要加密的 UTF-8 字符串或原始字节（不能为空）
+ * @param options - 密文排列模式（默认 `C1C3C2`）
+ * @returns 原始密文字节（`0x04||X||Y||C3||C2` 或 `0x04||X||Y||C2||C3`）
+ * @throws 公钥、明文或模式无效、随机源失败或 KDF 重试耗尽时抛出错误
+ */
+export function encryptBytes(
+  publicKey: BytesLike,
+  data: string | Uint8Array,
+  options?: Omit<SM2EncryptOptions, 'outputFormat'>
+): Uint8Array {
+  const mode = normalizeSM2CipherMode(options?.mode);
+  const cleanPublicKey = normalizePublicKeyInput(publicKey);
+  const plainBytes = normalizeInput(data);
+  if (plainBytes.length === 0) {
+    throw new Error('SM2 plaintext must not be empty');
+  }
+
+  const publicKeyPoint = sm2.Point.fromHex(cleanPublicKey);
+
+  for (let attempt = 0; attempt < MAX_RANDOM_SCALAR_ATTEMPTS; attempt++) {
+    const k = sm2.keygen().secretKey;
+    const kScalar = bytesToBigIntBE(k);
+    const c1Bytes = sm2.Point.BASE.multiply(kScalar).toBytes(false);
+    const kPbBytes = publicKeyPoint.multiply(kScalar).toBytes(false);
+    const x2 = kPbBytes.slice(1, 33);
+    const y2 = kPbBytes.slice(33, 65);
+
+    const kdfInput = new Uint8Array(x2.length + y2.length);
+    kdfInput.set(x2, 0);
+    kdfInput.set(y2, x2.length);
+
+    let t: Uint8Array;
+    try {
+      t = kdf(kdfInput, plainBytes.length);
+    } catch (error) {
+      if (error instanceof KdfAllZeroError) continue;
+      throw error;
+    }
+
+    const c2 = new Uint8Array(plainBytes.length);
+    for (let i = 0; i < plainBytes.length; i++) {
+      c2[i] = plainBytes[i] ^ t[i];
+    }
+
+    const c3Input = new Uint8Array(x2.length + plainBytes.length + y2.length);
+    c3Input.set(x2, 0);
+    c3Input.set(plainBytes, x2.length);
+    c3Input.set(y2, x2.length + plainBytes.length);
+    const c3 = sm3DigestBytes(c3Input);
+
+    const ciphertext = new Uint8Array(c1Bytes.length + c2.length + c3.length);
+    ciphertext.set(c1Bytes, 0);
+    if (mode === SM2CipherMode.C1C2C3) {
+      ciphertext.set(c2, c1Bytes.length);
+      ciphertext.set(c3, c1Bytes.length + c2.length);
+    } else {
+      ciphertext.set(c3, c1Bytes.length);
+      ciphertext.set(c2, c1Bytes.length + c3.length);
+    }
+    return ciphertext;
+  }
+
+  throw new Error('Failed to generate an SM2 ciphertext with a non-zero KDF result');
 }
 
 /**
@@ -1063,66 +1315,53 @@ export function encrypt(
   data: string | Uint8Array,
   options?: SM2EncryptOptions
 ): string {
-  const mode = normalizeSM2CipherMode(options?.mode);
   const outputFormat = normalizeSM2OutputFormat(options?.outputFormat);
-
-  // 自动识别并规范化公钥输入
-  const cleanPublicKey = normalizePublicKeyInput(publicKey);
-  const plainBytes = normalizeInput(data);
-  if (plainBytes.length === 0) {
-    throw new Error('SM2 plaintext must not be empty');
-  }
-
-  // 解析公钥点
-  const publicKeyPoint = sm2.Point.fromHex(cleanPublicKey);
-
-  for (let attempt = 0; attempt < MAX_RANDOM_SCALAR_ATTEMPTS; attempt++) {
-    const k = sm2.keygen().secretKey;
-    const kScalar = bytesToBigIntBE(k);
-    const c1Bytes = sm2.Point.BASE.multiply(kScalar).toBytes(false);
-    const kPbBytes = publicKeyPoint.multiply(kScalar).toBytes(false);
-    const x2 = kPbBytes.slice(1, 33);
-    const y2 = kPbBytes.slice(33, 65);
-
-    const kdfInput = new Uint8Array(x2.length + y2.length);
-    kdfInput.set(x2, 0);
-    kdfInput.set(y2, x2.length);
-
-    let t: Uint8Array;
-    try {
-      t = kdf(kdfInput, plainBytes.length);
-    } catch (error) {
-      // GM/T 0003.4 要求派生结果全零时重新选择临时标量 k，而不是返回失败密文。
-      if (error instanceof KdfAllZeroError) continue;
-      throw error;
-    }
-
-    const c2 = new Uint8Array(plainBytes.length);
-    for (let i = 0; i < plainBytes.length; i++) {
-      c2[i] = plainBytes[i] ^ t[i];
-    }
-
-    const c3Input = new Uint8Array(x2.length + plainBytes.length + y2.length);
-    c3Input.set(x2, 0);
-    c3Input.set(plainBytes, x2.length);
-    c3Input.set(y2, x2.length + plainBytes.length);
-    const c3 = hexToBytes(sm3Digest(c3Input));
-
-    const ciphertext = new Uint8Array(c1Bytes.length + c2.length + c3.length);
-    ciphertext.set(c1Bytes, 0);
-    if (mode === SM2CipherMode.C1C2C3) {
-      ciphertext.set(c2, c1Bytes.length);
-      ciphertext.set(c3, c1Bytes.length + c2.length);
-    } else {
-      ciphertext.set(c3, c1Bytes.length);
-      ciphertext.set(c2, c1Bytes.length + c3.length);
-    }
-    return encodeOutput(ciphertext, outputFormat);
-  }
-
-  throw new Error('Failed to generate an SM2 ciphertext with a non-zero KDF result');
+  return encodeOutput(encryptBytes(publicKey, data, options), outputFormat);
 }
 
+
+/**
+ * 使用 SM2 私钥签名并返回原始签名字节（64 字节 `r || s` 或 ASN.1 DER 序列字节）。
+ * @param privateKey - 32 字节私钥或十六进制字符串
+ * @param data - 要签名的 UTF-8 字符串或原始字节
+ * @param options - 签名格式（默认 `'raw'`）、`userId` 等选项
+ * @returns 原始签名字节
+ * @throws 私钥、用户标识或格式选项无效，使用非标准曲线，或随机源失败时抛出错误
+ */
+export function signBytes(
+  privateKey: BytesLike,
+  data: string | Uint8Array,
+  options?: Omit<SignOptions, 'outputFormat'>
+): Uint8Array {
+  requireStandardCurveParams(options?.curveParams);
+  const cleanPrivateKey = normalizePrivateKeyInput(privateKey);
+  const userId = options?.userId || DEFAULT_USER_ID;
+  const signatureFormat = normalizeSM2SignatureFormat(options?.signatureFormat);
+  const skipZ = options?.skipZComputation || false;
+
+  const privateKeyBytes = hexToBytes(cleanPrivateKey);
+
+  let e: Uint8Array;
+  if (skipZ) {
+    e = sm3DigestBytes(normalizeInput(data));
+  } else {
+    const publicKey = getPublicKeyFromPrivateKey(cleanPrivateKey);
+    const z = computeZ(userId, publicKey);
+    const dataBytes = normalizeInput(data);
+    const hashInput = new Uint8Array(z.length + dataBytes.length);
+    hashInput.set(z, 0);
+    hashInput.set(dataBytes, z.length);
+    e = sm3DigestBytes(hashInput);
+  }
+
+  const signatureBytes = sm2SignDigest(e, privateKeyBytes);
+  if (signatureFormat === 'der') {
+    const r = bytesToHex(signatureBytes.slice(0, 32));
+    const s = bytesToHex(signatureBytes.slice(32, 64));
+    return encodeSignature(r, s);
+  }
+  return signatureBytes;
+}
 
 /**
  * 使用 SM2 签名数据
@@ -1137,52 +1376,8 @@ export function sign(
   data: string | Uint8Array,
   options?: SignOptions
 ): string {
-  requireStandardCurveParams(options?.curveParams);
-  // 自动识别并规范化私钥输入
-  const cleanPrivateKey = normalizePrivateKeyInput(privateKey);
-  const userId = options?.userId || DEFAULT_USER_ID;
-  const signatureFormat = normalizeSM2SignatureFormat(options?.signatureFormat);
   const outputFormat = normalizeSM2OutputFormat(options?.outputFormat);
-  const skipZ = options?.skipZComputation || false;
-
-  // 使用 @noble/curves 进行签名
-  const privateKeyBytes = hexToBytes(cleanPrivateKey);
-
-  let e: Uint8Array;
-
-  if (skipZ) {
-    // 跳过 Z 值计算，直接对数据进行 SM3 哈希
-    const dataBytes = normalizeInput(data);
-    const eHex = sm3Digest(dataBytes);
-    e = hexToBytes(eHex);
-  } else {
-    // 标准流程：计算 Z 值并与数据一起哈希
-    // 从私钥获取公钥
-    const publicKey = getPublicKeyFromPrivateKey(cleanPrivateKey);
-
-    // 计算 Z 值（使用本库实现的 SM3）
-    const z = computeZ(userId, publicKey);
-
-    // 计算消息摘要 e = SM3(Z || M)（使用本库实现的 SM3）
-    const dataBytes = normalizeInput(data);
-    const hashInput = new Uint8Array(z.length + dataBytes.length);
-    hashInput.set(z, 0);
-    hashInput.set(dataBytes, z.length);
-    const eHex = sm3Digest(hashInput);
-    e = hexToBytes(eHex);
-  }
-
-  const signatureBytes = sm2SignDigest(e, privateKeyBytes);
-
-  // 根据选项返回 DER 编码或原始格式
-  if (signatureFormat === 'der') {
-    const r = bytesToHex(signatureBytes.slice(0, 32));
-    const s = bytesToHex(signatureBytes.slice(32, 64));
-    const derBytes = encodeSignature(r, s);
-    return encodeOutput(derBytes, outputFormat);
-  }
-
-  return encodeOutput(signatureBytes, outputFormat);
+  return encodeOutput(signBytes(privateKey, data, options), outputFormat);
 }
 
 /**
@@ -1211,22 +1406,14 @@ export function verify(
     let e: Uint8Array;
 
     if (skipZ) {
-      // 跳过 Z 值计算，直接对数据进行 SM3 哈希（使用本库实现的 SM3）
-      const dataBytes = normalizeInput(data);
-      const eHex = sm3Digest(dataBytes);
-      e = hexToBytes(eHex);
+      e = sm3DigestBytes(normalizeInput(data));
     } else {
-      // 标准流程：计算 Z 值并与数据一起哈希
-      // 计算 Z 值（使用本库实现的 SM3）
       const z = computeZ(userId, cleanPublicKey);
-
-      // 计算消息摘要 e = SM3(Z || M)（使用本库实现的 SM3）
       const dataBytes = normalizeInput(data);
       const hashInput = new Uint8Array(z.length + dataBytes.length);
       hashInput.set(z, 0);
       hashInput.set(dataBytes, z.length);
-      const eHex = sm3Digest(hashInput);
-      e = hexToBytes(eHex);
+      e = sm3DigestBytes(hashInput);
     }
 
     // 解析签名
@@ -1561,22 +1748,21 @@ export function keyExchange(params: SM2KeyExchangeParams): SM2KeyExchangeResult 
   offset += xRB.length;
   innerHashInput.set(yRB, offset);
 
-  const innerHash = sm3Digest(innerHashInput);
-  const innerHashBytes = hexToBytes(innerHash);
+  const innerHashBytes = sm3DigestBytes(innerHashInput);
 
   // 计算标准 S1（0x02）：响应方 B 发送给发起方 A，由 A 在协议层验证。
   const s1Input = new Uint8Array(1 + yv.length + innerHashBytes.length);
   s1Input[0] = 0x02;
   s1Input.set(yv, 1);
   s1Input.set(innerHashBytes, 1 + yv.length);
-  const s1 = sm3Digest(s1Input);
+  const s1 = bytesToHex(sm3DigestBytes(s1Input));
 
   // 计算标准 S2（0x03）：发起方 A 发送给响应方 B，由 B 在协议层验证。
   const s2Input = new Uint8Array(1 + yv.length + innerHashBytes.length);
   s2Input[0] = 0x03;
   s2Input.set(yv, 1);
   s2Input.set(innerHashBytes, 1 + yv.length);
-  const s2 = sm3Digest(s2Input);
+  const s2 = bytesToHex(sm3DigestBytes(s2Input));
 
   return {
     tempPublicKey,

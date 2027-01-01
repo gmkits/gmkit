@@ -18,9 +18,9 @@ import {
   normalizeInput,
   bytesToHex,
   bytesToBase64,
-  hexToBytes,
   rotl,
 } from '../../core/utils';
+import { getNodeCrypto, nodeSupportsSm3 } from '../../core/runtime-crypto';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';
 
 /**
@@ -152,6 +152,7 @@ export class SM3HashState {
   private buffered = 0;
   private byteLength = 0n;
   private finished = false;
+  private nodeHasher: any | null = nodeSupportsSm3() ? getNodeCrypto().createHash('sm3') : null;
 
   /** 创建未累计消息的 SM3 状态；完成摘要后需调用 reset 才能再次更新。 */
   constructor() {}
@@ -166,6 +167,10 @@ export class SM3HashState {
   update(data: string | Uint8Array): this {
     if (this.finished) throw new Error('SM3 hash state is finalized; call reset() before update()');
     const input = normalizeInput(data);
+    if (this.nodeHasher) {
+      this.nodeHasher.update(input);
+      return this;
+    }
     this.byteLength += BigInt(input.length);
     let offset = 0;
 
@@ -199,6 +204,11 @@ export class SM3HashState {
   digestBytes(): Uint8Array {
     if (this.finished) throw new Error('SM3 hash state is already finalized');
     this.finished = true;
+    if (this.nodeHasher) {
+      const out = new Uint8Array(this.nodeHasher.digest());
+      this.nodeHasher = null;
+      return out;
+    }
     const finalLength = this.buffered < 56 ? 64 : 128;
     const finalBlocks = new Uint8Array(finalLength);
     finalBlocks.set(this.buffer.subarray(0, this.buffered));
@@ -227,6 +237,7 @@ export class SM3HashState {
     this.buffered = 0;
     this.byteLength = 0n;
     this.finished = false;
+    this.nodeHasher = nodeSupportsSm3() ? getNodeCrypto().createHash('sm3') : null;
     return this;
   }
 }
@@ -256,7 +267,22 @@ function assertOutputFormat(format?: OutputFormatType) {
 }
 
 /**
- * 计算 SM3 哈希摘要（优化实现，减少内存分配并直接操作缓冲区）
+ * 计算 SM3 哈希摘要并返回原始 32 字节输出（避免 Hex/Base64 往返开销）。
+ * @param data - 输入数据（UTF-8 字符串或 Uint8Array）
+ * @returns 32 字节 SM3 摘要
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function digestBytes(data: string | Uint8Array): Uint8Array {
+  const input = normalizeInput(data);
+  if (nodeSupportsSm3()) {
+    const nc = getNodeCrypto();
+    return new Uint8Array(nc.createHash('sm3').update(input).digest());
+  }
+  return new SM3HashState().update(input).digestBytes();
+}
+
+/**
+ * 计算 SM3 哈希摘要（优化实现，Node 环境优先委托 OpenSSL 3 原生实现）
  * @param data - 输入数据（字符串或 Uint8Array）
  * @param options - 哈希选项
  * @returns 哈希摘要（默认为小写十六进制字符串，64 个字符）
@@ -273,10 +299,7 @@ function assertOutputFormat(format?: OutputFormatType) {
  */
 export function digest(data: string | Uint8Array, options?: SM3Options): string {
   assertOutputFormat(options?.outputFormat);
-  // 复用增量状态，避免为一次性摘要再复制一份“消息 + padding”大缓冲区。
-  const result = new SM3HashState().update(data).digestBytes();
-
-  // 根据输出格式返回结果
+  const result = digestBytes(data);
   return options?.outputFormat === OutputFormat.BASE64 ? bytesToBase64(result) : bytesToHex(result);
 }
 
@@ -285,6 +308,51 @@ export function digest(data: string | Uint8Array, options?: SM3Options): string 
  * @deprecated 请使用 digest 函数
  */
 export const sm3Digest = digest;
+
+/**
+ * 计算 HMAC-SM3 并返回原始 32 字节认证码（避免 Hex/Base64 往返开销）。
+ * @param key - 密钥（UTF-8 字符串或 Uint8Array）
+ * @param data - 要认证的数据（UTF-8 字符串或 Uint8Array）
+ * @returns 32 字节 HMAC-SM3 输出
+ * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
+ */
+export function hmacBytes(key: string | Uint8Array, data: string | Uint8Array): Uint8Array {
+  let keyBytes = normalizeInput(key);
+  const dataBytes = normalizeInput(data);
+
+  if (nodeSupportsSm3()) {
+    const nc = getNodeCrypto();
+    return new Uint8Array(nc.createHmac('sm3', keyBytes).update(dataBytes).digest());
+  }
+
+  const blockSize = 64; // SM3 块大小（字节）
+  if (keyBytes.length > blockSize) {
+    keyBytes = digestBytes(keyBytes);
+  }
+
+  const paddedKey = new Uint8Array(blockSize);
+  paddedKey.set(keyBytes);
+
+  const ipad = new Uint8Array(blockSize);
+  const opad = new Uint8Array(blockSize);
+  try {
+    for (let i = 0; i < blockSize; i++) {
+      ipad[i] = paddedKey[i] ^ 0x36;
+      opad[i] = paddedKey[i] ^ 0x5c;
+    }
+
+    const innerHash = new SM3HashState().update(ipad).update(dataBytes).digestBytes();
+    try {
+      return new SM3HashState().update(opad).update(innerHash).digestBytes();
+    } finally {
+      innerHash.fill(0);
+    }
+  } finally {
+    paddedKey.fill(0);
+    ipad.fill(0);
+    opad.fill(0);
+  }
+}
 
 /**
  * 计算 SM3-HMAC
@@ -305,31 +373,6 @@ export const sm3Digest = digest;
  */
 export function hmac(key: string | Uint8Array, data: string | Uint8Array, options?: SM3Options): string {
   assertOutputFormat(options?.outputFormat);
-  let keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-
-  const blockSize = 64; // SM3 块大小（字节）
-
-  // 如果密钥长度超过块大小，先进行哈希
-  if (keyBytes.length > blockSize) {
-    keyBytes = new Uint8Array(hexToBytes(digest(keyBytes)));
-  }
-
-  // 将密钥填充到块大小
-  const paddedKey = new Uint8Array(blockSize);
-  paddedKey.set(keyBytes);
-
-  // 创建 ipad 和 opad
-  const ipad = new Uint8Array(blockSize);
-  const opad = new Uint8Array(blockSize);
-
-  for (let i = 0; i < blockSize; i++) {
-    ipad[i] = paddedKey[i] ^ 0x36;
-    opad[i] = paddedKey[i] ^ 0x5c;
-  }
-
-  // 分段送入状态机，避免 HMAC 对大消息执行 ipad || data 的整段复制。
-  const innerHash = new SM3HashState().update(ipad).update(dataBytes).digestBytes();
-  const mac = new SM3HashState().update(opad).update(innerHash).digestBytes();
+  const mac = hmacBytes(key, data);
   return options?.outputFormat === OutputFormat.BASE64 ? bytesToBase64(mac) : bytesToHex(mac);
 }

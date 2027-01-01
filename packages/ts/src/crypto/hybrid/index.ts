@@ -12,11 +12,10 @@
 import {
   bytesToHex,
   getRandomBytes,
-  hexToBytes,
   stringToBytes,
   uint32ToBytes4BE,
 } from '../../core/utils';
-import { CipherMode, OutputFormat, PaddingMode } from '../../types/constants';
+import { CipherMode, PaddingMode } from '../../types/constants';
 import {
   AEAD_NONCE_LENGTH,
   AEAD_TAG_LENGTH,
@@ -44,7 +43,7 @@ import {
   x25519SharedSecretAsync,
 } from '../pqc';
 import { hexToBigInt, sm2 as sm2Curve, SM2_CURVE_PARAMS } from '../sm2/curve';
-import { decryptBytes as sm4DecryptBytes, encrypt as sm4Encrypt, type SM4GCMResult } from '../sm4';
+import { decryptBytes as sm4DecryptBytes, encryptBytes as sm4EncryptBytes } from '../sm4';
 
 /** 混合加密信封（`GMH1`）支持的算法套件名称。 */
 export type HybridSealSuite =
@@ -415,18 +414,17 @@ function buildBoundAad(header: Uint8Array, encapsulatedKey: Uint8Array, callerAa
 }
 
 function sm4GcmSealRaw(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, aad: Uint8Array): Uint8Array {
-  const res = sm4Encrypt(key, plaintext, {
+  const res = sm4EncryptBytes(key, plaintext, {
     mode: CipherMode.GCM,
     padding: PaddingMode.NONE,
     iv: nonce,
     aad,
     tagLength: AEAD_TAG_LENGTH,
-    outputFormat: OutputFormat.HEX,
-  }) as SM4GCMResult;
+  });
   if (!res.tag) {
     throw new Error('SM4-GCM encryption failed to produce authentication tag');
   }
-  return concatBytes(hexToBytes(res.ciphertext), hexToBytes(res.tag));
+  return concatBytes(res.ciphertext, res.tag);
 }
 
 function sm4GcmOpenRaw(key: Uint8Array, nonce: Uint8Array, sealed: Uint8Array, aad: Uint8Array): Uint8Array {

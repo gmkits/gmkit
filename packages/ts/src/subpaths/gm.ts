@@ -9,6 +9,7 @@ import * as sm2Functions from '../crypto/sm2';
 import * as sm3Functions from '../crypto/sm3';
 import * as sm4Functions from '../crypto/sm4';
 import * as zucFunctions from '../crypto/zuc';
+import * as sm2Sm4HybridFunctions from '../crypto/sm2-sm4-hybrid';
 import { SM2 as SM2Class } from '../crypto/sm2/class';
 import { SM3 as SM3Class } from '../crypto/sm3/class';
 import { SM4 as SM4Class } from '../crypto/sm4/class';
@@ -39,41 +40,64 @@ export const zuc = {
 };
 
 export const sm2GenerateKeyPair = sm2Functions.generateKeyPair;
+export const sm2GenerateKeyPairBytes = sm2Functions.generateKeyPairBytes;
 export const sm2GetPublicKeyFromPrivateKey = sm2Functions.getPublicKeyFromPrivateKey;
+export const sm2GetPublicKeyFromPrivateKeyBytes = sm2Functions.getPublicKeyFromPrivateKeyBytes;
 export const sm2CompressPublicKey = sm2Functions.compressPublicKey;
 export const sm2DecompressPublicKey = sm2Functions.decompressPublicKey;
 export const sm2Encrypt = sm2Functions.encrypt;
+export const sm2EncryptBytes = sm2Functions.encryptBytes;
 export const sm2Decrypt = sm2Functions.decrypt;
 export const sm2DecryptBytes = sm2Functions.decryptBytes;
+export const sm2CiphertextToDer = sm2Functions.ciphertextToDer;
+export const sm2CiphertextFromDer = sm2Functions.ciphertextFromDer;
 export const sm2Sign = sm2Functions.sign;
+export const sm2SignBytes = sm2Functions.signBytes;
 export const sm2Verify = sm2Functions.verify;
 export const sm2KeyExchange = sm2Functions.keyExchange;
 
 export const sm3Digest = sm3Functions.digest;
+export const sm3DigestBytes = sm3Functions.digestBytes;
 export const sm3Hmac = sm3Functions.hmac;
+export const sm3HmacBytes = sm3Functions.hmacBytes;
 
 export const sm4Encrypt = sm4Functions.encrypt;
+export const sm4EncryptBytes = sm4Functions.encryptBytes;
 export const sm4Decrypt = sm4Functions.decrypt;
 export const sm4DecryptBytes = sm4Functions.decryptBytes;
 
 export const zucEncrypt = zucFunctions.encrypt;
+export const zucEncryptBytes = zucFunctions.encryptBytes;
 export const zucDecrypt = zucFunctions.decrypt;
 export const zucDecryptBytes = zucFunctions.decryptBytes;
 export const zucKeystream = zucFunctions.getKeystream;
+export const zucKeystreamBytes = zucFunctions.getKeystreamBytes;
 export const zucKeystreamWords = zucFunctions.getKeystreamWords;
 export const eea3 = zucFunctions.eea3;
 export const eea3Encrypt = zucFunctions.eea3Encrypt;
 export const eia3 = zucFunctions.eia3;
 export const zucGenerateKeystream = zucFunctions.generateKeystream;
 
+export const sm2Sm4HybridEncrypt = sm2Sm4HybridFunctions.sm2Sm4HybridEncrypt;
+export const sm2Sm4HybridDecrypt = sm2Sm4HybridFunctions.sm2Sm4HybridDecrypt;
+export const sm2Sm4HybridDecryptBytes = sm2Sm4HybridFunctions.sm2Sm4HybridDecryptBytes;
+
 export { SM2 } from '../crypto/sm2/class';
 export { SM3 } from '../crypto/sm3/class';
+export { SM3HashState } from '../crypto/sm3';
 export { SM4 } from '../crypto/sm4/class';
 export { ZUC } from '../crypto/zuc/class';
 export { ZUCState } from '../crypto/zuc';
+export {
+  SM2Sm4Hybrid,
+  type SM2Sm4HybridMode,
+  type SM2Sm4HybridOptions,
+  type SM2Sm4HybridPayload,
+} from '../crypto/sm2-sm4-hybrid';
 
 export type {
   KeyPair,
+  SM2ByteKeyPair,
   SignOptions,
   VerifyOptions,
   SM2CurveParams,
@@ -89,6 +113,7 @@ export type {
   SM4Options,
   SM4DecryptOptions,
   SM4CipherResult,
+  SM4BytesCipherResult,
   SM4GCMResult,
   SM4CCMResult,
   SM4AEADResult,

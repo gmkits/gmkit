@@ -17,14 +17,14 @@ tag:
 
 # TypeScript ZUC API
 
-命名空间 `zuc.getKeystream` 与顶层 `zucKeystream` 是同一函数，长度单位为字节；`zuc.getKeystreamWords` 与 `zucKeystreamWords` 是同一函数，长度单位为 32-bit 字。二者的参数、返回值与异常边界分别见下面的密钥流说明。
+命名空间 `zuc.getKeystream` 与顶层 `zucKeystream` 是同一函数，长度单位为字节（返回 Hex）；`zuc.getKeystreamBytes` 与顶层 `zucKeystreamBytes` 直接返回对应字节数的 `Uint8Array`；`zuc.getKeystreamWords` 与 `zucKeystreamWords` 是同一函数，长度单位为 32-bit 字。各入口的参数、返回值与异常边界分别见下面的密钥流说明。
 
 `gmkitx` 当前实现 ZUC-128、3GPP 128-EEA3 和 128-EIA3，不实现 ZUC-256。ZUC-128 的 key 与 IV 都固定为 128 bit（16 字节），底层每次产生一个 32 bit 密钥流字。
 
 普通 `zucEncrypt` 只是把明文与密钥流异或，不提供完整性保护。EEA3/EIA3 则面向已经采用相应 3GPP 参数的通信协议。一般业务若只需要认证加密，优先选择 SM4-GCM/CCM，不要自行设计 ZUC + MAC 组合。
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.10.3` 说明。ZUC 页同时出现 byte、32-bit word 和 bit 三种长度单位，调用前先确认对应表格。
+以下签名和默认值按 `gmkitx 0.11.0` 说明。ZUC 页同时出现 byte、32-bit word 和 bit 三种长度单位，调用前先确认对应表格。
 :::
 
 ::: tip 先按任务接入
@@ -49,8 +49,10 @@ import {
   zucDecrypt,
   zucDecryptBytes,
   zucEncrypt,
+  zucEncryptBytes,
   zucGenerateKeystream,
   zucKeystream,
+  zucKeystreamBytes,
   zucKeystreamWords,
 } from 'gmkitx';
 
@@ -61,8 +63,8 @@ import type { ZUCDecryptOptions, ZUCOptions } from 'gmkitx';
 
 | 入口 | 用途 | 长度单位 | 返回值 |
 |:--|:--|:--|:--|
-| `zucEncrypt` / `zucDecrypt*` | 普通 ZUC-128 字节流加解密 | 输入字节长度 | Hex/Base64 密文，或文本/字节明文 |
-| `zucKeystream` | 取得指定字节数的密钥流 | byte | 小写 Hex |
+| `zucEncrypt` / `zucEncryptBytes` / `zucDecrypt*` | 普通 ZUC-128 字节流加解密 | 输入字节长度 | Hex/Base64 密文、原始密文字节，或文本/字节明文 |
+| `zucKeystream` / `zucKeystreamBytes` | 取得指定字节数的密钥流 | byte | 小写 Hex 或原始 `Uint8Array` |
 | `zucKeystreamWords` | 取得指定数量的密钥流字 | 32-bit word | 大端拼接的小写 Hex |
 | `zucGenerateKeystream` | 取得原始密钥流字数组 | 32-bit word | `Uint32Array` |
 | `eea3Encrypt` | 按 EEA3 参数加解密消息 bit 串 | bit | 按 byte 向上取整的 Hex |
@@ -109,6 +111,12 @@ zucEncrypt(
   plaintext: string | Uint8Array,
   options?: ZUCOptions,
 ): string
+
+zucEncryptBytes(
+  key: string | Uint8Array,
+  iv: string | Uint8Array,
+  plaintext: string | Uint8Array,
+): Uint8Array
 
 zucDecrypt(
   key: string | Uint8Array,
@@ -178,7 +186,7 @@ if (decrypted.length !== plaintext.length
 攻击者修改密文 bit 会让对应明文 bit 翻转，解密通常不会抛错。相同 key + IV 还会复用整段密钥流并泄漏两条明文的异或关系。IV 唯一性和完整性保护必须由上层协议负责。
 :::
 
-## 三个密钥流 API
+## 四个密钥流 API
 
 ### 完整签名
 
@@ -189,6 +197,12 @@ zucKeystream(
   iv: BytesLike,
   length: number,
 ): string
+
+zucKeystreamBytes(
+  key: BytesLike,
+  iv: BytesLike,
+  length: number,
+): Uint8Array
 
 zucKeystreamWords(
   key: BytesLike,
@@ -388,6 +402,7 @@ ZUC.ZUC128(key, iv): ZUC
 setIV(iv: string | Uint8Array): void
 getIV(): string | Uint8Array
 encrypt(plaintext, options?: ZUCOptions): string
+encryptBytes(plaintext): Uint8Array
 decrypt(ciphertext, options?: ZUCDecryptOptions): string
 decryptBytes(ciphertext, options?: ZUCDecryptOptions): Uint8Array
 keystream(lengthInBytes: number): string
@@ -507,10 +522,10 @@ if (state.generateKeyword() !== 0x27bede74) {
 
 ## 本页覆盖的公共 API
 
-- 根函数：`zucEncrypt`、`zucDecrypt`、`zucDecryptBytes`、`zucKeystream`、`zucKeystreamWords`、`zucGenerateKeystream`、`eea3`、`eea3Encrypt`、`eia3`。
+- 根函数：`zucEncrypt`、`zucEncryptBytes`、`zucDecrypt`、`zucDecryptBytes`、`zucKeystream`、`zucKeystreamBytes`、`zucKeystreamWords`、`zucGenerateKeystream`、`eea3`、`eea3Encrypt`、`eia3`。
 - 根类：`ZUC` 与 `ZUCState` 的全部公开成员。
 - 类型：`ZUCOptions`、`ZUCDecryptOptions`。
-- 命名空间：`zuc` 及其中同名函数、类和底层 `generateKeystream`。
+- 命名空间：`zuc` 及其中同名函数（含 `encryptBytes`、`getKeystreamBytes`）、类和底层 `generateKeystream`。
 
 ## 兼容成员
 

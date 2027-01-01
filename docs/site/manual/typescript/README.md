@@ -1,6 +1,6 @@
 ---
 title: TypeScript 使用手册
-description: 按任务使用 gmkitx 0.10.3 的国密、认证加密、摘要、密钥派生、后量子密码与 GMH1 信封。
+description: 按任务使用 gmkitx 0.11.0 的国密、认证加密、摘要、密钥派生、后量子密码与 GMH1 信封。
 pageInfo: false
 contributors: false
 editLink: false
@@ -16,14 +16,14 @@ tag:
 
 # TypeScript 使用手册
 
-本手册对应 `gmkitx 0.10.3`。[按任务阅读](#按任务阅读)可找到完整的业务示例，[常用入口](#常用入口)列出各子路径和常用函数。
+本手册对应 `gmkitx 0.11.0`。[按任务阅读](#按任务阅读)可找到完整的业务示例，[常用入口](#常用入口)列出各子路径和常用函数。
 
 ## 安装
 
 发布包支持 Node.js 18+。在项目目录中安装依赖，并将锁定文件一同提交。
 
 ```bash
-npm install gmkitx@0.10.3
+npm install gmkitx@0.11.0
 ```
 
 <ApiTable label="TypeScript 加载方式" min-width="58rem">
@@ -39,10 +39,10 @@ npm install gmkitx@0.10.3
 在浏览器中使用全局对象时，可用以下脚本固定版本。
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.10.3/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.11.0/dist/index.global.js"></script>
 ```
 
-不要深度导入未写入 `exports` 的 `dist/*` 文件。稳定的包入口只有 `gmkitx`、`gmkitx/{gm,aead,kdf,pqc,hybrid}` 和 `gmkitx/package.json`。
+不要深度导入未写入 `exports` 的 `dist/*` 文件。稳定的包入口只有 `gmkitx`、`gmkitx/{gm,hash,aead,kdf,pqc,hybrid}` 和 `gmkitx/package.json`。
 
 ## 首次运行
 
@@ -93,7 +93,8 @@ TypeScript manual start example passed
 | [SM3](/manual/typescript/api/sm3.html) · `gmkitx/gm` | `sm3Digest`、`sm3Hmac` |
 | [SM4](/manual/typescript/api/sm4.html) · `gmkitx/gm` | `sm4Encrypt`、`sm4Decrypt`、`sm4DecryptBytes` |
 | [ZUC](/manual/typescript/api/zuc.html) · `gmkitx/gm` | `zucEncrypt`、`zucDecryptBytes`、`zucKeystream`、`zucKeystreamWords`、`eea3Encrypt`、`eia3` |
-| [SHA-2 与 HMAC](/manual/typescript/api/sha.html) · `gmkitx` | `sha256`、`sha384`、`sha512`、`hmacSha256` |
+| [SHA-2 与 HMAC](/manual/typescript/api/sha.html) / `gmkitx` | `sha256`、`sha384`、`sha512`、`hmacSha256` |
+| [统一字节哈希](/manual/typescript/api/hash.html) / `gmkitx/hash` | `sm3DigestBytes`、`sha256Bytes`、`sha256BytesAsync`、`sha3_256`、`shake256` |
 | [认证加密](/manual/typescript/api/aead.html) · `gmkitx/aead` | `aes256GcmSeal`、`aes256GcmOpen`、`chacha20Poly1305Seal`、`xchacha20Poly1305Seal` |
 | [SHA-3、SHAKE 与密钥派生](/manual/typescript/api/kdf.html) · `gmkitx/kdf` | `sha3_256`、`shake256`、`hkdf`、`pbkdf2`、`argon2id` |
 | [后量子密码与 X25519](/manual/typescript/api/pqc.html) · `gmkitx/pqc` | `mlKem768Keygen`、`mlKem768Encapsulate`、`mlDsa65Sign`、`mlDsa65Verify`、`x25519SharedSecret` |

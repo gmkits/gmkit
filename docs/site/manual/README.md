@@ -1,6 +1,6 @@
 ---
 title: GMKit 使用手册
-description: 从安装验证到协议接入和高级能力，按任务学习 gmkitx 0.10.3 与 GMKit Java 0.11.0 的用法。
+description: 从安装验证到协议接入和高级能力，按任务学习 gmkitx 0.11.0 与 GMKit Java 0.11.0 的用法。
 pageInfo: false
 contributors: false
 editLink: false
@@ -15,13 +15,13 @@ tag:
 
 # GMKit 使用手册
 
-本手册对应 `gmkitx 0.10.3` 和 GMKit Java `0.11.0`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
+本手册对应 `gmkitx 0.11.0` 和 GMKit Java `0.11.0`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
 
 ## 按项目语言阅读
 
 <div class="doc-path-grid">
   <a class="doc-path-card" href="/manual/typescript/">
-    <span class="doc-path-label">gmkitx / 0.10.3</span>
+    <span class="doc-path-label">gmkitx / 0.11.0</span>
     <strong>TypeScript 使用手册</strong>
     <small>选择 Node.js 或浏览器的导入方式，检查随机源，按需加载算法。</small>
   </a>
@@ -54,7 +54,7 @@ tag:
 | 用 SM4-GCM 保护订单 | [加密与篡改测试](/manual/typescript/sm4.html) | [加密与篡改测试](/manual/java/sm4.html) |
 | 处理 ZUC 密钥流、EEA3 和 EIA3 | [ZUC](/manual/typescript/zuc.html) | [ZUC](/manual/java/zuc.html) |
 | 使用 AES-GCM、ChaCha20 或 XChaCha20 的认证加密 | [AEAD](/manual/typescript/api/aead.html) | [AEAD](/manual/java/api/aead.html) |
-| 计算 SHA 摘要或可变长度输出 | [SHA-2](/manual/typescript/api/sha.html) · [SHA-3 与 SHAKE](/manual/typescript/api/kdf.html) | [Sha2 与 Sha3](/manual/java/api/hash.html) |
+| 计算 SHA 摘要或可变长度输出 | [统一字节哈希](/manual/typescript/api/hash.html) / [SHA-2](/manual/typescript/api/sha.html) / [SHA-3 与 SHAKE](/manual/typescript/api/kdf.html) | [Sha2 与 Sha3](/manual/java/api/hash.html) |
 | 用 HKDF、PBKDF2 或 Argon2id 派生密钥 | [KDF](/manual/typescript/api/kdf.html) | [KDF](/manual/java/api/kdf.html) |
 | 接入 ML-KEM、ML-DSA 或 X25519 | [密钥封装、签名与协商](/manual/typescript/api/pqc.html) | [密钥封装、签名与协商](/manual/java/api/pqc.html) |
 | 跨端加密与打开 GMH1 信封 | [hybridSeal / hybridOpen](/manual/typescript/api/hybrid.html) | [HybridSeal](/manual/java/api/hybrid.html) |

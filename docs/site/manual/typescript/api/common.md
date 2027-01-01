@@ -23,7 +23,7 @@ tag:
 这些函数大多不保存状态，但 `setTextCodec`、`configureRNG` 和 `setCustomRNG` 会改变当前模块实例的全局配置。应用应在启动阶段统一配置，不要在并发请求中反复切换。
 
 ::: tip 本页适用范围
-以下签名和行为按 `gmkitx 0.10.3` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定；新增的 `aead`、`kdf`、`pqc`、`hybrid` 模块统一直接使用 `Uint8Array`。
+以下签名和行为按 `gmkitx 0.11.0` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定；新增的 `hash`、`aead`、`kdf`、`pqc`、`hybrid` 子路径及各算法 `*Bytes` 入口优先使用 `Uint8Array`。
 :::
 
 ::: tip 先看数据边界
@@ -729,7 +729,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 </ApiTable>
 
-弃用只影响迁移提示，不改变 0.10.3 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
+弃用只影响迁移提示，不改变 0.11.0 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
 
 </details>
 
@@ -750,7 +750,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 ## 宿主原生密码后端配置与探测
 
-`gmkitx` 的现代密码模块默认启用原生优先路由（`CryptoBackendMode = 'auto'`），在 Node 18~24+ 优先调用 `node:crypto`，在浏览器异步接口优先调用 `WebCrypto` `crypto.subtle`，缺失时自动回退内置纯 TypeScript 实现（`'pure-ts'`）。
+`gmkitx` 默认启用原生优先路由（`CryptoBackendMode = 'auto'`），在 Node 18~24+ 优先调用 `node:crypto`（含 OpenSSL 3 原生 `sm3`、`sm4`、`sha2`、`aesGcm`、`chacha20Poly1305`、`sha3`、`hkdf`、`pbkdf2`、`x25519` 及 Node 24+ `argon2id`、`mlKem`、`mlDsa`），在浏览器异步接口优先调用 `WebCrypto` `crypto.subtle`（`sha2`、`aesGcm`、`chacha20Poly1305`、`hkdf`、`pbkdf2`、`x25519`），缺失时自动回退内置纯 TypeScript 实现（`'pure-ts'`）。
 
 <ApiTable label="原生密码后端配置与报告 API" min-width="70rem">
 
@@ -758,7 +758,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 |:--|:--|:--|
 | `CryptoBackendMode` | `'auto' \| 'pure-ts'` | `'auto'` 为默认原生优先模式；`'pure-ts'` 强制走内置纯 TS 实现 |
 | `CryptoBackendKind` | `'node:crypto' \| 'webcrypto' \| 'pure-ts'` | 单项算法的实际承载后端标识 |
-| `CryptoBackendReport` | `{ mode, hasNodeCrypto, hasWebCryptoSubtle, nodeVersion, opensslVersion, syncBackends, asyncBackends }` | 运行时后端探测快照，不修改全局状态 |
+| `CryptoBackendReport` | `{ mode, hasNodeCrypto, hasWebCryptoSubtle, nodeVersion, opensslVersion, syncBackends, asyncBackends }` | 运行时后端探测快照：`syncBackends` 报告 `sm3`/`sm4`/`sha2`/`aesGcm` 等 12 项同步后端，`asyncBackends` 报告 `sha2`/`aesGcm` 等 9 项异步后端 |
 | `configureCryptoBackend(mode)` | `(mode: CryptoBackendMode) => void` | 在启动或跨后端一致性测试时切换后端策略；未知字符串抛 `Error` |
 | `getCryptoBackendMode()` | `() => CryptoBackendMode` | 返回当前生效的后端模式 |
 | `getCryptoBackendReport()` | `() => CryptoBackendReport` | 返回各算法族同步与异步路径命中的后端明细 |

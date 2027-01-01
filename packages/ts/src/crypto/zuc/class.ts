@@ -1,5 +1,6 @@
 import {
   encrypt as encryptFunc,
+  encryptBytes as encryptBytesFunc,
   decrypt as decryptFunc,
   decryptBytes as decryptBytesFunc,
   getKeystream as getKeystreamFunc,
@@ -104,6 +105,16 @@ export class ZUC {
    */
   encrypt(plaintext: string | Uint8Array, options?: ZUCOptions): string {
     return encryptFunc(this.key, this.iv, plaintext, options);
+  }
+
+  /**
+   * 使用当前实例密钥与 IV 加密数据并返回原始密文字节。
+   * @param plaintext - 待加密的 UTF-8 字符串或原始字节
+   * @returns 原始密文字节
+   * @throws key、IV 或输入类型无效时抛出错误
+   */
+  encryptBytes(plaintext: string | Uint8Array): Uint8Array {
+    return encryptBytesFunc(this.key, this.iv, plaintext);
   }
 
   /**

@@ -14,7 +14,7 @@ tag:
 
 # 主流密码库横向对比
 
-工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（Java `0.11.0`、TypeScript `0.10.3`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
+工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（Java `0.11.0`、TypeScript `0.11.0`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
 
 ::: info 对照口径说明
 本页仅基于各开源项目的公开版本特性、依赖结构与本仓库实测互操作范围进行归纳（Java 侧基于 `hutool-crypto 5.8.43` 与 `bcprov-jdk18on 1.87` 实测 fixture），不构成第三方产品的安全评估结论。
@@ -71,13 +71,13 @@ tag:
 
 <ApiTable label="TypeScript / JavaScript 密码库能力矩阵" min-width="76rem">
 
-| 能力维度 | `gmkitx` (`0.10.3`) | `sm-crypto` / `gm-crypto` | `@noble/*` 原语家族 | 原生 `node:crypto` / `WebCrypto` |
+| 能力维度 | `gmkitx` (`0.11.0`) | `sm-crypto` / `gm-crypto` | `@noble/*` 原语家族 | 原生 `node:crypto` / `WebCrypto` |
 |:--|:--|:--|:--|:--|
 | **国密四件套（SM2/SM3/SM4/ZUC）** | 全覆盖（含 SM2 密钥交换、SM4 七模式 GCM/CCM、ZUC 非整字节 `EEA3`/`EIA3`） | 仅覆盖 SM2/SM3/SM4 子集（普遍缺少 SM2 密钥交换、SM4-CCM 或 ZUC 3GPP 算法） | **不支持** | 浏览器 `WebCrypto` **不支持国密**；Node 依赖底层 OpenSSL 编译选项（部分发行版禁用 SM2/ZUC） |
 | **256 位 AEAD / SHA-3 / Argon2id** | `gmkitx/aead` 与 `gmkitx/kdf` 全覆盖（含 `XChaCha20-Poly1305` 与 `HKDF-SM3`） | **不支持** | 分散在 `@noble/ciphers` 与 `@noble/hashes` 多个独立包中（不含 `HKDF-SM3`） | `WebCrypto` 不支持 `XChaCha20`、`SHA-3` 与 `Argon2id`；Node 24+ 才原生提供 `argon2Sync` |
 | **后量子（ML-KEM / ML-DSA）与混合信封** | `gmkitx/pqc` 与 `gmkitx/hybrid`（内置 `SM2-MLKEM768` 与 `X25519-MLKEM768` 四套 `GMH1` 信封） | **不支持** | `@noble/post-quantum` 提供底层 FIPS 203/204 原语，不含国密混合 KEM 与 `GMH1` 信封封装 | 浏览器 `WebCrypto` 尚未普及标准 ML-KEM/ML-DSA 接口；Node 需 24+（OpenSSL 3.5+） |
 | **宿主原生硬件加速路由** | **自动感知**：Node 18~24+ 优先调 `node:crypto`（含 Node 24+ 原生 PQC/Argon2id），浏览器 `*Async` 优先调 `crypto.subtle`，缺失时自动回退纯 TS | 纯 JS 大数运算，无宿主原生委托 | 纯 TS 实现，需调用方自行编写 `WebCrypto` / `node:crypto` 分支切换代码 | 底层实现取决于宿主，但跨运行时（Node 18 vs 24 vs 浏览器 vs 小程序/Worker）能力碎片化 |
-| **零运行时依赖与按需分包** | **0 `dependencies`**；支持 `gmkitx/{gm,aead,kdf,pqc,hybrid}` 独立子路径 Tree-shaking，且不向浏览器 bundle 注入 `node:crypto` 导入 | 多数带 `jsbn` 等旧大数依赖，CommonJS 单入口为主 | 模块化纯 ESM、零依赖 | 宿主内置 |
+| **零运行时依赖与按需分包** | **0 `dependencies`**；支持 `gmkitx/{gm,hash,aead,kdf,pqc,hybrid}` 独立子路径 Tree-shaking，且不向浏览器 bundle 注入 `node:crypto` 导入 | 多数带 `jsbn` 等旧大数依赖，CommonJS 单入口为主 | 模块化纯 ESM、零依赖 | 宿主内置 |
 
 </ApiTable>
 

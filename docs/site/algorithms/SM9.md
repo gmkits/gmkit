@@ -11,7 +11,7 @@ tag: [SM9, Java, FFM, JNI, KEM, KEX]
 
 SM9 让发送方用接收者的身份和可信的主公钥加密消息或封装密钥。用户私钥由密钥生成中心（KGC）按身份派生。双方也可以通过密钥交换协商会话密钥。
 
-Java 独立制品 `cn.gmkit:gmkit-sm9:0.11.0` 提供一次性与流式签名、验签、基于身份的加密（IBE）、密钥封装（KEM）、密钥交换（KEX）和 PEM 导入导出。`gmkitx 0.10.3` 暂不提供 SM9。
+Java 独立制品 `cn.gmkit:gmkit-sm9:0.11.0` 提供一次性与流式签名、验签、基于身份的加密（IBE）、密钥封装（KEM）、密钥交换（KEX）和 PEM 导入导出。`gmkitx 0.11.0` 暂不提供 SM9。
 
 <div class="doc-path-grid doc-path-grid-compact">
   <a class="doc-path-card" href="/manual/java/api/sm9.html">

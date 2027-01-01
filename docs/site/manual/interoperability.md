@@ -1,6 +1,6 @@
 ---
 title: Java 与 TypeScript 跨语言接入
-description: 固定 GMKit 0.10.3 双语言协议中的消息字节、SM2、SM4-GCM、编码和版本字段。
+description: 固定 GMKit 0.11.0 双语言协议中的消息字节、SM2、SM4-GCM、编码和版本字段。
 pageInfo: false
 contributors: false
 editLink: false
