@@ -10,7 +10,7 @@
     <packaging>pom</packaging>
 
     <name>GMKit Java</name>
-    <description>GMKit 构建父工程，聚合 Java 主包与基于 Bouncy Castle 的 SM9 模块</description>
+    <description>GMKit 构建父工程，聚合 Java 主包、SM9 和国标消息模块</description>
     <url>https://gmkit.cn</url>
 
     <licenses>
@@ -41,6 +41,7 @@
         <module>gmkit-bom</module>
         <module>gmkit</module>
         <module>gmkit-sm9</module>
+        <module>gmkit-message</module>
         <module>gmkit-benchmarks</module>
     </modules>
 

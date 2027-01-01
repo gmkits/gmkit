@@ -13,7 +13,7 @@
     <artifactId>gmkit-bom</artifactId>
     <packaging>pom</packaging>
     <name>GMKit BOM</name>
-    <description>GMKit Maven BOM，用于统一 gmkit 与 gmkit-sm9 版本</description>
+    <description>GMKit Maven BOM，用于统一 gmkit、gmkit-sm9 与 gmkit-message 版本</description>
 
     <dependencyManagement>
         <dependencies>
@@ -25,6 +25,11 @@
             <dependency>
                 <groupId>cn.gmkit</groupId>
                 <artifactId>gmkit-sm9</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.gmkit</groupId>
+                <artifactId>gmkit-message</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
