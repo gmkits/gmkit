@@ -11,6 +11,9 @@
 use der::{Reader, integer, octets, seq, tlv};
 use gmkit::sm3;
 pub use gmkit_asn1 as der;
+pub mod agreement;
+pub mod attrs;
+pub mod identity;
 pub mod oid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

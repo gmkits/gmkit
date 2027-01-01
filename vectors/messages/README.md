@@ -4,3 +4,4 @@
 - `sm2-a1-*` 来自 GB/T 35275—2026 资料性附录 A.1 的公开字段，用默认 ID 验签。该示例 SignerInfo 版本与正文表 3 不一致，只测试签名字段。
 - `sm9-b1-*` 来自 GB/T 47471—2026 资料性附录 B.1，公开签名主公钥使用 GMKit PEM 包装。签名原文为 ASCII `Hello World!`，标识为 `alice@example.com`。仅验证内容签名。
 - `sm9-b6.der` 按 GB/T 47471—2026 B.6 重建，含 `abc` 及其 SM3 摘要。
+- `sm2-cert.der` 是本地 bc-rust PKIX 集成测试临时生成的公开测试证书，只用于验证交换消息中的证书结构。
