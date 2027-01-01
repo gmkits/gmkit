@@ -5,3 +5,4 @@
 - `sm9-b1-*` 来自 GB/T 47471—2026 资料性附录 B.1，公开签名主公钥使用 GMKit PEM 包装。签名原文为 ASCII `Hello World!`，标识为 `alice@example.com`。仅验证内容签名。
 - `sm9-b6.der` 按 GB/T 47471—2026 B.6 重建，含 `abc` 及其 SM3 摘要。
 - `sm2-cert.der` 是本地 bc-rust PKIX 集成测试临时生成的公开测试证书，只用于验证交换消息中的证书结构。
+- `sm2-a2.der` 和 `sm2-a4.der` 按 GB/T 35275—2026 附录 A.2 和 A.4 的字段重建，仅供结构核对，未验证解密。

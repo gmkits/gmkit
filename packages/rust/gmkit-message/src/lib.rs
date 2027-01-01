@@ -162,7 +162,10 @@ fn sequence(bytes: &[u8]) -> Result<Reader<'_>> {
     Ok(Reader::new(inner))
 }
 fn wrap(f: Family, k: Kind, body: &[u8]) -> Result<Vec<u8>> {
-    Ok(seq(&[f.oid(k), &tlv(0xa0, &[body])?])?)
+    let encoded = seq(&[f.oid(k), &tlv(0xa0, &[body])?])?;
+    // Nesting independently valid fields must also respect the aggregate budget.
+    der::validate(&encoded)?;
+    Ok(encoded)
 }
 fn unwrap(input: &[u8]) -> Result<(Family, Kind, &[u8])> {
     let ci = ContentInfo::parse(input)?;
@@ -186,7 +189,7 @@ fn encapsulate(f: Family, bytes: &[u8], detached: bool) -> Result<Vec<u8>> {
         data(f, bytes)
     }
 }
-fn encapsulated<'a>(f: Family, encoded: &'a [u8]) -> Result<Option<&'a [u8]>> {
+fn encapsulated(f: Family, encoded: &[u8]) -> Result<Option<&[u8]>> {
     let ci = ContentInfo::parse(encoded)?;
     if ci.family != f || ci.kind != Kind::Data {
         return Err(Unsupported);
@@ -250,13 +253,68 @@ fn parse_digest(f: Family, body: &[u8]) -> Result<DigestInfo<'_>> {
 }
 /// Check integrity against the embedded digest. This gives no sender authentication.
 pub fn verify_digest(input: &[u8], detached: Option<&[u8]>) -> Result<()> {
+    digest_content(None, input, detached).map(|_| ())
+}
+
+/// Check the expected protocol family and return the digest-checked content.
+pub fn verified_digest<'a>(
+    expected: Family,
+    input: &'a [u8],
+    detached: Option<&'a [u8]>,
+) -> Result<&'a [u8]> {
+    digest_content(Some(expected), input, detached)
+}
+fn digest_content<'a>(
+    expected: Option<Family>,
+    input: &'a [u8],
+    detached: Option<&'a [u8]>,
+) -> Result<&'a [u8]> {
     let (f, k, body) = unwrap(input)?;
-    if k != Kind::DigestedData {
+    if k != Kind::DigestedData || expected.is_some_and(|profile| profile != f) {
         return Err(Invalid);
     }
     let d = parse_digest(f, body)?;
-    if d.hash != sm3::digest(resolve(d.content, detached)?) {
+    let content = resolve(d.content, detached)?;
+    if d.hash != sm3::digest(content) {
         return Err(Authentication);
     }
-    Ok(())
+    Ok(content)
+}
+
+pub mod signed;
+
+/// Unverified content for callers inspecting a document. A detached message
+/// returns None even when the external content is empty.
+pub fn read_content(input: &[u8]) -> Result<Option<&[u8]>> {
+    let (f, k, body) = unwrap(input)?;
+    match k {
+        Kind::SignedData => Ok(signed::SignedData::from_body(f, body)?.content),
+        Kind::DigestedData => Ok(parse_digest(f, body)?.content),
+        _ => Err(Invalid),
+    }
+}
+
+pub mod envelope;
+
+/// Check the wire structure, including the version, without performing trust
+/// validation, decryption, signature verification or digest comparison.
+pub fn inspect(input: &[u8]) -> Result<(Family, Kind, Option<u8>)> {
+    let (f, k, body) = unwrap(input)?;
+    match k {
+        Kind::Data => {
+            Reader::new(body).take(4)?;
+            return Ok((f, k, None));
+        }
+        Kind::DigestedData => {
+            parse_digest(f, body)?;
+        }
+        Kind::SignedData => {
+            signed::SignedData::from_body(f, body)?;
+        }
+        Kind::KeyAgreementInfo => {
+            agreement::AgreementInfo::from_body(f, body)?;
+        }
+        _ => envelope::validate(f, k, body)?,
+    }
+    Ok((f, k, Some(sequence(body)?.byte_int()?)))
 }

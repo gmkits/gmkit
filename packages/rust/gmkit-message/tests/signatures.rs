@@ -1,0 +1,166 @@
+use gmkit::{sm2, sm9};
+use gmkit_message::{
+    Error, Family, Kind, der,
+    envelope::{Receiver, Recipient},
+    identity, inspect, oid, read_content,
+    signed::*,
+};
+
+fn check(signers: &[Signer<'_>], verifiers: &[Verifier<'_>], f: Family) {
+    let msg = b"payload\0\xff";
+    for detached in [true, false] {
+        for attrs in [true, false] {
+            let input = sign(signers, msg, detached, attrs).unwrap();
+            let external = detached.then_some(msg.as_slice());
+            assert_eq!(
+                read_content(&input).unwrap(),
+                (!detached).then_some(msg.as_slice())
+            );
+            assert_eq!(
+                inspect(&input).unwrap(),
+                (f, Kind::SignedData, f.version(Kind::SignedData))
+            );
+            assert_eq!(verify(verifiers, &input, external).unwrap(), msg);
+            assert!(verify(verifiers, &input, Some(b"other")).is_err());
+            assert!(verify(&verifiers[1..], &input, external).is_err());
+            if detached {
+                assert!(verify(verifiers, &input, None).is_err());
+            }
+            let mut corrupted = input.clone();
+            *corrupted.last_mut().unwrap() ^= 1;
+            assert!(verify(verifiers, &corrupted, external).is_err());
+            if attrs {
+                let mut changed = input.clone();
+                let start = changed
+                    .windows(32)
+                    .position(|w| w == gmkit::sm3::digest(msg))
+                    .unwrap();
+                changed[start] ^= 1;
+                assert_eq!(
+                    verify(verifiers, &changed, external),
+                    Err(Error::Authentication)
+                );
+            }
+            let mut different = input.clone();
+            let pos = different
+                .windows(oid::SM3_256.len())
+                .position(|v| v == oid::SM3_256)
+                .unwrap();
+            different[pos + oid::SM3_256.len() - 1] = 2;
+            assert_eq!(inspect(&different), Err(Error::Unsupported));
+        }
+    }
+    assert!(sign(&[signers[0], signers[0]], msg, false, true).is_err());
+}
+
+#[test]
+fn sm2_signers() {
+    let a = sm2::PrivateKey::generate().unwrap();
+    let b = sm2::PrivateKey::generate().unwrap();
+    let (ap, bp) = (a.public_key(), b.public_key());
+    let ia = identity::sm2(b"\x30\x00", 1).unwrap();
+    let ib = identity::sm2(b"\x30\x00", 2).unwrap();
+    let signers = [
+        Signer::Sm2 {
+            key: &a,
+            id: b"",
+            identifier: &ia,
+        },
+        Signer::Sm2 {
+            key: &b,
+            id: b"\xff",
+            identifier: &ib,
+        },
+    ];
+    let verifiers = [
+        Verifier::Sm2 {
+            key: &bp,
+            id: b"\xff",
+            identifier: &ib,
+        },
+        Verifier::Sm2 {
+            key: &ap,
+            id: b"",
+            identifier: &ia,
+        },
+    ];
+    check(&signers, &verifiers, Family::Sm2);
+    let encoded = sign_sm2(&a, b"", &ia, b"hello", false, true).unwrap();
+    verify_sm2(&ap, b"", &ia, &encoded, None).unwrap();
+    assert!(verify_sm2(&ap, b"", &ib, &encoded, None).is_err());
+    assert!(verify_sm2(&ap, b"wrong", &ia, &encoded, None).is_err());
+    let sender = Recipient::Sm2 {
+        identifier: &ib,
+        public: &bp,
+    };
+    let receiver = Receiver::Sm2 {
+        identifier: &ib,
+        private: &b,
+    };
+    let doc = sign_and_seal(&signers, &[sender], 1, b"hello", true).unwrap();
+    assert_eq!(
+        open_signed(&verifiers, receiver, 1, &doc)
+            .unwrap()
+            .as_slice(),
+        b"hello"
+    );
+    assert!(sign_and_seal(&signers, &[sender], 2, b"hello", true).is_err());
+}
+#[test]
+fn sm9_signed_envelopes() {
+    let id = b"\0\xff";
+    let alice = identity::sm9(id, "20260101000000Z").unwrap();
+    let bob = identity::sm9(b"Bob", "20260101000000Z").unwrap();
+    let key = sm9::SignMaster::generate().unwrap();
+    let user = key.extract(id).unwrap();
+    assert!(sign_sm9(&user, &bob, b"hello", false, false).is_err());
+    let signers = [Signer::Sm9 {
+        key: &user,
+        identifier: &alice,
+    }];
+    let verifiers = [Verifier::Sm9 {
+        key: &key,
+        identifier: &alice,
+    }];
+    check(&signers, &verifiers, Family::Sm9);
+    let enc = sm9::EncMaster::generate().unwrap();
+    let dec = enc.extract(b"Bob").unwrap();
+    let sender = Recipient::Sm9Kem {
+        identifier: &bob,
+        master: &enc,
+    };
+    let receiver = Receiver::Sm9 {
+        identifier: &bob,
+        user: &dec,
+    };
+    for version in [1, 2] {
+        for attrs in [false, true] {
+            let doc = sign_and_seal(&signers, &[sender], version, b"hello", attrs).unwrap();
+            let parts = SignedEnvelopeInfo::parse(&doc).unwrap();
+            assert_eq!(parts.version, version);
+            assert_eq!(
+                inspect(&doc).unwrap(),
+                (Family::Sm9, Kind::SignedAndEnvelopedData, Some(version))
+            );
+            assert_eq!(
+                open_signed(&verifiers, receiver, version, &doc)
+                    .unwrap()
+                    .as_slice(),
+                b"hello"
+            );
+            assert!(open_signed(&verifiers, receiver, 3 - version, &doc).is_err());
+            let mut changed = doc;
+            *changed.last_mut().unwrap() ^= 1;
+            assert!(open_signed(&verifiers, receiver, version, &changed).is_err());
+        }
+    }
+}
+#[test]
+fn duplicate_attributes_rejected() {
+    let a = der::seq(&[oid::SM3, &der::set(&[&[5, 0]]).unwrap()]).unwrap();
+    let encoded = der::set(&[&a, &a]).unwrap();
+    assert_eq!(
+        gmkit_message::attrs::validate(&encoded),
+        Err(Error::Invalid)
+    );
+}
