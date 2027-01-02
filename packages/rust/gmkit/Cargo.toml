@@ -6,6 +6,7 @@ categories = ["cryptography"]
 keywords = ["sm2", "sm3", "sm4", "sm9", "zuc"]
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 # Monorepo tests use the shared vectors and Java source tree. Package only
@@ -22,7 +23,7 @@ zuc = ["dep:zuc", "dep:subtle"]
 sm9 = ["dep:gmkit-sm9"]
 
 [dependencies]
-gmkit-sm9 = { path = "../gmkit-sm9", version = "0.11.0", optional = true }
+gmkit-sm9 = { path = "../gmkit-sm9", version = "0.12.0", optional = true }
 primeorder = { version = "0.14", optional = true }
 sm2 = { version = "0.14", default-features = false, features = ["std", "arithmetic", "dsa", "pke", "der", "pem", "precomputed-tables"], optional = true }
 sm3 = { version = "0.5", features = ["zeroize"], optional = true }

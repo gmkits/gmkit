@@ -1,6 +1,6 @@
 {
   "name": "gmkitx",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "国密（SM2/SM3/SM4/ZUC）、256 位现代认证加密（AES-GCM/ChaCha20-Poly1305/XChaCha20）、SHA-3/HKDF/Argon2id 与后量子混合加密（ML-KEM/ML-DSA/SM2-MLKEM768/X25519-MLKEM768）TypeScript 密码库（Node 24+ 与 WebCrypto 原生优先）",
   "type": "module",
   "main": "./dist/index.cjs",

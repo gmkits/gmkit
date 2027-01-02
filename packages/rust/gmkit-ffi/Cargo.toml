@@ -3,6 +3,7 @@ name = "gmkit-ffi"
 description = "Versioned GMKit byte APIs for native C and bare WebAssembly"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 
@@ -10,6 +11,6 @@ publish = false
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-gmkit = { path = "../gmkit", version = "0.11.0" }
-gmkit-message = { path = "../gmkit-message", version = "0.11.0" }
+gmkit = { path = "../gmkit", version = "0.12.0" }
+gmkit-message = { path = "../gmkit-message", version = "0.12.0" }
 zeroize.workspace = true

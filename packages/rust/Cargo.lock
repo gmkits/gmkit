@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "gmkit"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "cbc",
  "cfb-mode",
@@ -356,11 +356,11 @@ dependencies = [
 
 [[package]]
 name = "gmkit-asn1"
-version = "0.11.0"
+version = "0.12.0"
 
 [[package]]
 name = "gmkit-ffi"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gmkit",
  "gmkit-message",
@@ -369,7 +369,7 @@ dependencies = [
 
 [[package]]
 name = "gmkit-message"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gmkit",
  "gmkit-asn1",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "gmkit-sm9"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "base64ct",
  "cbc",
@@ -396,7 +396,7 @@ dependencies = [
 
 [[package]]
 name = "gmkit-sm9-ffi"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gmkit-sm9",
  "jni-sys",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "gmkit-sm9-wasm"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gmkit-sm9",
 ]
