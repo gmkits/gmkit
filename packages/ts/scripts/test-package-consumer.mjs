@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { copyFile, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +33,7 @@ function runNode(script, cwd) {
 
 const esmConsumer = `
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import gmkit, { DEFAULT_USER_ID, digest, sm2GenerateKeyPair, sm3Digest } from 'gmkitx';
+import gmkit, { DEFAULT_USER_ID, SM2, digest, sm2GenerateKeyPair, sm3Digest } from 'gmkitx';
 import * as api from 'gmkitx';
 
 const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
@@ -41,13 +41,16 @@ assert.equal(sm3Digest('abc'), expected);
 assert.equal(digest('abc'), expected);
 assert.equal(gmkit.sm3Digest('abc'), expected);
 assert.equal(DEFAULT_USER_ID, '1234567812345678');
-// Node 18 的 ESM 宿主未必提供 globalThis.crypto，显式接入系统 CSPRNG。
-api.setCustomRNG((length) => new Uint8Array(randomBytes(length)));
+assert.equal(api.getEnvReport().hasNodeCrypto, true);
+// 验证在未调用 setCustomRNG 时，所有 Node 18~24+ ESM 环境直接开启 strict 均可使用系统 CSPRNG。
 api.configureRNG('strict');
 const keyPair = sm2GenerateKeyPair();
 assert.match(keyPair.privateKey, /^[0-9a-f]{64}$/u);
 assert.match(keyPair.publicKey, /^04[0-9a-f]{128}$/u);
+const sm2Instance = new SM2(keyPair);
 const message = 'GMKit package consumer';
+const rawSigBytes = sm2Instance.signBytes(message, { userId: '' });
+assert.equal(sm2Instance.verify(message, rawSigBytes, { userId: '' }), true);
 const signature = api.sm2Sign(keyPair.privateKey, message, { userId: '' });
 assert.equal(api.sm2Verify(keyPair.publicKey, message, signature), true);
 assert.equal(api.sm2Decrypt(keyPair.privateKey, api.sm2Encrypt(keyPair.publicKey, message)), message);
@@ -174,16 +177,60 @@ try {
   }
 
   const esmPath = path.join(consumerDir, 'consumer.mjs');
+  const node18EsmSimPath = path.join(consumerDir, 'consumer-node18-esm-sim.mjs');
   const cjsPath = path.join(consumerDir, 'consumer.cjs');
+  const node18EsmSimConsumer = `
+import assert from 'node:assert/strict';
+const warnings = [];
+console.warn = (...args) => warnings.push(args.join(' '));
+// 模拟 Node 18.0~18.20 ESM：既无 globalThis.crypto，也无 process.getBuiltinModule
+Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+Object.defineProperty(process, 'getBuiltinModule', { value: undefined, configurable: true });
+
+const rootMod = await import('gmkitx');
+const gmMod = await import('gmkitx/gm');
+const aeadMod = await import('gmkitx/aead');
+
+assert.deepEqual(warnings, [], 'importing gmkitx in Node 18 ESM must not emit RNG fallback warning');
+assert.equal(rootMod.getEnvReport().hasNodeCrypto, true);
+rootMod.configureRNG('strict');
+const kp = gmMod.sm2GenerateKeyPair();
+assert.match(kp.privateKey, /^[0-9a-f]{64}$/u);
+assert.equal(aeadMod.aesGcmGenerateKey(256).length, 32);
+assert.deepEqual(warnings, [], 'keygen in Node 18 ESM must use node:crypto without RNG warnings');
+`;
   await writeFile(esmPath, esmConsumer, 'utf8');
+  await writeFile(node18EsmSimPath, node18EsmSimConsumer, 'utf8');
   await writeFile(cjsPath, cjsConsumer, 'utf8');
   runNode(esmPath, consumerDir);
+  runNode(node18EsmSimPath, consumerDir);
   runNode(cjsPath, consumerDir);
+  const rngPath = path.join(consumerDir, 'check-package-rng.mjs');
+  await copyFile(path.join(scriptDir, 'check-package-rng.mjs'), rngPath);
+  runNode(rngPath, consumerDir);
 
   const globalBundle = await readFile(
     path.join(consumerDir, 'node_modules', 'gmkitx', installedManifest.jsdelivr),
     'utf8',
   );
+  // 告警只在每个模块首次降级时触发，分别加载新实例以覆盖实际的日志调用。
+  for (const mode of ['normal', 'absent', 'missing', 'throwing', 'getter']) {
+    let attempts = 0;
+    const logger = {
+      warn() {
+        attempts++;
+        if (mode === 'throwing') throw new Error('host logger unavailable');
+      },
+    };
+    if (mode === 'getter') {
+      Object.defineProperty(logger, 'warn', { get() { throw new Error('cannot read logger'); } });
+    }
+    const host = { console: mode === 'absent' ? undefined : mode === 'missing' ? {} : logger };
+    vm.runInNewContext(globalBundle, host);
+    assert.equal(host.GMKit.getRandomBytes(8).length, 8);
+    assert.equal(host.GMKit.getRandomBytes(8).length, 8);
+    assert.equal(attempts, mode === 'normal' || mode === 'throwing' ? 1 : 0, mode);
+  }
   const sandbox = { console, Uint8Array, TextEncoder, TextDecoder };
   vm.runInNewContext(globalBundle, sandbox, { filename: installedManifest.jsdelivr });
   const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';

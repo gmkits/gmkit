@@ -26,7 +26,7 @@ SHA 摘要用于把消息映射为固定长度结果，不能证明消息来自�
 :::
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.11.0` 说明。字符串消息与字符串 HMAC key 均按 UTF-8 编码，不会自动解释为 Hex 或 Base64。在默认 `'auto'` 后端模式下，Node 18~24+ 同步调用优先委托 `node:crypto`，浏览器 `*Async` 异步调用优先委托 `WebCrypto` `crypto.subtle`。
+以下签名和默认值按 `gmkitx 0.12.0` 说明。字符串消息与字符串 HMAC key 均按 UTF-8 编码，不会自动解释为 Hex 或 Base64。在默认 `'auto'` 后端模式下，Node 18~24+ 同步调用优先委托 `node:crypto`，浏览器 `*Async` 异步调用优先委托 `WebCrypto` `crypto.subtle`。
 :::
 
 ::: tip 先按任务接入

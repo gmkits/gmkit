@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import type { Plugin } from 'vuepress/core';
-import { extractRegion } from '../scripts/code-sample-audit.mjs';
+import { extractRegion, isSampleSource } from '../scripts/code-sample-audit.mjs';
 
 // Markdown 的普通 include 会跳过代码围栏。只展开审阅过的示例区域，
 // 在高亮之前替换 token 内容，保持源码为纯代码，不解析其中的 Markdown。
@@ -19,7 +19,7 @@ export function codeSamplesPlugin(): Plugin {
               (_, path, region) => {
                 const file = realpathSync(resolve(dirname(env.filePath), path));
                 const source = relative(root, file).replaceAll('\\', '/');
-                if (!/^(?:docs\/site\/examples\/node\/[\w-]+\.mjs|packages\/java\/gmkit(?:-sm9)?\/src\/test\/java\/[\w/-]+\.java)$/.test(source)) {
+                if (!isSampleSource(source)) {
                   throw new Error('文档示例来源不在允许的测试目录内 ' + source);
                 }
                 const code = extractRegion(readFileSync(file, 'utf8'), region);

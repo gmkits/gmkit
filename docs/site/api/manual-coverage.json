@@ -37,6 +37,7 @@
       "manual/java/api/sm4.md": ["编码", "默认", "返回", "失败", "安全"],
       "manual/java/api/zuc.md": ["编码", "返回", "失败", "安全"],
       "manual/java/api/sm9.md": ["native", "PEM", "长度", "生命周期", "失败"],
+      "manual/java/api/message.md": ["DER", "身份", "摘要", "验签", "信封", "失败"],
       "manual/java/api/integration.md": ["默认", "返回", "失败", "安全"],
       "manual/java/api/aead.md": ["编码", "默认", "返回", "失败", "安全"],
       "manual/java/api/hash.md": ["编码", "默认", "返回", "失败", "安全"],
@@ -397,6 +398,21 @@
       "cn.gmkit.sm9.SM9SignMasterKey",
       "cn.gmkit.sm9.SM9Signature",
       "cn.gmkit.sm9.SM9UnsupportedPlatformException"
+    ],
+    "manual/java/api/message.md": [
+      "cn.gmkit.message.AgreementInfo",
+      "cn.gmkit.message.EncryptedContentInfo",
+      "cn.gmkit.message.Envelopes",
+      "cn.gmkit.message.GmMessage",
+      "cn.gmkit.message.GmOids",
+      "cn.gmkit.message.MessageIdentity",
+      "cn.gmkit.message.MessageType",
+      "cn.gmkit.message.Profile",
+      "cn.gmkit.message.Recipient",
+      "cn.gmkit.message.RecipientKey",
+      "cn.gmkit.message.Signatures",
+      "cn.gmkit.message.Signer",
+      "cn.gmkit.message.Verifier"
     ],
     "manual/java/api/integration.md": [
       "cn.gmkit.integration.SM2Sm4Hybrid",

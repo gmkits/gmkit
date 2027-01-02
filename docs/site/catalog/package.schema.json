@@ -50,6 +50,7 @@
         },
         "status": {
           "enum": [
+            "candidate",
             "published",
             "deprecated"
           ]

@@ -1,6 +1,6 @@
 ---
 title: Java SM2 使用手册
-description: 使用 GMKit Java 0.11.0 完成标准 Z 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
+description: 使用 GMKit Java 0.12.0 完成标准 Z 签名验签、C1C3C2 加解密、公钥处理和密钥交换。
 pageInfo: false
 contributors: false
 editLink: false

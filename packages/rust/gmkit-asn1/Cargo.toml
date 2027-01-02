@@ -1,0 +1,9 @@
+[package]
+name = "gmkit-asn1"
+repository = "https://github.com/gmkits/gmkit"
+description = "Bounded ASN.1 primitives for GMKit message formats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true

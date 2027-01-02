@@ -92,13 +92,27 @@ pub struct SignMaster {
     base: Arc<OnceLock<Gt>>,
 }
 
+/// User SM9 signing key issued by a [`SignMaster`], paired with its master public key.
 pub struct SignUser {
     pub(crate) private: Zeroizing<G1>,
     pub(crate) public: G2,
     base: Arc<OnceLock<Gt>>,
 }
 
+impl SignUser {
+    /// Check a signing identity against the user key and its embedded public master.
+    /// Also works after importing a PEM that carries no identity string.
+    pub fn matches_identity(&self, id: &[u8]) -> Result<bool> {
+        let public = G2::generator_mul(h1(id, HID_SIGN)?) + self.public;
+        if public.is_zero() {
+            return Ok(false);
+        }
+        Ok(guard(pairing(*self.private, public)).value == self.public_pairing())
+    }
+}
+
 impl SignMaster {
+    /// Generate a fresh SM9 signing master key pair using the secure random source.
     pub fn generate() -> Result<Self> {
         Ok(Self::from_scalar(random_scalar()?))
     }
@@ -112,6 +126,7 @@ impl SignMaster {
         }
     }
 
+    /// Derive the user signing private key for a non-empty raw identity `id`.
     pub fn extract(&self, id: &[u8]) -> Result<SignUser> {
         let x = guard(extract_scalar(&self.secret, id, HID_SIGN)?);
         let d = guard(G1::generator_mul(x.value));
@@ -130,6 +145,7 @@ pub struct EncMaster {
     base: Arc<OnceLock<Gt>>,
 }
 
+/// User SM9 decryption and key-agreement key issued by an [`EncMaster`].
 pub struct EncUser {
     pub(crate) private: Zeroizing<G2>,
     pub(crate) public: G1,
@@ -137,6 +153,7 @@ pub struct EncUser {
 }
 
 impl EncMaster {
+    /// Generate a fresh SM9 encryption master key pair using the secure random source.
     pub fn generate() -> Result<Self> {
         Ok(Self::from_scalar(random_scalar()?))
     }
@@ -150,6 +167,7 @@ impl EncMaster {
         }
     }
 
+    /// Derive the user decryption private key for a non-empty raw identity `id`.
     pub fn extract(&self, id: &[u8]) -> Result<EncUser> {
         self.extract_for(id, HID_ENC)
     }
@@ -181,6 +199,9 @@ mod tests {
     use super::*;
     #[test]
     fn private_binding() -> Result<()> {
+        let signer = SignMaster::generate()?.extract(b"Alice")?;
+        assert!(signer.matches_identity(b"Alice")?);
+        assert!(!signer.matches_identity(b"Bob")?);
         let master = EncMaster::generate()?;
         let bob = master.extract(b"Bob")?;
         assert!(bob.matches_identity(b"Bob")?);

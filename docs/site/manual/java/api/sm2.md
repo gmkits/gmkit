@@ -369,6 +369,15 @@ String userId();
 
 ## 签名 API
 
+### 原始字节身份
+
+与 [国标消息](./message.html) 等协议对接时，若对端直接提供签名者 ID 的原始字节，可在 GMKit Java `0.12.0` 的 `SM2` 实例上调用以下方法：
+
+- `signExact(privateKeyHex, message, signerId)` 以原始 ID 计算 ZA，对消息签名并返回 DER 签名。
+- `verifyExact(publicKeyHex, message, signerId, signature)` 使用相同 ID 和原文验证 DER 签名，返回布尔值。
+
+`signerId` 为非 `null` 的 `byte[]`，长度上限为 8191 字节。空数组表示显式的零长度 ID，仍参与 ZA 计算。字符串入口对空字符串使用默认 ID `1234567812345678`。两种空值的语义不同，联调时需确认双方传入的字节。
+
 ### `SM2` 全部签名重载
 
 <!-- code-reference -->
@@ -648,6 +657,8 @@ Builder initiator(boolean initiator);
 Builder keyBits(int keyBits);
 Builder selfId(String selfId);
 Builder peerId(String peerId);
+Builder selfIdBytes(byte[] selfIdBytes);
+Builder peerIdBytes(byte[] peerIdBytes);
 Builder confirmationTag(byte[] confirmationTag);
 SM2KeyExchangeOptions build();
 
@@ -655,6 +666,8 @@ boolean initiator();
 int keyBits();
 String selfId();
 String peerId();
+byte[] selfIdBytes();
+byte[] peerIdBytes();
 byte[] confirmationTag();
 ```
 
@@ -664,8 +677,10 @@ byte[] confirmationTag();
 |:--|:--|:--|:--|
 | `initiator` | `false` | 布尔值 | 两端必须一真一假 |
 | `keyBits` | `128` | 操作时要求正数；建议使用 8 的倍数 | 两端必须相同；Java 单位是 bit |
-| `selfId` | 默认 user ID | `null`/空字符串回退默认；UTF-8 最长 8191 字节 | 等于对端的 `peerId` |
-| `peerId` | 默认 user ID | 同上 | 等于对端的 `selfId` |
+| `selfId` | 默认 user ID | `null`/空字符串回退默认；UTF-8 最长 8191 字节；若改用 `selfIdBytes` 配置则 getter 返回 `null` | 等于对端的 `peerId` |
+| `peerId` | 默认 user ID | 同上；若改用 `peerIdBytes` 配置则 getter 返回 `null` | 等于对端的 `selfId` |
+| `selfIdBytes` | `null`（构造器内部未单独指定时按 `selfId` UTF-8 导出） | 非 `null` 时优先于 `selfId`，允许 `new byte[0]`（`ENTL = 0`）与任意 `< 8192` 字节原始 ID | 等于对端的 `peerIdBytes`（或 UTF-8 `peerId`） |
+| `peerIdBytes` | `null`（未显式指定原始字节） | 非 `null` 时优先于 `peerId`，长度规则同上 | 等于对端的 `selfIdBytes`（或 UTF-8 `selfId`） |
 | `confirmationTag` | `null` | 数组防御性复制 | 发起方确认调用时必须传响应方 S1 |
 
 </ApiTable>

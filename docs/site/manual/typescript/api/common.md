@@ -23,7 +23,7 @@ tag:
 这些函数大多不保存状态，但 `setTextCodec`、`configureRNG` 和 `setCustomRNG` 会改变当前模块实例的全局配置。应用应在启动阶段统一配置，不要在并发请求中反复切换。
 
 ::: tip 本页适用范围
-以下签名和行为按 `gmkitx 0.11.0` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定；新增的 `hash`、`aead`、`kdf`、`pqc`、`hybrid` 子路径及各算法 `*Bytes` 入口优先使用 `Uint8Array`。
+以下签名和行为按 `gmkitx 0.12.0` 说明。`BytesLike` 只表示“字符串或字节”，字符串究竟是 UTF-8、Hex 还是 Base64，仍由每个 API 参数决定；新增的 `hash`、`aead`、`kdf`、`pqc`、`hybrid` 子路径及各算法 `*Bytes` 入口优先使用 `Uint8Array`。
 :::
 
 ::: tip 先看数据边界
@@ -166,7 +166,7 @@ OID.SM4           // '1.2.156.10197.1.104'
 OID.EC_PUBLIC_KEY // '1.2.840.10045.2.1'
 ```
 
-`OID` 只提供标识字符串，不解析证书、SubjectPublicKeyInfo 或私钥容器。`EC_PUBLIC_KEY` 用于识别历史通用 EC 标识，不能据此断定曲线一定是 SM2。
+`OID` 只提供标识字符串，不解析证书、SubjectPublicKeyInfo 或私钥容器。在 RFC 5480 与 `GB/T 35275-2026` 标准 X.509 证书公钥结构中，`EC_PUBLIC_KEY`（`1.2.840.10045.2.1`）常作为公钥算法标识与曲线参数 `OID.SM2`（`1.2.156.10197.1.301`）配对出现；不能仅凭 `EC_PUBLIC_KEY` 推断曲线或判定为旧版格式。
 
 ### `DEFAULT_USER_ID`
 
@@ -175,7 +175,7 @@ OID.EC_PUBLIC_KEY // '1.2.840.10045.2.1'
 DEFAULT_USER_ID === '1234567812345678'
 ```
 
-这是当前 SM2 签名兼容默认身份。签名和验签省略 `userId` 时使用它；当前实现传空字符串也会回落到这个值。协议需要独立身份时传非空 UTF-8 `userId`，并确保双方逐字节一致。
+这是 `GB/T 35276-2017` 第 10 章与 `GM/T 0009-2023` 第 10 章规定的 16 字节标准默认身份。签名、验签和密钥协商省略 `userId` 时使用它；当前字符串接口传入空字符串 `''` 也会选择该默认值。协议需要独立业务身份时传非空 UTF-8 `userId`，并确保双方逐字节一致。
 
 ## Hex 编码
 
@@ -470,7 +470,7 @@ getRandomBytes(length: number = 32): Uint8Array
 
 1. `setCustomRNG` 注入的函数；
 2. `globalThis.crypto.getRandomValues`，大于 65,536 字节时自动分块；
-3. 可用 CommonJS `require` 的 Node `crypto.randomBytes`；
+3. Node.js 18+ 的 `node:crypto.randomBytes`（ESM 条件入口与 CommonJS 均支持）；
 4. 非密码学安全的兼容降级源。
 
 <ApiTable label="RNGPolicy 行为" min-width="58rem">
@@ -551,7 +551,7 @@ getEnvReport(): EnvReport
 | `hasTextEncoder` | 存在全局或可加载的 Node `TextEncoder` | 不反映自定义 `TextCodec` |
 | `hasTextDecoder` | 存在全局或可加载的 Node `TextDecoder` | 不反映非法 UTF-8 策略 |
 | `hasWebCrypto` | 存在 `crypto.getRandomValues` | 不检测具体实现质量 |
-| `hasNodeCrypto` | 当前 CommonJS 环境可用 `require('node:crypto').randomBytes` | Node ESM 中可能为 false，即使 WebCrypto 可用 |
+| `hasNodeCrypto` | Node.js 18+ 已加载或可加载 `node:crypto.randomBytes`（ESM 与 CommonJS 均支持） | 浏览器打包环境与无 Node 内置模块的受限宿主中为 false |
 
 </ApiTable>
 
@@ -729,7 +729,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 </ApiTable>
 
-弃用只影响迁移提示，不改变 0.11.0 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
+弃用只影响迁移提示，不改变 0.12.0 的运行结果。完整替代步骤见[旧系统迁移](/manual/migration.html)。
 
 </details>
 
@@ -750,7 +750,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 
 ## 宿主原生密码后端配置与探测
 
-`gmkitx` 默认启用原生优先路由（`CryptoBackendMode = 'auto'`），在 Node 18~24+ 优先调用 `node:crypto`（含 OpenSSL 3 原生 `sm3`、`sm4`、`sha2`、`aesGcm`、`chacha20Poly1305`、`sha3`、`hkdf`、`pbkdf2`、`x25519` 及 Node 24+ `argon2id`、`mlKem`、`mlDsa`），在浏览器异步接口优先调用 `WebCrypto` `crypto.subtle`（`sha2`、`aesGcm`、`chacha20Poly1305`、`hkdf`、`pbkdf2`、`x25519`），缺失时自动回退内置纯 TypeScript 实现（`'pure-ts'`）。
+`gmkitx` 默认启用原生优先路由（`CryptoBackendMode = 'auto'`），在 Node 18~24+ 优先调用 `node:crypto`（含 OpenSSL 3 原生 `sm3`、`sm4`、`sha2`、`aesGcm`、`chacha20Poly1305`、`sha3`、`hkdf`、`pbkdf2`、`x25519` 及 Node 24+ `argon2id`、`mlKem`、`mlDsa`），在浏览器异步接口优先调用 `WebCrypto` `crypto.subtle`（`sha2`、`aesGcm`、`hkdf`、`pbkdf2`、`x25519`），缺失时自动回退内置纯 TypeScript 实现（`'pure-ts'`）。
 
 <ApiTable label="原生密码后端配置与报告 API" min-width="70rem">
 
@@ -758,7 +758,7 @@ if (bytesToHex(autoDecodeString('ABC')) !== '0abc') {
 |:--|:--|:--|
 | `CryptoBackendMode` | `'auto' \| 'pure-ts'` | `'auto'` 为默认原生优先模式；`'pure-ts'` 强制走内置纯 TS 实现 |
 | `CryptoBackendKind` | `'node:crypto' \| 'webcrypto' \| 'pure-ts'` | 单项算法的实际承载后端标识 |
-| `CryptoBackendReport` | `{ mode, hasNodeCrypto, hasWebCryptoSubtle, nodeVersion, opensslVersion, syncBackends, asyncBackends }` | 运行时后端探测快照：`syncBackends` 报告 `sm3`/`sm4`/`sha2`/`aesGcm` 等 12 项同步后端，`asyncBackends` 报告 `sha2`/`aesGcm` 等 9 项异步后端 |
+| `CryptoBackendReport` | `{ mode, hasNodeCrypto, hasWebCryptoSubtle, nodeVersion, opensslVersion, syncBackends, asyncBackends }` | 运行时后端探测快照：`syncBackends` 报告 `sm3`/`sm4`/`sha2`/`aesGcm` 等 13 项同步后端，`asyncBackends` 报告 `sha2`/`aesGcm` 等 8 项异步后端 |
 | `configureCryptoBackend(mode)` | `(mode: CryptoBackendMode) => void` | 在启动或跨后端一致性测试时切换后端策略；未知字符串抛 `Error` |
 | `getCryptoBackendMode()` | `() => CryptoBackendMode` | 返回当前生效的后端模式 |
 | `getCryptoBackendReport()` | `() => CryptoBackendReport` | 返回各算法族同步与异步路径命中的后端明细 |

@@ -37,6 +37,24 @@ fn query(op: i32, h: i64, flags: i32, a: &[u8], b: &[u8]) -> i64 {
 }
 
 #[test]
+fn signing_identity_query_and_match() {
+    let id = b"A\x00\xff";
+    let key = gmkit_sm9::SignMaster::generate()
+        .unwrap()
+        .extract(id)
+        .unwrap();
+    let handle = super::keys::SIGN_USERS.insert(key).unwrap();
+    assert_eq!(query(15, handle, 0, id, &[]), 1);
+    assert_eq!(call(15, handle, 0, id, &[]).unwrap().as_slice(), &[1]);
+    assert_eq!(call(15, handle, 0, b"B", &[]).unwrap().as_slice(), &[0]);
+    assert!(call(15, handle, 1, id, &[]).is_none());
+    assert!(call(15, handle, 0, &[], &[]).is_none());
+    assert!(call(15, handle, 0, id, b"extra").is_none());
+    super::keys::SIGN_USERS.remove(handle);
+    assert!(call(15, handle, 0, id, &[]).is_none());
+}
+
+#[test]
 fn invalid_ranges_clear_size_and_never_copy() {
     let mut size = -1;
     let mut dst = [0x7au8; 32];
@@ -300,4 +318,28 @@ fn compressed_signing_queries_only_peek_and_the_real_call_consumes() {
     assert_eq!(query(14, ctx, 0, &user, &[]), 0);
     sign::free(ctx);
     SIGN_USERS.remove(key);
+}
+
+#[test]
+fn enc_user_identity_matching_checks_embedded_public_master() {
+    let h = master();
+    let user = extract(h, b"Alice\x00\xff");
+    assert_eq!(query(16, user, 0, b"Alice\x00\xff", &[]), 1);
+    assert_eq!(
+        call(16, user, 0, b"Alice\x00\xff", &[])
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(&[1u8][..])
+    );
+    assert_eq!(
+        call(16, user, 0, b"Bob\x00\xff", &[])
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(&[0u8][..])
+    );
+    assert!(call(16, user, 1, b"Alice\x00\xff", &[]).is_none());
+    assert!(call(16, user, 0, &[], &[]).is_none());
+    assert!(call(16, user, 0, b"Alice\x00\xff", &[1]).is_none());
+    ENC_USERS.remove(user);
+    ENC_MASTERS.remove(h);
 }

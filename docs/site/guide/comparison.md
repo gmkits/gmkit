@@ -14,7 +14,7 @@ tag:
 
 # 主流密码库横向对比
 
-工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（Java `0.11.0`、TypeScript `0.11.0`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
+工程选型时，单一密码库很难同时覆盖所有运行时与合规诉求。本页将 GMKit（Java `0.12.0`、TypeScript `0.12.0`）与 Java、TypeScript/JavaScript 及原生 C 生态中常用的代表性密码库进行客观横向对比，明确各自的设计定位、算法覆盖、工程边界与协作方式。
 
 ::: info 对照口径说明
 本页仅基于各开源项目的公开版本特性、依赖结构与本仓库实测互操作范围进行归纳（Java 侧基于 `hutool-crypto 5.8.43` 与 `bcprov-jdk18on 1.87` 实测 fixture），不构成第三方产品的安全评估结论。
@@ -41,7 +41,7 @@ tag:
 
 <ApiTable label="Java 密码库能力矩阵" min-width="76rem">
 
-| 能力维度 | GMKit Java (`0.11.0`) | Hutool Crypto (`5.8.x`) | Bouncy Castle (`1.87`) |
+| 能力维度 | GMKit Java (`0.12.0`) | Hutool Crypto (`5.8.x`) | Bouncy Castle (`1.87`) |
 |:--|:--|:--|:--|
 | **SM2 加解密 / 签名 / 密钥交换** | 支持 `C1C3C2`/`C1C2C3`、`RAW`/`DER`、显式 `userId`、带 `S1`/`S2` 确认的两轮密钥交换 | 支持加解密与签名验签门面；密钥交换与跨端字段约定需结合底层 BC 自行封装 | 提供完整 `SM2Engine`、`SM2Signer`、`SM2KeyExchange` 底层原语，需业务层自行编排参数 |
 | **SM3 / HMAC-SM3** | 支持一次性与多编码摘要、`HMAC-SM3`、`HKDF-SM3`、`PBKDF2-SM3` | 支持 `SmUtil.sm3` 与 `HMac(HmacAlgorithm.HmacSM3)` | 提供 `SM3Digest`、`HMac`、`HKDFBytesGenerator` 原语 |
@@ -71,7 +71,7 @@ tag:
 
 <ApiTable label="TypeScript / JavaScript 密码库能力矩阵" min-width="76rem">
 
-| 能力维度 | `gmkitx` (`0.11.0`) | `sm-crypto` / `gm-crypto` | `@noble/*` 原语家族 | 原生 `node:crypto` / `WebCrypto` |
+| 能力维度 | `gmkitx` (`0.12.0`) | `sm-crypto` / `gm-crypto` | `@noble/*` 原语家族 | 原生 `node:crypto` / `WebCrypto` |
 |:--|:--|:--|:--|:--|
 | **国密四件套（SM2/SM3/SM4/ZUC）** | 全覆盖（含 SM2 密钥交换、SM4 七模式 GCM/CCM、ZUC 非整字节 `EEA3`/`EIA3`） | 仅覆盖 SM2/SM3/SM4 子集（普遍缺少 SM2 密钥交换、SM4-CCM 或 ZUC 3GPP 算法） | **不支持** | 浏览器 `WebCrypto` **不支持国密**；Node 依赖底层 OpenSSL 编译选项（部分发行版禁用 SM2/ZUC） |
 | **256 位 AEAD / SHA-3 / Argon2id** | `gmkitx/aead` 与 `gmkitx/kdf` 全覆盖（含 `XChaCha20-Poly1305` 与 `HKDF-SM3`） | **不支持** | 分散在 `@noble/ciphers` 与 `@noble/hashes` 多个独立包中（不含 `HKDF-SM3`） | `WebCrypto` 不支持 `XChaCha20`、`SHA-3` 与 `Argon2id`；Node 24+ 才原生提供 `argon2Sync` |

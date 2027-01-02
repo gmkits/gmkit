@@ -1,13 +1,14 @@
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { auditCodeSamples } from './code-sample-audit.mjs';
+import { auditCodeSamples, isSampleSource } from './code-sample-audit.mjs';
+import { javaSourceRoots } from './java-api-doclet.mjs';
 import { auditJavaVersions, auditSm9Types } from './java-doc-audit.mjs';
 import { analyzeTypeScriptPublicApi } from './ts-api-symbols.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const repoRoot = path.resolve(docsRoot, '..', '..');
+const repoRoot = await realpath(path.resolve(docsRoot, '..', '..'));
 const configPath = path.join(docsRoot, '.vuepress', 'config.ts');
 
 async function walk(directory) {
@@ -117,7 +118,8 @@ const javaPom = await readFile(path.join(repoRoot, 'packages', 'java', 'pom.xml'
 const javaVersion = requireMatch(javaPom, /<artifactId>gmkit-parent<\/artifactId>\s*<version>([^<]+)<\/version>/, 'packages/java/pom.xml');
 const javaEntryPages = new Set([
   'README.md', 'guide/README.md', 'guide/getting-started.md', 'guide/java.md', 'algorithms/SM9.md',
-  'manual/java/README.md', 'manual/java/api/README.md', 'manual/java/sm9.md', 'manual/java/api/sm9.md',
+  'manual/java/README.md', 'manual/java/api/README.md', 'manual/java/sm9.md',
+  'manual/java/api/sm2.md', 'manual/java/api/sm9.md', 'manual/java/api/message.md',
 ]);
 const seenCodeSampleIds = new Map();
 const forbiddenClaims = [
@@ -188,7 +190,13 @@ for (const file of markdownFiles) {
     file,
     displayPath: relative,
     content,
-    readSource: (source) => readFile(source, 'utf8'),
+    readSource: async (source) => {
+      const file = await realpath(source);
+      if (!isSampleSource(path.relative(repoRoot, file).replaceAll('\\', '/'))) {
+        throw new Error('示例来源不在允许的测试目录内');
+      }
+      return readFile(file, 'utf8');
+    },
     seenSampleIds: seenCodeSampleIds,
   }));
 
@@ -273,10 +281,7 @@ for (const name of publicExportNames(publicEntry)) {
   if (!apiDoc.includes(`\`${name}\``)) failures.push(`api/public-api.md 缺少 TypeScript 公开 API: ${name}`);
 }
 const javaTypes = [];
-for (const sourceRoot of [
-  path.join(repoRoot, 'packages', 'java', 'gmkit', 'src', 'main', 'java'),
-  path.join(repoRoot, 'packages', 'java', 'gmkit-sm9', 'src', 'main', 'java'),
-]) {
+for (const sourceRoot of javaSourceRoots) {
   const sourceTypes = await publicJavaTypes(sourceRoot);
   javaTypes.push(...sourceTypes);
   for (const { name } of sourceTypes) {
@@ -404,6 +409,7 @@ const requiredExamplePages = new Map([
   ['manual/java/api/sm4.md', ['java-sm4-example']],
   ['manual/java/api/zuc.md', ['java-zuc-example']],
   ['manual/java/api/sm9.md', ['java-sm9-example', 'java-sm9-pem-example']],
+  ['manual/java/api/message.md', ['java-message-example']],
   ['manual/java/api/integration.md', ['java-hybrid-example']],
   ['manual/java/api/aead.md', ['java-aead-example']],
   ['manual/java/api/hash.md', ['java-hash-example']],
@@ -427,6 +433,7 @@ const requiredOutcomePages = [
   'manual/java/api/sm4.md',
   'manual/java/api/zuc.md',
   'manual/java/api/sm9.md',
+  'manual/java/api/message.md',
   'manual/java/api/integration.md',
   'manual/java/api/aead.md',
   'manual/java/api/hash.md',
@@ -673,6 +680,7 @@ const executedSources = new Map([
   ['../../packages/java/gmkit/src/test/java/cn/gmkit/PublicApiManualExamplesTest.java', 'PublicApiManualExamplesTest'],
   ['../../packages/java/gmkit-sm9/src/test/java/cn/gmkit/sm9/SM9ManualExamplesTest.java', 'SM9ManualExamplesTest'],
   ['../../packages/java/gmkit-sm9/src/test/java/cn/gmkit/sm9/SM9KeyPemTest.java', 'SM9KeyPemTest'],
+  ['../../packages/java/gmkit-message/src/test/java/cn/gmkit/message/GmMessageTest.java', 'GmMessageTest'],
 ]);
 
 for (const [relativePage, requiredRegions] of requiredExamplePages) {

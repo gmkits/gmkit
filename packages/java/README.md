@@ -1,6 +1,6 @@
 # GMKit Java (`cn.gmkit`)
 
-GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn.gmkit:gmkit` 提供 SM2、SM3、SM4、ZUC、认证加密、摘要与密钥派生、后量子密码和 GMH1 混合加密。`cn.gmkit:gmkit-sm9` 提供 SM9 标识密码。
+GMKit Java 的 0.12.0 版本提供三个可按需引入的 Maven 制品，均支持 Java 8+。`cn.gmkit:gmkit` 提供 SM2、SM3、SM4、ZUC、认证加密、摘要与密钥派生、后量子密码和 GMH1 混合加密。`cn.gmkit:gmkit-sm9` 提供 SM9 标识密码。`cn.gmkit:gmkit-message` 提供 [GB/T 35275—2026 与 GB/T 47471—2026 国标消息处理](gmkit-message/README.md)。
 
 > 当前 `0.x` 版本尚未完成独立第三方安全审计。主包使用 `GmkitException`，独立 SM9 包使用 `SM9Exception`。
 
@@ -12,7 +12,7 @@ GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
@@ -22,9 +22,11 @@ GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
+
+构造或验证国标消息时可引入 `cn.gmkit:gmkit-message:0.12.0`（或通过 `cn.gmkit:gmkit-bom:0.12.0` 统一管理三个模块版本）。
 
 两个制品均通过 Maven 传递依赖 `org.bouncycastle:bcprov-jdk18on:1.87`。手动部署时须将该 JAR 加入运行时类路径。已有 Bouncy Castle 的项目应核对依赖树，避免将 `jdk18on` 与 `jdk15on`、`jdk15to18` 混用。
 
@@ -40,7 +42,7 @@ GMKit Java 提供两个可单独使用的 Maven 制品，均支持 Java 8+。`cn
 
 ```sh
 mvn -f packages/java/pom.xml -pl gmkit-benchmarks -am -DskipTests package
-java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.11.0.jar \
+java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.12.0.jar \
   '.*SM9Benchmark.*' -f 2 -wi 3 -w 1s -i 5 -r 1s -t 1 \
   -jvmArgs '-Dgmkit.sm9.backend=pure' -rf json -rff sm9-jmh.json
 ```
@@ -58,6 +60,7 @@ java -jar packages/java/gmkit-benchmarks/target/gmkit-benchmarks-0.11.0.jar \
 | `cn.gmkit.pqc` | `MlKem`, `MlKemVariant`, `MlDsa`, `MlDsaVariant`, `X25519`, `ByteKeyPair` | NIST FIPS 203/204 后量子 KEM/签名与 RFC 7748 X25519 |
 | `cn.gmkit.hybrid` | `HybridKem`, `HybridKemSuite`, `HybridSeal`, `HybridSealSuite` | `SM2-MLKEM768` / `X25519-MLKEM768` 混合 KEM 与跨语言 `GMH1` 混合信封 |
 | `cn.gmkit.sm9`（`gmkit-sm9`） | `SM9`, `SM9SignMasterKey`, `SM9EncMasterKey` | 标识签名、IBE、KEM、密钥交换与文件或内存 PEM |
+| `cn.gmkit.message`（`gmkit-message`） | `GmMessage`, `Signatures`, `Envelopes`, `AgreementInfo` | SM2 与 SM9 消息的 DER 编解码、签验、加解密、协商字段与受限 BER 读取 |
 
 ## 快速验证
 

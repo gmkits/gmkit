@@ -1,6 +1,6 @@
 {
   "name": "gmkit-monorepo",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "GMKit polyglot monorepo for Java and TypeScript packages",
   "workspaces": [
@@ -41,6 +41,16 @@
   },
   "engines": {
     "node": ">=22.15.0"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
+    "parse5-parser-stream": "^8.1.1",
+    "linkinator": {
+      "domutils": "^4.2.0",
+      "glob": "^15.0.21"
+    }
   },
   "devDependencies": {
     "ajv": "^8.21.0"

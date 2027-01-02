@@ -20,7 +20,7 @@ import {
   X25519_PKCS8_PREFIX,
   X25519_SPKI_PREFIX,
 } from '../../core/runtime-crypto';
-import { getRandomBytes, hasCustomRNG } from '../../core/utils';
+import { constantTimeEqual, getRandomBytes, hasCustomRNG, isBytes, toNativeBytes } from '../../core/utils';
 
 /** 原始字节格式的非对称密钥对。 */
 export interface ByteKeyPair {
@@ -107,26 +107,28 @@ export const ML_DSA_87_SIZES = {
 /** X25519 标准尺寸常量（字节）。 */
 export const X25519_KEY_LENGTH = 32;
 
-function assertUint8Array(value: unknown, label: string): asserts value is Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+function ensureBytes(value: unknown, label: string): Uint8Array {
+  if (!isBytes(value)) {
     throw new Error(`Invalid ${label}: expected Uint8Array`);
   }
+  return toNativeBytes(value);
 }
 
-function assertExactLength(value: Uint8Array, expected: number, label: string): void {
-  assertUint8Array(value, label);
-  if (value.length !== expected) {
-    throw new Error(`Invalid ${label} length: expected ${expected} bytes, received ${value.length}`);
+function ensureExactLength(value: Uint8Array, expected: number, label: string): Uint8Array {
+  const native = ensureBytes(value, label);
+  if (native.length !== expected) {
+    throw new Error(`Invalid ${label} length: expected ${expected} bytes, received ${native.length}`);
   }
+  return native;
 }
 
 function validateContext(context?: Uint8Array): Uint8Array | undefined {
   if (context === undefined) return undefined;
-  assertUint8Array(context, 'ML-DSA context');
-  if (context.length > 255) {
-    throw new Error(`Invalid ML-DSA context length: expected at most 255 bytes, received ${context.length}`);
+  const native = ensureBytes(context, 'ML-DSA context');
+  if (native.length > 255) {
+    throw new Error(`Invalid ML-DSA context length: expected at most 255 bytes, received ${native.length}`);
   }
-  return context.length > 0 ? context : undefined;
+  return native.length > 0 ? native : undefined;
 }
 
 function isAllZero(bytes: Uint8Array): boolean {
@@ -142,6 +144,20 @@ function wrapPrefix(prefix: Uint8Array, body: Uint8Array): Uint8Array<ArrayBuffe
   out.set(prefix, 0);
   out.set(body, prefix.length);
   return out;
+}
+
+// 只清理本次调用新建的 DER 副本。同步导入完成后 KeyObject 独立持有密钥。
+function importNodePrivateKey(
+  nc: { createPrivateKey(options: { key: Uint8Array; format: 'der'; type: 'pkcs8' }): unknown },
+  prefix: Uint8Array,
+  secret: Uint8Array,
+) {
+  const der = wrapPrefix(prefix, secret);
+  try {
+    return nc.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+  } finally {
+    der.fill(0);
+  }
 }
 
 function toSafeBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -161,7 +177,7 @@ function toSafeBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
  */
 export function x25519Keygen(seed?: Uint8Array): ByteKeyPair {
   const secretKey = seed !== undefined
-    ? (assertExactLength(seed, X25519_KEY_LENGTH, 'X25519 seed'), new Uint8Array(seed))
+    ? new Uint8Array(ensureExactLength(seed, X25519_KEY_LENGTH, 'X25519 seed'))
     : getRandomBytes(X25519_KEY_LENGTH);
   return {
     publicKey: x25519PublicFromPrivate(secretKey),
@@ -177,18 +193,14 @@ export function x25519Keygen(seed?: Uint8Array): ByteKeyPair {
  * @throws 私钥长度不是 32 字节时抛出错误
  */
 export function x25519PublicFromPrivate(secretKey: Uint8Array): Uint8Array {
-  assertExactLength(secretKey, X25519_KEY_LENGTH, 'X25519 secretKey');
+  const nativeSecret = ensureExactLength(secretKey, X25519_KEY_LENGTH, 'X25519 secretKey');
   if (nodeSupportsX25519()) {
     const nc = getNodeCrypto();
-    const priv = nc.createPrivateKey({
-      key: wrapPrefix(X25519_PKCS8_PREFIX, secretKey),
-      format: 'der',
-      type: 'pkcs8',
-    });
+    const priv = importNodePrivateKey(nc, X25519_PKCS8_PREFIX, nativeSecret);
     const spki = new Uint8Array(nc.createPublicKey(priv).export({ format: 'der', type: 'spki' }));
     return spki.slice(X25519_SPKI_PREFIX.length);
   }
-  return nobleX25519.getPublicKey(secretKey);
+  return nobleX25519.getPublicKey(nativeSecret);
 }
 
 /**
@@ -201,20 +213,16 @@ export function x25519PublicFromPrivate(secretKey: Uint8Array): Uint8Array {
  * @throws 密钥长度非法或对端公钥为低阶点（共享密钥全零）时抛出错误
  */
 export function x25519SharedSecret(secretKey: Uint8Array, peerPublicKey: Uint8Array): Uint8Array {
-  assertExactLength(secretKey, X25519_KEY_LENGTH, 'X25519 secretKey');
-  assertExactLength(peerPublicKey, X25519_KEY_LENGTH, 'X25519 peerPublicKey');
+  const nativeSecret = ensureExactLength(secretKey, X25519_KEY_LENGTH, 'X25519 secretKey');
+  const nativePeer = ensureExactLength(peerPublicKey, X25519_KEY_LENGTH, 'X25519 peerPublicKey');
 
   let shared: Uint8Array;
   if (nodeSupportsX25519()) {
     try {
       const nc = getNodeCrypto();
-      const priv = nc.createPrivateKey({
-        key: wrapPrefix(X25519_PKCS8_PREFIX, secretKey),
-        format: 'der',
-        type: 'pkcs8',
-      });
+      const priv = importNodePrivateKey(nc, X25519_PKCS8_PREFIX, nativeSecret);
       const pub = nc.createPublicKey({
-        key: wrapPrefix(X25519_SPKI_PREFIX, peerPublicKey),
+        key: wrapPrefix(X25519_SPKI_PREFIX, nativePeer),
         format: 'der',
         type: 'spki',
       });
@@ -224,7 +232,7 @@ export function x25519SharedSecret(secretKey: Uint8Array, peerPublicKey: Uint8Ar
     }
   } else {
     try {
-      shared = nobleX25519.getSharedSecret(secretKey, peerPublicKey);
+      shared = nobleX25519.getSharedSecret(nativeSecret, nativePeer);
     } catch {
       throw new Error('Invalid X25519 peerPublicKey: low-order point produced all-zero shared secret');
     }
@@ -248,41 +256,77 @@ export async function x25519SharedSecretAsync(
   secretKey: Uint8Array,
   peerPublicKey: Uint8Array,
 ): Promise<Uint8Array> {
-  assertExactLength(secretKey, X25519_KEY_LENGTH, 'X25519 secretKey');
-  assertExactLength(peerPublicKey, X25519_KEY_LENGTH, 'X25519 peerPublicKey');
+  const nativeSecret = ensureExactLength(secretKey, X25519_KEY_LENGTH, 'X25519 secretKey');
+  const peerSnap = toSafeBufferSource(ensureExactLength(peerPublicKey, X25519_KEY_LENGTH, 'X25519 peerPublicKey'));
+  const secretSnap = toSafeBufferSource(nativeSecret);
 
-  if (await webSupportsX25519()) {
-    const subtle = getSubtleCrypto()!;
-    try {
-      const priv = await subtle.importKey(
-        'pkcs8',
-        wrapPrefix(X25519_PKCS8_PREFIX, secretKey),
-        { name: 'X25519' },
-        false,
-        ['deriveBits'],
-      );
-      const pub = await subtle.importKey(
-        'raw',
-        toSafeBufferSource(peerPublicKey),
-        { name: 'X25519' },
-        false,
-        [],
-      );
-      const bits = new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: pub }, priv, 256));
-      if (isAllZero(bits)) {
+  try {
+    if (await webSupportsX25519()) {
+      const subtle = getSubtleCrypto()!;
+      const pkcs8 = wrapPrefix(X25519_PKCS8_PREFIX, secretSnap);
+      try {
+        const priv = await subtle.importKey(
+          'pkcs8',
+          pkcs8,
+          { name: 'X25519' },
+          false,
+          ['deriveBits'],
+        );
+        const pub = await subtle.importKey(
+          'raw',
+          peerSnap,
+          { name: 'X25519' },
+          false,
+          [],
+        );
+        const bits = new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: pub }, priv, 256));
+        if (isAllZero(bits)) {
+          throw new Error('Invalid X25519 peerPublicKey: low-order point produced all-zero shared secret');
+        }
+        return bits;
+      } catch {
         throw new Error('Invalid X25519 peerPublicKey: low-order point produced all-zero shared secret');
+      } finally {
+        pkcs8.fill(0);
       }
-      return bits;
-    } catch {
-      throw new Error('Invalid X25519 peerPublicKey: low-order point produced all-zero shared secret');
     }
+    return x25519SharedSecret(secretSnap, peerSnap);
+  } finally {
+    secretSnap.fill(0);
   }
-  return x25519SharedSecret(secretKey, peerPublicKey);
 }
 
 // ============================================================================
 // ML-KEM-768 & ML-KEM-1024 (NIST FIPS 203)
 // ============================================================================
+
+// 仅在运行时自检通过且导出结构匹配时使用原生展开私钥。Buffer.slice 会共享内存，
+// 因此返回前显式复制密钥，再清空 Node 导出的原始缓冲区。
+function tryNodeKeygen(
+  alg: 'ml-kem-768' | 'ml-kem-1024' | 'ml-dsa-65' | 'ml-dsa-87',
+  codec: ReturnType<typeof getNodeMlKemCodec> | ReturnType<typeof getNodeMlDsaCodec>,
+  sizes: { publicKey: number; secretKey: number },
+): ByteKeyPair | null {
+  if (!codec?.pkcs8ExpandedPrefix) return null;
+  const pair = codec.nc.generateKeyPairSync(alg);
+  const spki: Uint8Array = pair.publicKey.export({ format: 'der', type: 'spki' });
+  const pkcs8: Uint8Array = pair.privateKey.export({ format: 'der', type: 'pkcs8' });
+  try {
+    const pubOffset = codec.spkiPrefix.length;
+    const secOffset = codec.pkcs8ExpandedPrefix.length;
+    if (
+      spki.length !== pubOffset + sizes.publicKey || pkcs8.length !== secOffset + sizes.secretKey
+      || !constantTimeEqual(spki.subarray(0, pubOffset), codec.spkiPrefix)
+      || !constantTimeEqual(pkcs8.subarray(0, secOffset), codec.pkcs8ExpandedPrefix)
+    ) return null;
+    return {
+      publicKey: new Uint8Array(spki.subarray(pubOffset)),
+      secretKey: new Uint8Array(pkcs8.subarray(secOffset)),
+    };
+  } finally {
+    pkcs8.fill(0);
+  }
+}
 
 function mlKemKeygenInternal(
   alg: 'ml-kem-768' | 'ml-kem-1024',
@@ -291,26 +335,14 @@ function mlKemKeygenInternal(
   seed?: Uint8Array,
 ): ByteKeyPair {
   if (seed !== undefined) {
-    assertExactLength(seed, sizes.seed, `${alg.toUpperCase()} seed`);
-    const kp = nobleImpl.keygen(seed);
+    const nativeSeed = ensureExactLength(seed, sizes.seed, `${alg.toUpperCase()} seed`);
+    const kp = nobleImpl.keygen(nativeSeed);
     return { publicKey: kp.publicKey, secretKey: kp.secretKey };
   }
   if (!hasCustomRNG()) {
     const codec = getNodeMlKemCodec(alg);
-    if (codec && codec.pkcs8ExpandedPrefix) {
-      const kp = codec.nc.generateKeyPairSync(alg);
-      const spki = new Uint8Array(kp.publicKey.export({ format: 'der', type: 'spki' }));
-      const pkcs8 = new Uint8Array(kp.privateKey.export({ format: 'der', type: 'pkcs8' }));
-      if (
-        spki.length === codec.spkiPrefix.length + sizes.publicKey
-        && pkcs8.length === codec.pkcs8ExpandedPrefix.length + sizes.secretKey
-      ) {
-        return {
-          publicKey: spki.slice(codec.spkiPrefix.length),
-          secretKey: pkcs8.slice(codec.pkcs8ExpandedPrefix.length),
-        };
-      }
-    }
+    const native = tryNodeKeygen(alg, codec, sizes);
+    if (native) return native;
   }
   const randomSeed = getRandomBytes(sizes.seed);
   const kp = nobleImpl.keygen(randomSeed);
@@ -324,17 +356,17 @@ function mlKemEncapsulateInternal(
   publicKey: Uint8Array,
   seed?: Uint8Array,
 ): KemEncapsulation {
-  assertExactLength(publicKey, sizes.publicKey, `${alg.toUpperCase()} publicKey`);
+  const nativePub = ensureExactLength(publicKey, sizes.publicKey, `${alg.toUpperCase()} publicKey`);
   if (seed !== undefined) {
-    assertExactLength(seed, 32, `${alg.toUpperCase()} encapsulate seed`);
-    const res = nobleImpl.encapsulate(publicKey, seed);
+    const nativeSeed = ensureExactLength(seed, 32, `${alg.toUpperCase()} encapsulate seed`);
+    const res = nobleImpl.encapsulate(nativePub, nativeSeed);
     return { ciphertext: res.cipherText, sharedSecret: res.sharedSecret };
   }
   if (!hasCustomRNG()) {
     const codec = getNodeMlKemCodec(alg);
     if (codec) {
       const pubObj = codec.nc.createPublicKey({
-        key: wrapPrefix(codec.spkiPrefix, publicKey),
+        key: wrapPrefix(codec.spkiPrefix, nativePub),
         format: 'der',
         type: 'spki',
       });
@@ -346,7 +378,7 @@ function mlKemEncapsulateInternal(
     }
   }
   const rand = getRandomBytes(32);
-  const res = nobleImpl.encapsulate(publicKey, rand);
+  const res = nobleImpl.encapsulate(nativePub, rand);
   return { ciphertext: res.cipherText, sharedSecret: res.sharedSecret };
 }
 
@@ -357,18 +389,14 @@ function mlKemDecapsulateInternal(
   secretKey: Uint8Array,
   ciphertext: Uint8Array,
 ): Uint8Array {
-  assertExactLength(secretKey, sizes.secretKey, `${alg.toUpperCase()} secretKey`);
-  assertExactLength(ciphertext, sizes.ciphertext, `${alg.toUpperCase()} ciphertext`);
+  const nativeSecret = ensureExactLength(secretKey, sizes.secretKey, `${alg.toUpperCase()} secretKey`);
+  const nativeCt = ensureExactLength(ciphertext, sizes.ciphertext, `${alg.toUpperCase()} ciphertext`);
   const codec = getNodeMlKemCodec(alg);
   if (codec && codec.pkcs8ExpandedPrefix) {
-    const privObj = codec.nc.createPrivateKey({
-      key: wrapPrefix(codec.pkcs8ExpandedPrefix, secretKey),
-      format: 'der',
-      type: 'pkcs8',
-    });
-    return new Uint8Array(codec.nc.decapsulate(privObj, ciphertext));
+    const privObj = importNodePrivateKey(codec.nc, codec.pkcs8ExpandedPrefix, nativeSecret);
+    return new Uint8Array(codec.nc.decapsulate(privObj, nativeCt));
   }
-  return nobleImpl.decapsulate(ciphertext, secretKey);
+  return nobleImpl.decapsulate(nativeCt, nativeSecret);
 }
 
 /**
@@ -414,13 +442,13 @@ export function mlKem768Decapsulate(secretKey: Uint8Array, ciphertext: Uint8Arra
  * @throws 公钥长度非法时抛出错误
  */
 export async function mlKem768EncapsulateAsync(publicKey: Uint8Array): Promise<KemEncapsulation> {
-  assertExactLength(publicKey, ML_KEM_768_SIZES.publicKey, 'ML-KEM-768 publicKey');
+  const pubSnap = toSafeBufferSource(ensureExactLength(publicKey, ML_KEM_768_SIZES.publicKey, 'ML-KEM-768 publicKey'));
   const subtle = getSubtleCrypto() as any;
   if (subtle && typeof subtle.encapsulateBits === 'function' && !hasCustomRNG()) {
     try {
       const pubKey = await subtle.importKey(
         'raw-public',
-        toSafeBufferSource(publicKey),
+        pubSnap,
         { name: 'ML-KEM-768' },
         false,
         ['encapsulateBits'],
@@ -434,7 +462,7 @@ export async function mlKem768EncapsulateAsync(publicKey: Uint8Array): Promise<K
       // WebCrypto 尚未支持 ML-KEM-768，无缝回退
     }
   }
-  return mlKem768Encapsulate(publicKey);
+  return mlKem768Encapsulate(pubSnap);
 }
 
 /**
@@ -495,13 +523,13 @@ export function mlKem1024Decapsulate(secretKey: Uint8Array, ciphertext: Uint8Arr
  * @throws 公钥长度非法时抛出错误
  */
 export async function mlKem1024EncapsulateAsync(publicKey: Uint8Array): Promise<KemEncapsulation> {
-  assertExactLength(publicKey, ML_KEM_1024_SIZES.publicKey, 'ML-KEM-1024 publicKey');
+  const pubSnap = toSafeBufferSource(ensureExactLength(publicKey, ML_KEM_1024_SIZES.publicKey, 'ML-KEM-1024 publicKey'));
   const subtle = getSubtleCrypto() as any;
   if (subtle && typeof subtle.encapsulateBits === 'function' && !hasCustomRNG()) {
     try {
       const pubKey = await subtle.importKey(
         'raw-public',
-        toSafeBufferSource(publicKey),
+        pubSnap,
         { name: 'ML-KEM-1024' },
         false,
         ['encapsulateBits'],
@@ -515,7 +543,7 @@ export async function mlKem1024EncapsulateAsync(publicKey: Uint8Array): Promise<
       // 回退同步路径
     }
   }
-  return mlKem1024Encapsulate(publicKey);
+  return mlKem1024Encapsulate(pubSnap);
 }
 
 /**
@@ -544,26 +572,14 @@ function mlDsaKeygenInternal(
   seed?: Uint8Array,
 ): ByteKeyPair {
   if (seed !== undefined) {
-    assertExactLength(seed, sizes.seed, `${alg.toUpperCase()} seed`);
-    const kp = nobleImpl.keygen(seed);
+    const nativeSeed = ensureExactLength(seed, sizes.seed, `${alg.toUpperCase()} seed`);
+    const kp = nobleImpl.keygen(nativeSeed);
     return { publicKey: kp.publicKey, secretKey: kp.secretKey };
   }
   if (!hasCustomRNG()) {
     const codec = getNodeMlDsaCodec(alg);
-    if (codec && codec.pkcs8ExpandedPrefix) {
-      const kp = codec.nc.generateKeyPairSync(alg);
-      const spki = new Uint8Array(kp.publicKey.export({ format: 'der', type: 'spki' }));
-      const pkcs8 = new Uint8Array(kp.privateKey.export({ format: 'der', type: 'pkcs8' }));
-      if (
-        spki.length === codec.spkiPrefix.length + sizes.publicKey
-        && pkcs8.length === codec.pkcs8ExpandedPrefix.length + sizes.secretKey
-      ) {
-        return {
-          publicKey: spki.slice(codec.spkiPrefix.length),
-          secretKey: pkcs8.slice(codec.pkcs8ExpandedPrefix.length),
-        };
-      }
-    }
+    const native = tryNodeKeygen(alg, codec, sizes);
+    if (native) return native;
   }
   const kp = nobleImpl.keygen(getRandomBytes(sizes.seed));
   return { publicKey: kp.publicKey, secretKey: kp.secretKey };
@@ -577,25 +593,21 @@ function mlDsaSignInternal(
   message: Uint8Array,
   options?: MlDsaSignOptions,
 ): Uint8Array {
-  assertExactLength(secretKey, sizes.secretKey, `${alg.toUpperCase()} secretKey`);
-  assertUint8Array(message, `${alg.toUpperCase()} message`);
+  const nativeSecret = ensureExactLength(secretKey, sizes.secretKey, `${alg.toUpperCase()} secretKey`);
+  const nativeMessage = ensureBytes(message, `${alg.toUpperCase()} message`);
   const context = validateContext(options?.context);
   const deterministic = options?.deterministic === true;
 
   if (!context && !deterministic && !hasCustomRNG()) {
     const codec = getNodeMlDsaCodec(alg);
     if (codec && codec.pkcs8ExpandedPrefix) {
-      const privObj = codec.nc.createPrivateKey({
-        key: wrapPrefix(codec.pkcs8ExpandedPrefix, secretKey),
-        format: 'der',
-        type: 'pkcs8',
-      });
-      return new Uint8Array(codec.nc.sign(null, message, privObj));
+      const privObj = importNodePrivateKey(codec.nc, codec.pkcs8ExpandedPrefix, nativeSecret);
+      return new Uint8Array(codec.nc.sign(null, nativeMessage, privObj));
     }
   }
 
   const extraEntropy = deterministic ? false : getRandomBytes(32);
-  return nobleImpl.sign(message, secretKey, {
+  return nobleImpl.sign(nativeMessage, nativeSecret, {
     extraEntropy,
     ...(context ? { context } : {}),
   });
@@ -610,22 +622,22 @@ function mlDsaVerifyInternal(
   signature: Uint8Array,
   options?: MlDsaVerifyOptions,
 ): boolean {
-  assertExactLength(publicKey, sizes.publicKey, `${alg.toUpperCase()} publicKey`);
-  assertUint8Array(message, `${alg.toUpperCase()} message`);
-  assertUint8Array(signature, `${alg.toUpperCase()} signature`);
+  const nativePub = ensureExactLength(publicKey, sizes.publicKey, `${alg.toUpperCase()} publicKey`);
+  const nativeMsg = ensureBytes(message, `${alg.toUpperCase()} message`);
+  const nativeSig = ensureBytes(signature, `${alg.toUpperCase()} signature`);
   const context = validateContext(options?.context);
-  if (signature.length !== sizes.signature) return false;
+  if (nativeSig.length !== sizes.signature) return false;
 
   if (!context) {
     const codec = getNodeMlDsaCodec(alg);
     if (codec) {
       try {
         const pubObj = codec.nc.createPublicKey({
-          key: wrapPrefix(codec.spkiPrefix, publicKey),
+          key: wrapPrefix(codec.spkiPrefix, nativePub),
           format: 'der',
           type: 'spki',
         });
-        return Boolean(codec.nc.verify(null, message, pubObj, signature));
+        return Boolean(codec.nc.verify(null, nativeMsg, pubObj, nativeSig));
       } catch {
         return false;
       }
@@ -633,7 +645,7 @@ function mlDsaVerifyInternal(
   }
 
   try {
-    return nobleImpl.verify(signature, message, publicKey, context ? { context } : undefined);
+    return nobleImpl.verify(nativeSig, nativeMsg, nativePub, context ? { context } : undefined);
   } catch {
     return false;
   }
@@ -702,18 +714,19 @@ export async function mlDsa65VerifyAsync(
   signature: Uint8Array,
   options?: MlDsaVerifyOptions,
 ): Promise<boolean> {
-  assertExactLength(publicKey, ML_DSA_65_SIZES.publicKey, 'ML-DSA-65 publicKey');
-  assertUint8Array(message, 'ML-DSA-65 message');
-  assertUint8Array(signature, 'ML-DSA-65 signature');
+  const pubSnap = toSafeBufferSource(ensureExactLength(publicKey, ML_DSA_65_SIZES.publicKey, 'ML-DSA-65 publicKey'));
+  const msgSnap = toSafeBufferSource(ensureBytes(message, 'ML-DSA-65 message'));
+  const sigSnap = toSafeBufferSource(ensureBytes(signature, 'ML-DSA-65 signature'));
   const context = validateContext(options?.context);
-  if (signature.length !== ML_DSA_65_SIZES.signature) return false;
+  const contextSnap = context ? new Uint8Array(context) : undefined;
+  if (sigSnap.length !== ML_DSA_65_SIZES.signature) return false;
 
   const subtle = getSubtleCrypto() as any;
-  if (subtle && !context) {
+  if (subtle && !contextSnap) {
     try {
       const pubKey = await subtle.importKey(
         'raw-public',
-        toSafeBufferSource(publicKey),
+        pubSnap,
         { name: 'ML-DSA-65' },
         false,
         ['verify'],
@@ -721,15 +734,15 @@ export async function mlDsa65VerifyAsync(
       const ok = await subtle.verify(
         { name: 'ML-DSA-65' },
         pubKey,
-        toSafeBufferSource(signature),
-        toSafeBufferSource(message),
+        sigSnap,
+        msgSnap,
       );
       return Boolean(ok);
     } catch {
       // 当前 WebCrypto 尚未支持 ML-DSA-65，回退同步路径
     }
   }
-  return mlDsa65Verify(publicKey, message, signature, options);
+  return mlDsa65Verify(pubSnap, msgSnap, sigSnap, contextSnap ? { context: contextSnap } : undefined);
 }
 
 /**
@@ -795,18 +808,19 @@ export async function mlDsa87VerifyAsync(
   signature: Uint8Array,
   options?: MlDsaVerifyOptions,
 ): Promise<boolean> {
-  assertExactLength(publicKey, ML_DSA_87_SIZES.publicKey, 'ML-DSA-87 publicKey');
-  assertUint8Array(message, 'ML-DSA-87 message');
-  assertUint8Array(signature, 'ML-DSA-87 signature');
+  const pubSnap = toSafeBufferSource(ensureExactLength(publicKey, ML_DSA_87_SIZES.publicKey, 'ML-DSA-87 publicKey'));
+  const msgSnap = toSafeBufferSource(ensureBytes(message, 'ML-DSA-87 message'));
+  const sigSnap = toSafeBufferSource(ensureBytes(signature, 'ML-DSA-87 signature'));
   const context = validateContext(options?.context);
-  if (signature.length !== ML_DSA_87_SIZES.signature) return false;
+  const contextSnap = context ? new Uint8Array(context) : undefined;
+  if (sigSnap.length !== ML_DSA_87_SIZES.signature) return false;
 
   const subtle = getSubtleCrypto() as any;
-  if (subtle && !context) {
+  if (subtle && !contextSnap) {
     try {
       const pubKey = await subtle.importKey(
         'raw-public',
-        toSafeBufferSource(publicKey),
+        pubSnap,
         { name: 'ML-DSA-87' },
         false,
         ['verify'],
@@ -814,13 +828,13 @@ export async function mlDsa87VerifyAsync(
       const ok = await subtle.verify(
         { name: 'ML-DSA-87' },
         pubKey,
-        toSafeBufferSource(signature),
-        toSafeBufferSource(message),
+        sigSnap,
+        msgSnap,
       );
       return Boolean(ok);
     } catch {
       // 回退同步路径
     }
   }
-  return mlDsa87Verify(publicKey, message, signature, options);
+  return mlDsa87Verify(pubSnap, msgSnap, sigSnap, contextSnap ? { context: contextSnap } : undefined);
 }

@@ -1,3 +1,7 @@
+const typedArrayProto = Object.getPrototypeOf(Uint8Array.prototype);
+const byteLength = Object.getOwnPropertyDescriptor(typedArrayProto, 'byteLength').get;
+const typedArrayTag = Object.getOwnPropertyDescriptor(typedArrayProto, Symbol.toStringTag).get;
+
 // One synchronous codec per private WebAssembly instance. Public ciphertext only.
 export function createKemCodec(instance) {
   const api = instance.exports;
@@ -8,10 +12,13 @@ export function createKemCodec(instance) {
 
   function convert(operation, bytes) {
     try {
-      if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected Uint8Array');
-      if (bytes.byteLength > capacity) throw new RangeError('SM9 KEM input too long');
+      if (!ArrayBuffer.isView(bytes) || typedArrayTag.call(bytes) !== 'Uint8Array') {
+        throw new TypeError('Expected Uint8Array');
+      }
+      const len = byteLength.call(bytes);
+      if (len > capacity) throw new RangeError('SM9 KEM input too long');
       buffer().set(bytes);
-      const written = operation(bytes.byteLength);
+      const written = operation(len);
       if (written <= 0 || written > capacity) throw new RangeError('Invalid SM9 KEM ciphertext');
       return buffer().slice(0, written);
     } finally {

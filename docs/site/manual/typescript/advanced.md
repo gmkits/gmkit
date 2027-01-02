@@ -1,6 +1,6 @@
 ---
 title: TypeScript 高级能力
-description: 配置 gmkitx 0.11.0 的自定义随机源、TextCodec、ASN.1、低层状态和实例复用。
+description: 配置 gmkitx 0.12.0 的自定义随机源、TextCodec、ASN.1、低层状态和实例复用。
 pageInfo: false
 contributors: false
 editLink: false
@@ -32,11 +32,11 @@ tag: [RNG, ASN.1, 状态管理]
 | `hasTextEncoder` | 有全局或 Node 文本编码器 | 字符串输入可按 UTF-8 编码 |
 | `hasTextDecoder` | 有全局或 Node 文本解码器 | 文本解密可恢复 UTF-8 |
 | `hasWebCrypto` | 有 `crypto.getRandomValues` | 浏览器/现代 Node 的首选 CSPRNG |
-| `hasNodeCrypto` | 当前 CommonJS 上下文可加载 `node:crypto.randomBytes` | 仅说明该兼容路径可见 |
+| `hasNodeCrypto` | 当前 Node.js（ESM 条件入口或 CommonJS）可同步加载 `node:crypto.randomBytes` | Node 18+ 无全局 WebCrypto 时的内置 CSPRNG 路径 |
 
 </ApiTable>
 
-在 ESM 中 `hasNodeCrypto` 可能为 `false`，但 `hasWebCrypto` 为 `true`，此时随机源仍可用。最终验证应调用 `configureRNG('strict')` 后执行一次 `getRandomBytes`，不能只看单一字段。
+Node.js 18+ 在 ESM 条件入口与 CommonJS 下均会预注册 `node:crypto`；浏览器打包产物与受限小程序中 `hasNodeCrypto` 为 `false`。如果已经通过 `setCustomRNG` 注入宿主随机源，或宿主只提供 `crypto.getRandomValues` 而未提供 `crypto.subtle`，严格随机源同样可用。需要拒绝降级的应用应调用 `configureRNG('strict')` 后实际执行一次 `getRandomBytes(16).fill(0)` 验证，不能只看单一布尔字段。
 
 ## 自定义随机源
 
@@ -102,6 +102,6 @@ tag: [RNG, ASN.1, 状态管理]
 
 ## 自定义曲线边界
 
-`SM2CurveParams` 是已发布的兼容声明。0.11.0 固定使用标准 `sm2p256v1`；省略该对象即可。传入不同的 `p/a/b/Gx/Gy/n` 会抛错，不能借此启用其他椭圆曲线。
+`SM2CurveParams` 是已发布的兼容声明。0.12.0 固定使用标准 `sm2p256v1`；省略该对象即可。传入不同的 `p/a/b/Gx/Gy/n` 会抛错，不能借此启用其他椭圆曲线。
 
 底层成员的完整签名见 [TypeScript 通用 API](/manual/typescript/api/common.html)、[SM2 API](/manual/typescript/api/sm2.html)、[SM4 API](/manual/typescript/api/sm4.html) 和 [ZUC API](/manual/typescript/api/zuc.html)。

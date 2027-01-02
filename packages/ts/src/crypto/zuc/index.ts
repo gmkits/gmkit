@@ -17,7 +17,7 @@
  */
 
 import { ZUCState, generateKeystream, processBytes } from './core';
-import { bytesToHex, stringToBytes, decodeInput, autoDecodeString, encodeOutput, bytesToString, type BytesLike } from '../../core/utils';
+import { bytesToHex, stringToBytes, decodeInput, autoDecodeString, encodeOutput, bytesToString, isBytes, toNativeBytes, type BytesLike } from '../../core/utils';
 import { OutputFormat, type OutputFormatType, type InputFormatType } from '../../types/constants';
 
 /**
@@ -125,8 +125,8 @@ export function decryptBytes(
   ciphertext: BytesLike,
   options?: ZUCDecryptOptions
 ): Uint8Array {
-  const ciphertextBytes = ciphertext instanceof Uint8Array
-    ? ciphertext
+  const ciphertextBytes = isBytes(ciphertext)
+    ? toNativeBytes(ciphertext)
     : options?.inputFormat
       ? decodeInput(ciphertext, options.inputFormat)
       : autoDecodeString(ciphertext);

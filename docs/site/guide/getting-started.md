@@ -24,11 +24,11 @@ tag:
 
 | 环境 | 制品 | 最低基线 | 额外检查 |
 |:--|:--|:--|:--|
-| Node.js | `gmkitx@0.11.0` | Node.js 18（OpenSSL 3 原生加速 SM3/SM4/SHA-2/SHA-3，Node 24+ 自动启用更多原生算法） | ESM/CJS 子路径入口、安全随机源 |
-| 现代浏览器 | `gmkitx@0.11.0` | ES2020、TextEncoder/TextDecoder | WebCrypto `crypto.subtle`、CSP、XSS 与密钥暴露 |
-| 受限小程序 | `gmkitx@0.11.0` | 兼容 ES2020 语义 | 注入平台 CSPRNG，必要时注入 UTF-8 codec |
-| Java 服务 | `cn.gmkit:gmkit:0.11.0` | Java 8+ | `bcprov-jdk18on` 版本、Provider、SecureRandom |
-| Java + SM9 | `cn.gmkit:gmkit-sm9:0.11.0` | Java 8+，依赖 `bcprov-jdk18on:1.87` | `SM9.isAvailable()`、`SM9.capabilityLevel()`、`SM9.nativeVersion()` 与句柄关闭 |
+| Node.js | `gmkitx@0.12.0` | Node.js 18（OpenSSL 3 原生加速 SM3/SM4/SHA-2/SHA-3，Node 24+ 自动启用更多原生算法） | ESM/CJS 子路径入口、安全随机源 |
+| 现代浏览器 | `gmkitx@0.12.0` | ES2020、TextEncoder/TextDecoder | WebCrypto `crypto.subtle`、CSP、XSS 与密钥暴露 |
+| 受限小程序 | `gmkitx@0.12.0` | 兼容 ES2020 语义 | 注入平台 CSPRNG，必要时注入 UTF-8 codec |
+| Java 服务 | `cn.gmkit:gmkit:0.12.0` | Java 8+ | `bcprov-jdk18on` 版本、Provider、SecureRandom |
+| Java + SM9 | `cn.gmkit:gmkit-sm9:0.12.0` | Java 8+，依赖 `bcprov-jdk18on:1.87` | `SM9.isAvailable()`、`SM9.capabilityLevel()`、`SM9.nativeVersion()` 与句柄关闭 |
 
 </ApiTable>
 

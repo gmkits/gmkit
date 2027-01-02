@@ -17,6 +17,8 @@ import {
   autoDecodeString,
   encodeOutput,
   getRandomBytes,
+  isBytes,
+  toNativeBytes,
   type BytesLike,
 } from '../../core/utils';
 import {
@@ -189,11 +191,12 @@ function normalizeSM2SignatureInputFormat(signatureFormat?: SM2SignatureInputFor
  * 支持：hex字符串（带或不带0x前缀）
  */
 function normalizePrivateKeyInput(privateKey: BytesLike): string {
-  if (privateKey instanceof Uint8Array) {
-    if (privateKey.length !== 32) {
+  if (isBytes(privateKey)) {
+    const nativeKey = toNativeBytes(privateKey);
+    if (nativeKey.length !== 32) {
       throw new Error('Invalid private key: must be 32 bytes');
     }
-    return bytesToHex(privateKey);
+    return bytesToHex(nativeKey);
   }
 
   let cleaned = privateKey.trim();
@@ -226,7 +229,7 @@ function normalizePrivateKeyInput(privateKey: BytesLike): string {
  * 支持：压缩格式（02/03开头）和非压缩格式（04开头）
  */
 function normalizePublicKeyInput(publicKey: BytesLike): string {
-  let cleaned = publicKey instanceof Uint8Array ? bytesToHex(publicKey) : publicKey.trim();
+  let cleaned = isBytes(publicKey) ? bytesToHex(toNativeBytes(publicKey)) : publicKey.trim();
 
   // 移除 0x 前缀
   if (cleaned.startsWith('0x') || cleaned.startsWith('0X')) {
@@ -386,8 +389,8 @@ export function decryptBytes(
 ): Uint8Array {
   const cleanPrivateKey = normalizePrivateKeyInput(privateKey);
   const requestedMode = options?.mode === undefined ? undefined : normalizeSM2CipherMode(options.mode);
-  const cipherBytes = encryptedData instanceof Uint8Array
-    ? encryptedData
+  const cipherBytes = isBytes(encryptedData)
+    ? toNativeBytes(encryptedData)
     : options?.inputFormat
       ? decodeInput(encryptedData, options.inputFormat)
       : autoDecodeString(encryptedData);
@@ -545,8 +548,8 @@ export function ciphertextToDer(
   options?: { mode?: SM2CipherModeType; inputFormat?: InputFormatType }
 ): Uint8Array {
   const mode = normalizeSM2CipherMode(options?.mode);
-  const rawBytes = ciphertext instanceof Uint8Array
-    ? ciphertext
+  const rawBytes = isBytes(ciphertext)
+    ? toNativeBytes(ciphertext)
     : options?.inputFormat
       ? decodeInput(ciphertext, options.inputFormat)
       : autoDecodeString(ciphertext);
@@ -621,8 +624,8 @@ export function ciphertextFromDer(
   options?: { mode?: SM2CipherModeType; inputFormat?: InputFormatType }
 ): Uint8Array {
   const mode = normalizeSM2CipherMode(options?.mode);
-  const derBytes = derCiphertext instanceof Uint8Array
-    ? derCiphertext
+  const derBytes = isBytes(derCiphertext)
+    ? toNativeBytes(derCiphertext)
     : options?.inputFormat
       ? decodeInput(derCiphertext, options.inputFormat)
       : autoDecodeString(derCiphertext);
@@ -937,16 +940,12 @@ export interface SignOptions {
   outputFormat?: OutputFormatType;
 
   /**
-   * 用户 ID（用于计算 Z 值）
+   * 用户身份标识 ID（用于计算预处理 `Z` 值）。
    *
-   * 本库默认值：'1234567812345678'（保持向后兼容）
+   * 默认值：`'1234567812345678'`（16 字节 ASCII，依据 `GB/T 35276-2017` 第 10 章与 `GM/T 0009-2023` 第 10 章）。
    *
-   * Z 值是 SM2 签名算法的一个特殊部分，包含了用户身份信息和公钥信息，
-   * 用于将签名与特定用户绑定。不同的用户 ID 会产生不同的 Z 值，
-   * 从而产生不同的签名。
-   *
-   * 兼容约定：省略值或空字符串都会回落到 DEFAULT_USER_ID。
-   * 如需自定义身份，请传入非空字符串，并确保验签端使用相同值。
+   * 兼容约定：省略值或传入空字符串 `''` 都会选择 `DEFAULT_USER_ID`，不能用空字符串表达 0 字节身份。
+   * 如需自定义身份，请传入非空 UTF-8 字符串，并确保验签端使用完全相同的值。
    */
   userId?: string;
 
@@ -968,8 +967,8 @@ export interface SignOptions {
    * 它只用于迁移已经采用相同 no-Z 约定的旧协议，不能用于新协议，也不是
    * 性能优化选项。Bouncy Castle 的标准 `SM2Signer` 不接受这种签名。
    *
-   * @deprecated 非标准旧协议兼容选项。新代码应保留默认值 `false`；调用方已持有
-   * 预计算 e 时使用摘要签名接口，不要用该选项代替预计算 e。
+   * @deprecated 已弃用，0.12.0 仍可用（最迟见于 `ts-v0.10.2`）。新协议请省略该选项并使用标准 `sm2Sign`；
+   * 注意 `gmkitx` 公共 API 不暴露直接传入预计算摘要 `e` 的底层签名入口，请勿绕过 `exports` 深度导入内部函数。
    */
   skipZComputation?: boolean;
 }
@@ -999,14 +998,10 @@ export interface VerifyOptions {
   inputFormat?: InputFormatType;
 
   /**
-   * 用户 ID（必须与签名时使用的相同）
+   * 用户身份标识 ID（必须与签名端完全一致）。
    *
-   * 本库默认值：'1234567812345678'（保持向后兼容）
-   *
-   * ⚠️ 重要：签名和验签必须使用相同的 userId，否则验签会失败
-   *
-   * 兼容约定：省略值或空字符串都会回落到 DEFAULT_USER_ID。
-   * 如需自定义身份，请传入非空字符串，并确保签名端使用相同值。
+   * 默认值：`'1234567812345678'`（16 字节 ASCII，依据 `GB/T 35276-2017` 第 10 章与 `GM/T 0009-2023` 第 10 章）。
+   * 兼容约定：省略值或空字符串 `''` 都会选择 `DEFAULT_USER_ID`。
    */
   userId?: string;
 
@@ -1418,8 +1413,8 @@ export function verify(
 
     // 解析签名
     let r: string, s: string;
-    const sigBytes = signature instanceof Uint8Array
-      ? signature
+    const sigBytes = isBytes(signature)
+      ? toNativeBytes(signature)
       : inputFormat
         ? decodeInput(signature, inputFormat)
         : autoDecodeString(signature);

@@ -213,6 +213,20 @@ fn dispatch(op: i32, h: i64, flags: i32, a: &[u8], b: &[u8], query: bool) -> Opt
                 crate::sign::compressed(h, key).map(Zeroizing::new)
             })
         }
+        15 if flags == 0 && b.is_empty() => {
+            let key = SIGN_USERS.get(h)?;
+            respond(query, 1, || {
+                let matches = key.matches_identity(a).ok()?;
+                Some(Zeroizing::new(vec![u8::from(matches)]))
+            })
+        }
+        16 if flags == 0 && b.is_empty() => {
+            let key = ENC_USERS.get(h)?;
+            respond(query, 1, || {
+                let matches = key.matches_identity(a).ok()?;
+                Some(Zeroizing::new(vec![u8::from(matches)]))
+            })
+        }
         _ => None,
     }
 }

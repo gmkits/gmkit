@@ -1,6 +1,6 @@
 ---
 title: Java 核心类型与错误
-description: 明确 GMKit Java 0.11.0 的编码、字节、Provider、安全上下文和异常边界。
+description: 明确 GMKit Java 0.12.0 的编码、字节、Provider、安全上下文和异常边界。
 pageInfo: false
 contributors: false
 editLink: false

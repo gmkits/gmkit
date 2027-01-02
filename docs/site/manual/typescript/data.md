@@ -1,6 +1,6 @@
 ---
 title: TypeScript 数据、编码与错误
-description: 明确 gmkitx 0.11.0 的 UTF-8、Uint8Array、Hex、Base64、随机源和失败语义。
+description: 明确 gmkitx 0.12.0 的 UTF-8、Uint8Array、Hex、Base64、随机源和失败语义。
 pageInfo: false
 contributors: false
 editLink: false
@@ -37,7 +37,7 @@ tag: [编码, Uint8Array, RNG]
 <!-- @include: ../../examples/node/manual-typescript-data.mjs#manual-ts-data -->
 ```
 
-### 0.11.0 的 Hex 边界
+### 0.12.0 的 Hex 边界
 
 - `hexToBytes('abc')` 按 `0abc` 处理，这是已发布兼容行为。
 - 非 Hex 字符会抛出 `Error`。
@@ -72,7 +72,7 @@ tag: [编码, Uint8Array, RNG]
 
 <ApiTable label="随机源行为" min-width="62rem">
 
-| 环境/配置 | 0.11.0 行为 | 接入要求 |
+| 环境/配置 | 0.12.0 行为 | 接入要求 |
 |:--|:--|:--|
 | 浏览器有 `crypto.getRandomValues` | 使用 Web Crypto | 页面使用 HTTPS；启动时执行固定向量和随机长度检查 |
 | Node.js 可用系统密码模块 | 使用系统 CSPRNG | Node.js 18 及以上 |

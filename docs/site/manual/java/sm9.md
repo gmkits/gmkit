@@ -1,6 +1,6 @@
 ---
 title: Java SM9 使用手册
-description: 使用 GMKit Java 0.11.0 管理身份密钥，完成签名、IBE 加解密、密钥封装、双向确认的密钥交换和 PEM 导入导出。
+description: 使用 GMKit Java 0.12.0 管理身份密钥，完成签名、IBE 加解密、密钥封装、双向确认的密钥交换和 PEM 导入导出。
 pageInfo: false
 contributors: false
 editLink: false
@@ -11,7 +11,7 @@ tag: [SM9, IBE, KEM, KEX, PEM]
 
 # Java SM9 使用手册
 
-安装 [`cn.gmkit:gmkit-sm9:0.11.0`](/guide/java.html#sm9-依赖按需添加) 后，先选择对端协议需要的操作。
+安装 [`cn.gmkit:gmkit-sm9:0.12.0`](/guide/java.html#sm9-依赖按需添加) 后，先选择对端协议需要的操作。
 
 | 任务 | 入口 | 发送给对端的内容 |
 |:--|:--|:--|
@@ -30,7 +30,7 @@ tag: [SM9, IBE, KEM, KEX, PEM]
 |:--|:--|:--|
 | `SM9.isAvailable()` | `true` | 为 `false` 时停止密码操作，读取 `SM9.nativeLoadErrorMessage()` |
 | `SM9.nativeVersion()` | 包含 `Pure-Java` 和 BC API 基线版本 | 检查实际加载的依赖版本和 JVM 参数 |
-| `SM9.capabilityLevel()` | `2`，可使用扩展操作 | `1` 代表旧原生库，`0` 表示后端不可用 |
+| `SM9.capabilityLevel()` | `2`，可使用扩展操作 | `1` 代表旧原生库，`0` 表示后端不可用；注意对导入私钥执行 `matchesIdentity`（v2 操作 15 和 16）在选用原生库时还要求同版 `0.12.0` 动态库 |
 | `SM9.nativeAbiVersion()` | `0`，当前使用 Java 实现 | 只有要求原生实现时才检查此值大于 `0` |
 
 从 `0.10.3` 升级时，如仅需 Java 实现，移除原有的原生库路径和强制原生参数即可。仍可使用 `-Dgmkit.sm9.backend=pure` 显式选择 Java。`SM9.nativePlatform()` 仅用于诊断，未列入原生构建矩阵的系统也能运行 Java 后端。

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "baselineVersion": "0.11.0",
+  "baselineVersion": "0.12.0",
   "chapters": [
     {
       "id": "manual-home",

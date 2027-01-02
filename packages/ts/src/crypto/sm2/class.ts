@@ -211,12 +211,12 @@ export class SM2 {
   /**
    * 验证签名
    * @param data - 原始数据（字符串或 Uint8Array）
-   * @param signature - 签名（十六进制字符串）
+   * @param signature - 签名（Hex/Base64 字符串或原始签名字节）
    * @param options - 验签选项（签名格式、用户 ID 等）
    * @returns 签名数学上有效且身份、消息均匹配时返回 true，否则返回 false
    * @throws 公钥、签名编码、曲线参数或选项格式无效时抛出错误
    */
-  verify(data: string | Uint8Array, signature: string, options?: Omit<FuncVerifyOptions, 'curveParams'>): boolean {
+  verify(data: string | Uint8Array, signature: BytesLike, options?: Omit<FuncVerifyOptions, 'curveParams'>): boolean {
     const publicKey = this.getPublicKey();
     return verifyFunc(publicKey, data, signature, { ...options, curveParams: this.curveParams });
   }

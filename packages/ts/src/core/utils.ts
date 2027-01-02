@@ -297,13 +297,42 @@ function resolveTextDecoder(): TextDecoder | null {
   return null;
 }
 
+const typedArrayProto = Object.getPrototypeOf(Uint8Array.prototype);
+const intrinsicTypedArrayTag =
+  typedArrayProto
+    ? Object.getOwnPropertyDescriptor(typedArrayProto, Symbol.toStringTag)?.get
+    : undefined;
+
 function isCrossRealmUint8Array(value: unknown): value is Uint8Array {
+  if (!ArrayBuffer.isView(value)) {
+    return false;
+  }
+  if (typeof intrinsicTypedArrayTag === 'function') {
+    try {
+      return intrinsicTypedArrayTag.call(value) === 'Uint8Array';
+    } catch {
+      return false;
+    }
+  }
   return (
-    ArrayBuffer.isView(value)
-    && value.constructor?.name === 'Uint8Array'
+    value.constructor?.name === 'Uint8Array'
     && 'BYTES_PER_ELEMENT' in value
     && (value as Uint8Array).BYTES_PER_ELEMENT === 1
   );
+}
+
+/**
+ * 内部跨 realm（`node:vm` / 浏览器 `iframe`）`Uint8Array` 判定辅助函数。
+ */
+export function isBytes(value: unknown): value is Uint8Array {
+  return value instanceof Uint8Array || isCrossRealmUint8Array(value);
+}
+
+/**
+ * 内部跨 realm `Uint8Array` 归一化：同 realm 零拷贝返回，跨 realm 转换为当前 realm 的 `Uint8Array`。
+ */
+export function toNativeBytes(value: Uint8Array): Uint8Array {
+  return value instanceof Uint8Array ? value : new Uint8Array(value);
 }
 
 /**
@@ -346,8 +375,7 @@ export function bytesToString(bytes: Uint8Array): string {
  */
 export function normalizeInput(data: string | Uint8Array): Uint8Array {
   if (typeof data === 'string') return stringToBytes(data);
-  if (data instanceof Uint8Array) return data;
-  if (isCrossRealmUint8Array(data)) return new Uint8Array(data);
+  if (isBytes(data)) return toNativeBytes(data);
   throw new Error('Invalid input: expected string or Uint8Array');
 }
 
@@ -359,8 +387,7 @@ export function normalizeInput(data: string | Uint8Array): Uint8Array {
  * @throws 字符串不符合指定编码，或 inputFormat 不受支持时抛出错误
  */
 export function decodeInput(data: BytesLike, inputFormat: InputFormatType = InputFormat.HEX): Uint8Array {
-  if (data instanceof Uint8Array) return data;
-  if (isCrossRealmUint8Array(data)) return new Uint8Array(data);
+  if (isBytes(data)) return toNativeBytes(data);
   if (typeof data !== 'string') {
     throw new Error('Invalid input: expected string or Uint8Array');
   }
@@ -654,7 +681,7 @@ let unsafeFallbackWarningShown = false;
  * 配置缺少系统 CSPRNG 时的处理策略。默认值是 `warn`。
  *
  * @param policy - `strict`、`warn` 或 `allow`
- * @remarks 这是模块级策略。`warn` 保留受限小程序的兼容降级并发出警告，`strict` 在没有 CSPRNG 时拒绝生成随机材料。
+ * @remarks 同一包副本的同格式入口共享此策略，ESM 与 CommonJS 分别配置。`warn` 保留受限小程序的兼容降级并发出警告，`strict` 在没有 CSPRNG 时拒绝生成随机材料。
  * @throws 传入其他字符串时抛出错误
  */
 export function configureRNG(policy: RNGPolicy): void {
@@ -667,8 +694,8 @@ export function configureRNG(policy: RNGPolicy): void {
 /**
  * 配置缺少系统 CSPRNG 时的处理策略，行为与 {@link configureRNG} 相同。
  *
- * @param policy - `strict`、`warn` 或 `allow`
- * @deprecated 请使用名称更明确的 {@link configureRNG}
+ * @param policy - `strict`、`warn` 或 `allow`（迁移名称时沿用同一策略参数，默认仍为 `'warn'`）
+ * @deprecated 已弃用，0.12.0 仍可用（最迟见于 `ts-v0.10.2`，实际移除版本尚未发布）；请迁移至 `configureRNG(policy)`。
  */
 export function setRNGPolicy(policy: RNGPolicy) {
   configureRNG(policy);
@@ -731,17 +758,55 @@ function tryWebCrypto(len: number): Uint8Array | null {
   return null;
 }
 
+let registeredNodeRequire: ((id: string) => any) | null = null;
+let cachedBuiltinNodeCrypto: any | null | undefined;
+
 /**
- * 兼容旧版 Node.js/CJS 环境。ESM 和浏览器中没有 require 时会直接跳过。
+ * 内部钩子：供 Node ESM 条件入口（`dist/node-*.js`）注册模块局部 `createRequire(import.meta.url)`，
+ * 使 Node 18.0+ ESM 与 CJS 均能按需同步获取 `node:crypto`，同时保持浏览器入口产物零 Node 内置依赖。
+ */
+export function registerNodeRequire(req: ((id: string) => any) | null): void {
+  registeredNodeRequire = req;
+  cachedBuiltinNodeCrypto = undefined;
+}
+
+/**
+ * 内部环境适配：在 Node 18+（ESM 与 CJS）按需同步加载原生 `node:crypto`，浏览器与打包环境返回 `null`。
+ */
+export function loadBuiltinNodeCrypto(): any | null {
+  const processObj = (globalThis as any).process;
+  if (!processObj?.versions?.node) {
+    return null;
+  }
+  if (cachedBuiltinNodeCrypto !== undefined) {
+    return cachedBuiltinNodeCrypto;
+  }
+  try {
+    let loaded: any | null = null;
+    if (typeof registeredNodeRequire === 'function') {
+      loaded = registeredNodeRequire('node:crypto') ?? null;
+    } else if (typeof require !== 'undefined') {
+      loaded = require('node:crypto') ?? null;
+    } else if (typeof processObj.getBuiltinModule === 'function') {
+      loaded = processObj.getBuiltinModule('node:crypto') ?? null;
+    }
+    if (loaded) {
+      cachedBuiltinNodeCrypto = loaded;
+    }
+    return loaded;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 兼容 Node.js（ESM 与 CJS）环境同步获取 `node:crypto.randomBytes`。浏览器与非 Node 环境返回 `null`。
  */
 function tryNodeCrypto(len: number): Uint8Array | null {
   try {
-    const processObj = (globalThis as any).process;
-    if (processObj?.versions?.node && typeof require !== 'undefined') {
-      const { randomBytes } = require('node:crypto');
-      if (typeof randomBytes === 'function') {
-        return new Uint8Array(randomBytes(len));
-      }
+    const nc = loadBuiltinNodeCrypto();
+    if (typeof nc?.randomBytes === 'function') {
+      return new Uint8Array(nc.randomBytes(len));
     }
   } catch (err) {
     if (err instanceof RangeError) {
@@ -751,26 +816,42 @@ function tryNodeCrypto(len: number): Uint8Array | null {
   return null;
 }
 
-/**
- * 内部环境适配：在 Node 20.16+/22+/24+（ESM 与 CJS）优先通过 `process.getBuiltinModule`、
- * 在 Node 18~20.15（CJS）通过模块局部 `require` 加载原生 `node:crypto`，浏览器与打包环境返回 `null`。
- */
-export function loadBuiltinNodeCrypto(): any | null {
-  try {
-    const processObj = (globalThis as any).process;
-    if (processObj?.versions?.node) {
-      if (typeof processObj.getBuiltinModule === 'function') {
-        return processObj.getBuiltinModule('node:crypto') ?? null;
-      }
-      if (typeof require !== 'undefined') {
-        return require('node:crypto') ?? null;
-      }
-    }
-  } catch {}
-  return null;
+const fallbackPool = new Uint32Array(8);
+let fallbackCounterLo = 0;
+let fallbackCounterHi = 0;
+
+function avalanche32(x: number): number {
+  let h = x >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
-let fallbackCounter = 0;
+function sampleMathRandomWords(): [number, number] {
+  const mantissa = Math.floor(Math.random() * 0x20000000000000);
+  const lo = mantissa >>> 0;
+  const hi = Math.floor(mantissa / 0x100000000) >>> 0;
+  return [lo, hi];
+}
+
+function measureFallbackJitterWord(): number {
+  const perf = (globalThis as any).performance;
+  const readClock = typeof perf?.now === 'function' ? () => Number(perf.now()) : () => Date.now();
+  let acc = 0x9e3779b9;
+  for (let round = 0; round < 8; round++) {
+    const t0 = readClock();
+    let spin = (acc ^ (round * 0x045d9f3b)) >>> 0;
+    for (let i = 0; i < 32; i++) {
+      spin = (Math.imul(spin ^ (spin >>> 15), 0x2c1b3c6d) + i) >>> 0;
+    }
+    const delta = readClock() - t0;
+    const scaled = Math.floor(Math.abs(delta) * 1e9) >>> 0;
+    acc = avalanche32(acc ^ spin ^ scaled);
+  }
+  return acc;
+}
 
 function chachaQuarterRound(s: Uint32Array, a: number, b: number, c: number, d: number): void {
   s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 16);
@@ -779,66 +860,112 @@ function chachaQuarterRound(s: Uint32Array, a: number, b: number, c: number, d: 
   s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 7);
 }
 
+function chacha20Block(state: Uint32Array, working: Uint32Array, outWords: Uint32Array): void {
+  working.set(state);
+  for (let r = 0; r < 10; r++) {
+    chachaQuarterRound(working, 0, 4, 8, 12);
+    chachaQuarterRound(working, 1, 5, 9, 13);
+    chachaQuarterRound(working, 2, 6, 10, 14);
+    chachaQuarterRound(working, 3, 7, 11, 15);
+    chachaQuarterRound(working, 0, 5, 10, 15);
+    chachaQuarterRound(working, 1, 6, 11, 12);
+    chachaQuarterRound(working, 2, 7, 8, 13);
+    chachaQuarterRound(working, 3, 4, 9, 14);
+  }
+  for (let j = 0; j < 16; j++) {
+    outWords[j] = (working[j] + state[j]) >>> 0;
+  }
+}
+
 function unsafeFallbackRandom(len: number, warn: boolean): Uint8Array {
   if (warn && !unsafeFallbackWarningShown) {
-    console.warn(
-      '[gmkit][RNG] WARNING: no CSPRNG is available; using a compatibility fallback that is NOT cryptographically secure. Inject one with setCustomRNG(), or use configureRNG(\'strict\') to reject this environment.'
-    );
     unsafeFallbackWarningShown = true;
+    try {
+      if (typeof console !== 'undefined' && typeof console?.warn === 'function') {
+        console.warn(
+          '[gmkit][RNG] WARNING: no CSPRNG is available; using a compatibility fallback that is NOT cryptographically secure. Inject one with setCustomRNG(), or use configureRNG(\'strict\') to reject this environment.'
+        );
+      }
+    } catch {
+      // 受限宿主的日志属性读取或方法调用可能抛错，不影响默认 warn 路径。
+    }
   }
   const out = new Uint8Array(len);
-  // 采集多次独立 53-bit Math.random 尾数、高低精度时钟与单调计数器，避免退化到单一 32-bit 种子空间。
-  // 注意：该降级路径仅用于无 CSPRNG 的受限环境兼容，仍不具备密码学安全性。
+  // 采用 256-bit 持久熵池 + 20 轮 ChaCha20 Fast-Key-Erasure 结构：
+  // 1. 跨调用持续累积时钟高精度小数、执行微抖动、64-bit 单调计数与完整 53-bit Math.random 尾数；
+  // 2. 先生成 Block 0，前 256 bit 立即覆写持久池（前向安全棘轮），后 256 bit 作为单次输出流密钥；
+  // 3. 注意：纯 JS 无操作系统硬件熵源时仍不具备密码学不可预测性保证，生产小程序建议通过 setCustomRNG 注入宿主随机源。
   const state = new Uint32Array(16);
-  state[0] = 0x61707865;
-  state[1] = 0x3320646e;
-  state[2] = 0x79622d32;
-  state[3] = 0x6b206574;
-  for (let k = 0; k < 4; k++) {
-    const mantissa = Math.floor(Math.random() * 0x20000000000000);
-    const extra = Math.floor(Math.random() * 0x20000000000000);
-    state[4 + k * 2] = (mantissa ^ ((extra / 0x100000000) >>> 0)) >>> 0;
-    state[5 + k * 2] = (((mantissa / 0x100000000) >>> 0) ^ (extra >>> 0)) >>> 0;
-  }
-  const now = Date.now();
-  const perfNow = typeof (globalThis as any).performance?.now === 'function'
-    ? Math.floor((globalThis as any).performance.now() * 1000)
-    : 0;
-  fallbackCounter = (fallbackCounter + 1) >>> 0;
-  state[12] = fallbackCounter;
-  state[13] = (now >>> 0) ^ (Math.floor(Math.random() * 0x100000000) >>> 0);
-  state[14] = (Math.floor(now / 0x100000000) >>> 0) ^ (perfNow >>> 0);
-  state[15] = (Math.floor(perfNow / 0x100000000) >>> 0) ^ (Math.floor(Math.random() * 0x100000000) >>> 0);
-
   const working = new Uint32Array(16);
-  let offset = 0;
-  while (offset < len) {
-    working.set(state);
-    for (let r = 0; r < 10; r++) {
-      chachaQuarterRound(working, 0, 4, 8, 12);
-      chachaQuarterRound(working, 1, 5, 9, 13);
-      chachaQuarterRound(working, 2, 6, 10, 14);
-      chachaQuarterRound(working, 3, 7, 11, 15);
-      chachaQuarterRound(working, 0, 5, 10, 15);
-      chachaQuarterRound(working, 1, 6, 11, 12);
-      chachaQuarterRound(working, 2, 7, 8, 13);
-      chachaQuarterRound(working, 3, 4, 9, 14);
+  const block = new Uint32Array(16);
+  const entropy = new Uint32Array(8);
+  try {
+    fallbackCounterLo = (fallbackCounterLo + 1) >>> 0;
+    if (fallbackCounterLo === 0) {
+      fallbackCounterHi = (fallbackCounterHi + 1) >>> 0;
     }
-    for (let j = 0; j < 16 && offset < len; j++) {
-      const word = (working[j] + state[j]) >>> 0;
-      if (offset < len) out[offset++] = word & 0xff;
-      if (offset < len) out[offset++] = (word >>> 8) & 0xff;
-      if (offset < len) out[offset++] = (word >>> 16) & 0xff;
-      if (offset < len) out[offset++] = (word >>> 24) & 0xff;
+    const now = Date.now();
+    const nowLo = now >>> 0;
+    const nowHi = Math.floor(now / 0x100000000) >>> 0;
+    const perfRaw = typeof (globalThis as any).performance?.now === 'function'
+      ? Number((globalThis as any).performance.now())
+      : 0;
+    const perfMs = Math.floor(perfRaw);
+    const perfLo = perfMs >>> 0;
+    const perfFracNs = Math.floor(Math.abs(perfRaw - perfMs) * 1e9) >>> 0;
+    const jitter = measureFallbackJitterWord();
+
+    for (let k = 0; k < 4; k++) {
+      const [mLo, mHi] = sampleMathRandomWords();
+      const [eLo, eHi] = sampleMathRandomWords();
+      entropy[k * 2] = avalanche32(mLo ^ rotl(eHi, 11) ^ (nowLo + Math.imul(k + 1, 0x9e3779b9)));
+      entropy[k * 2 + 1] = avalanche32(eLo ^ rotl(mHi, 19) ^ perfFracNs ^ rotl(jitter, (k * 7) + 3));
     }
-    state[12] = (state[12] + 1) >>> 0;
-    if (state[12] === 0) {
-      state[13] = (state[13] + 1) >>> 0;
+
+    state[0] = 0x61707865;
+    state[1] = 0x3320646e;
+    state[2] = 0x79622d32;
+    state[3] = 0x6b206574;
+    for (let i = 0; i < 8; i++) {
+      state[4 + i] = avalanche32(fallbackPool[i] ^ entropy[i] ^ rotl(fallbackPool[(i + 3) & 7], 7));
     }
+    state[12] = fallbackCounterLo;
+    state[13] = fallbackCounterHi ^ nowHi;
+    state[14] = nowLo ^ perfLo;
+    state[15] = perfFracNs ^ jitter;
+
+    // Fast-Key-Erasure Block 0：棘轮推进持久熵池，并派生本次调用专用密钥流种子
+    chacha20Block(state, working, block);
+    for (let i = 0; i < 8; i++) {
+      fallbackPool[i] = block[i];
+      state[4 + i] = block[8 + i];
+    }
+    block.fill(0);
+    state[12] = 1;
+    state[13] = 0;
+
+    let offset = 0;
+    while (offset < len) {
+      chacha20Block(state, working, block);
+      for (let j = 0; j < 16 && offset < len; j++) {
+        const word = block[j];
+        if (offset < len) out[offset++] = word & 0xff;
+        if (offset < len) out[offset++] = (word >>> 8) & 0xff;
+        if (offset < len) out[offset++] = (word >>> 16) & 0xff;
+        if (offset < len) out[offset++] = (word >>> 24) & 0xff;
+      }
+      state[12] = (state[12] + 1) >>> 0;
+      if (state[12] === 0) {
+        state[13] = (state[13] + 1) >>> 0;
+      }
+    }
+    return out;
+  } finally {
+    entropy.fill(0);
+    block.fill(0);
+    working.fill(0);
+    state.fill(0);
   }
-  working.fill(0);
-  state.fill(0);
-  return out;
 }
 /**
  * 生成随机字节的跨平台函数。
@@ -865,18 +992,18 @@ export function getRandomBytes(len: number = 32): Uint8Array {
   // 自定义随机源属于宿主信任边界，必须验证返回类型和精确长度。
   if (customRNG) {
     const result = customRNG(len);
-    if (!(result instanceof Uint8Array)) {
+    if (!isBytes(result)) {
       throw new Error('Custom RNG must return a Uint8Array');
     }
     if (result.length !== len) {
       throw new Error(`Custom RNG returned ${result.length} bytes; expected ${len}`);
     }
-    return result;
+    return toNativeBytes(result);
   }
   // WebCrypto
   const webCryptoRes = tryWebCrypto(len);
   if (webCryptoRes) return webCryptoRes;
-  // Node.js CJS fallback
+  // Node.js builtin crypto fallback (ESM & CJS)
   const nodeCryptoRes = tryNodeCrypto(len);
   if (nodeCryptoRes) return nodeCryptoRes;
   if (rngPolicy === 'strict') {
@@ -895,7 +1022,7 @@ export type EnvReport = {
   hasTextDecoder: boolean;
   /** 是否提供 `crypto.getRandomValues`。 */
   hasWebCrypto: boolean;
-  /** 当前 CommonJS 环境是否可加载 `node:crypto.randomBytes`。 */
+  /** 当前运行环境（Node.js ESM 或 CJS）是否可同步加载 `node:crypto.randomBytes`。 */
   hasNodeCrypto: boolean;
 };
 
@@ -909,15 +1036,7 @@ export function getEnvReport(): EnvReport {
   const hasTextEncoder = typeof TextEncoder !== 'undefined' || tryNodeTextEncoder() !== null;
   const hasTextDecoder = typeof TextDecoder !== 'undefined' || tryNodeTextDecoder() !== null;
   const hasWebCrypto = typeof (globalThis as any).crypto?.getRandomValues === 'function';
-  let hasNodeCrypto = false;
-  try {
-    if (typeof require !== 'undefined') {
-      const { randomBytes } = require('node:crypto');
-      hasNodeCrypto = typeof randomBytes === 'function';
-    }
-  } catch (_) {
-    hasNodeCrypto = false;
-  }
+  const hasNodeCrypto = typeof loadBuiltinNodeCrypto()?.randomBytes === 'function';
   return {
     hasBigInt,
     hasTextEncoder,

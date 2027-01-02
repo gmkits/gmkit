@@ -16,7 +16,7 @@ tag:
 
 # Java API 说明书
 
-GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-sm9`。按模块查看公开类型、重载、Builder 字段、默认值、异常和资源生命周期。首次使用可先[选择 Maven 依赖](#maven-依赖)。
+GMKit Java `0.12.0` 提供主包 `cn.gmkit:gmkit`、标识密码独立包 `cn.gmkit:gmkit-sm9` 与国标消息包 `cn.gmkit:gmkit-message`。按模块查看公开类型、重载、Builder 字段、默认值、异常和资源生命周期。首次使用可先[选择 Maven 依赖](#maven-依赖)。
 
 <ApiPackageSummary package-id="java" />
 
@@ -56,6 +56,11 @@ GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
     <span class="doc-path-label">16 个公开类型</span>
     <strong>SM9</strong>
     <small>运行时诊断、身份密钥、签名、IBE、密钥封装与交换、PEM 和资源关闭。</small>
+  </a>
+  <a class="doc-path-card" href="./message.html">
+    <span class="doc-path-label">13 个公开类型</span>
+    <strong>SM2 与 SM9 国标消息</strong>
+    <small>DER 编解码、分离签名、数字信封、签封和密钥协商信息。</small>
   </a>
   <a class="doc-path-card" href="./integration.html">
     <span class="doc-path-label">2 个公开类型</span>
@@ -101,7 +106,7 @@ GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
@@ -113,11 +118,23 @@ GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
 `gmkit-sm9` 支持 Java 8+。Maven 会引入 `bcprov-jdk18on:1.87`，无需单独安装动态库。启动时用 `SM9.isAvailable()` 判断后端是否可用，用 `SM9.nativeVersion()` 查看实际后端。密钥封装、密钥交换和选项式 IBE 需要 `SM9.capabilityLevel() == 2`。可选原生后端、IBE 长度限制和句柄关闭规则见 [Java SM9 API](./sm9.html)。
+
+### 国标消息包
+
+需要构造或验证 `GB/T 35275—2026`（SM2）与 `GB/T 47471—2026`（SM9）ASN.1 `ContentInfo` 消息时增加以下依赖（会自动传递引入同版本 `gmkit` 与 `gmkit-sm9`）：
+
+```xml
+<dependency>
+  <groupId>cn.gmkit</groupId>
+  <artifactId>gmkit-message</artifactId>
+  <version>0.12.0</version>
+</dependency>
+```
 
 <ApiTable label="Java 制品选择" min-width="62rem">
 
@@ -125,6 +142,7 @@ GMKit Java `0.11.0` 提供主包 `cn.gmkit:gmkit` 和独立包 `cn.gmkit:gmkit-s
 |:--|:--|:--|:--|
 | `cn.gmkit:gmkit` | `cn.gmkit` 下的核心及算法包 | 公共工具、国密、AEAD、SHA、KDF、PQC 和混合加密 | Bouncy Castle 依赖随 Maven 解析 |
 | `cn.gmkit:gmkit-sm9` | `cn.gmkit.sm9` | SM9 签名、IBE、KEM、密钥交换、文件和内存 PEM | Bouncy Castle 依赖随 Maven 解析 |
+| `cn.gmkit:gmkit-message` | `cn.gmkit.message` | SM2 与 SM9 八类国标消息编解码、签验、数字信封与协商参数 | 自动传递引入 `gmkit`、`gmkit-sm9` 与 Bouncy Castle |
 
 </ApiTable>
 

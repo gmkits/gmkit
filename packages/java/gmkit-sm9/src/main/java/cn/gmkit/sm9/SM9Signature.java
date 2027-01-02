@@ -201,13 +201,23 @@ public final class SM9Signature implements AutoCloseable {
      * @throws SM9Exception 参数无效、主公钥已关闭、模式错误或上下文已完成/关闭时抛出
      */
     public boolean verify(byte[] signature, SM9SignMasterKey masterPublicKey, String id) {
+        return verifyForId(signature, masterPublicKey, SM9V2.id(id));
+    }
+
+    /**
+     * 使用原始标识验签。
+     * @param signature DER 签名
+     * @param masterPublicKey 签名主公钥
+     * @param identityData 原始标识字节
+     * @return 签名是否有效
+     */
+    public boolean verifyForId(byte[] signature, SM9SignMasterKey masterPublicKey, byte[] identityData) {
         lock.writeLock().lock();
         try {
             ensureModeLocked(false, "verify");
             SM9Checks.requireNonEmpty(signature, "signature");
             SM9Checks.requireNonNull(masterPublicKey, "masterPublicKey");
-            String userId = SM9Checks.requireNonBlank(id, "id");
-            byte[] idBytes = SM9Checks.utf8Bytes(userId);
+            byte[] idBytes = SM9Checks.requireNonEmpty(identityData, "identityData").clone();
             masterPublicKey.readLock().lock();
             try {
                 long keyHandle = masterPublicKey.handleLocked();

@@ -186,6 +186,7 @@ jobs:
         if: needs.resolve.outputs.deploy == 'true' && needs.resolve.outputs.mode == 'snapshot'
         env:
           DOCS_DEPLOY_REQUIRED: 'true'
+          API_SOURCE_ROOT: ${{ github.workspace }}/.api-source
         run: >-
           node .github/scripts/check-docs-packages.mjs
           --target "${{ needs.resolve.outputs.target }}"

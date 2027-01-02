@@ -13,8 +13,8 @@
 
 import { gcm } from '@noble/ciphers/aes.js';
 import { chacha20poly1305, xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { getNodeCrypto, getSubtleCrypto, nodeSupportsCipher } from '../../core/runtime-crypto';
-import { getRandomBytes } from '../../core/utils';
+import { getNodeCrypto, getSubtleCrypto, nodeSupportsCipher } from '../../core/runtime-crypto-base';
+import { getRandomBytes, isBytes, toNativeBytes } from '../../core/utils';
 
 /** AEAD 认证标签固定字节数（128 位）。 */
 export const AEAD_TAG_LENGTH = 16;
@@ -36,30 +36,33 @@ export interface AeadDetachedResult {
   tag: Uint8Array;
 }
 
-function assertUint8Array(value: unknown, label: string): asserts value is Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+function ensureBytes(value: unknown, label: string): Uint8Array {
+  if (!isBytes(value)) {
     throw new Error(`Invalid ${label}: expected Uint8Array`);
   }
+  return toNativeBytes(value);
 }
 
-function assertExactLength(value: Uint8Array, expected: number, label: string): void {
-  assertUint8Array(value, label);
-  if (value.length !== expected) {
-    throw new Error(`Invalid ${label} length: expected ${expected} bytes, received ${value.length}`);
+function ensureExactLength(value: Uint8Array, expected: number, label: string): Uint8Array {
+  const native = ensureBytes(value, label);
+  if (native.length !== expected) {
+    throw new Error(`Invalid ${label} length: expected ${expected} bytes, received ${native.length}`);
   }
+  return native;
 }
 
-function assertAesKey(key: Uint8Array): void {
-  assertUint8Array(key, 'AES-GCM key');
-  if (key.length !== 16 && key.length !== 32) {
-    throw new Error(`Invalid AES-GCM key length: expected 16 or 32 bytes, received ${key.length}`);
+function ensureAesKey(key: Uint8Array): Uint8Array {
+  const native = ensureBytes(key, 'AES-GCM key');
+  if (native.length !== 16 && native.length !== 32) {
+    throw new Error(`Invalid AES-GCM key length: expected 16 or 32 bytes, received ${native.length}`);
   }
+  return native;
 }
 
 function normalizeOptionalAad(aad?: Uint8Array): Uint8Array | undefined {
   if (aad === undefined) return undefined;
-  assertUint8Array(aad, 'aad');
-  return aad.length > 0 ? aad : undefined;
+  const native = ensureBytes(aad, 'aad');
+  return native.length > 0 ? native : undefined;
 }
 
 function splitSealed(sealed: Uint8Array): AeadDetachedResult {
@@ -71,11 +74,11 @@ function splitSealed(sealed: Uint8Array): AeadDetachedResult {
 }
 
 function joinCiphertextAndTag(ciphertext: Uint8Array, tag: Uint8Array, algoLabel: string): Uint8Array {
-  assertUint8Array(ciphertext, `${algoLabel} ciphertext`);
-  assertExactLength(tag, AEAD_TAG_LENGTH, `${algoLabel} tag`);
-  const combined = new Uint8Array(ciphertext.length + AEAD_TAG_LENGTH);
-  combined.set(ciphertext, 0);
-  combined.set(tag, ciphertext.length);
+  const nativeCt = ensureBytes(ciphertext, `${algoLabel} ciphertext`);
+  const nativeTag = ensureExactLength(tag, AEAD_TAG_LENGTH, `${algoLabel} tag`);
+  const combined = new Uint8Array(nativeCt.length + AEAD_TAG_LENGTH);
+  combined.set(nativeCt, 0);
+  combined.set(nativeTag, nativeCt.length);
   return combined;
 }
 
@@ -133,22 +136,22 @@ export function aesGcmSeal(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertAesKey(key);
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce');
-  assertUint8Array(plaintext, 'AES-GCM plaintext');
+  const nativeKey = ensureAesKey(key);
+  const nativeNonce = ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce');
+  const nativePt = ensureBytes(plaintext, 'AES-GCM plaintext');
   const cleanAad = normalizeOptionalAad(aad);
 
-  const cipherName = key.length === 32 ? 'aes-256-gcm' : 'aes-128-gcm';
+  const cipherName = nativeKey.length === 32 ? 'aes-256-gcm' : 'aes-128-gcm';
   if (nodeSupportsCipher(cipherName)) {
     const nc = getNodeCrypto();
-    const cipher = nc.createCipheriv(cipherName, key, nonce, { authTagLength: AEAD_TAG_LENGTH });
+    const cipher = nc.createCipheriv(cipherName, nativeKey, nativeNonce, { authTagLength: AEAD_TAG_LENGTH });
     if (cleanAad) cipher.setAAD(cleanAad);
-    const p1 = cipher.update(plaintext);
+    const p1 = cipher.update(nativePt);
     const p2 = cipher.final();
     const tag = cipher.getAuthTag();
     return concatChunks(p1, p2, tag);
   }
-  return gcm(key, nonce, cleanAad).encrypt(plaintext);
+  return gcm(nativeKey, nativeNonce, cleanAad).encrypt(nativePt);
 }
 
 /**
@@ -168,23 +171,23 @@ export function aesGcmOpen(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertAesKey(key);
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce');
-  assertUint8Array(sealed, 'AES-GCM sealed payload');
-  if (sealed.length < AEAD_TAG_LENGTH) {
+  const nativeKey = ensureAesKey(key);
+  const nativeNonce = ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce');
+  const nativeSealed = ensureBytes(sealed, 'AES-GCM sealed payload');
+  if (nativeSealed.length < AEAD_TAG_LENGTH) {
     throw new Error(`Invalid AES-GCM sealed payload: expected at least ${AEAD_TAG_LENGTH} bytes`);
   }
   const cleanAad = normalizeOptionalAad(aad);
 
-  const cipherName = key.length === 32 ? 'aes-256-gcm' : 'aes-128-gcm';
+  const cipherName = nativeKey.length === 32 ? 'aes-256-gcm' : 'aes-128-gcm';
   if (nodeSupportsCipher(cipherName)) {
     try {
       const nc = getNodeCrypto();
-      const ctLen = sealed.length - AEAD_TAG_LENGTH;
-      const decipher = nc.createDecipheriv(cipherName, key, nonce, { authTagLength: AEAD_TAG_LENGTH });
+      const ctLen = nativeSealed.length - AEAD_TAG_LENGTH;
+      const decipher = nc.createDecipheriv(cipherName, nativeKey, nativeNonce, { authTagLength: AEAD_TAG_LENGTH });
       if (cleanAad) decipher.setAAD(cleanAad);
-      decipher.setAuthTag(sealed.subarray(ctLen));
-      const p1 = decipher.update(sealed.subarray(0, ctLen));
+      decipher.setAuthTag(nativeSealed.subarray(ctLen));
+      const p1 = decipher.update(nativeSealed.subarray(0, ctLen));
       const p2 = decipher.final();
       return concatChunks(p1, p2);
     } catch {
@@ -193,7 +196,7 @@ export function aesGcmOpen(
   }
 
   try {
-    return gcm(key, nonce, cleanAad).decrypt(sealed);
+    return gcm(nativeKey, nativeNonce, cleanAad).decrypt(nativeSealed);
   } catch {
     throw new Error('AES-GCM authentication failed');
   }
@@ -215,23 +218,24 @@ export async function aesGcmSealAsync(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertAesKey(key);
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce');
-  assertUint8Array(plaintext, 'AES-GCM plaintext');
+  const keySnap = toSafeBufferSource(ensureAesKey(key));
+  const nonceSnap = toSafeBufferSource(ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce'));
+  const plaintextSnap = toSafeBufferSource(ensureBytes(plaintext, 'AES-GCM plaintext'));
   const cleanAad = normalizeOptionalAad(aad);
+  const aadSnap = cleanAad ? toSafeBufferSource(cleanAad) : undefined;
   const subtle = getSubtleCrypto();
   if (subtle) {
-    const cryptoKey = await subtle.importKey('raw', toSafeBufferSource(key), { name: 'AES-GCM' }, false, ['encrypt']);
+    const cryptoKey = await subtle.importKey('raw', keySnap, { name: 'AES-GCM' }, false, ['encrypt']);
     const params = {
       name: 'AES-GCM',
-      iv: toSafeBufferSource(nonce),
+      iv: nonceSnap,
       tagLength: 128,
-      ...(cleanAad ? { additionalData: toSafeBufferSource(cleanAad) } : {}),
+      ...(aadSnap ? { additionalData: aadSnap } : {}),
     };
-    const encrypted = await subtle.encrypt(params, cryptoKey, toSafeBufferSource(plaintext));
+    const encrypted = await subtle.encrypt(params, cryptoKey, plaintextSnap);
     return new Uint8Array(encrypted);
   }
-  return aesGcmSeal(key, nonce, plaintext, cleanAad);
+  return aesGcmSeal(keySnap, nonceSnap, plaintextSnap, aadSnap);
 }
 
 /**
@@ -250,30 +254,31 @@ export async function aesGcmOpenAsync(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertAesKey(key);
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce');
-  assertUint8Array(sealed, 'AES-GCM sealed payload');
-  if (sealed.length < AEAD_TAG_LENGTH) {
+  const keySnap = toSafeBufferSource(ensureAesKey(key));
+  const nonceSnap = toSafeBufferSource(ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'AES-GCM nonce'));
+  const sealedSnap = toSafeBufferSource(ensureBytes(sealed, 'AES-GCM sealed payload'));
+  if (sealedSnap.length < AEAD_TAG_LENGTH) {
     throw new Error(`Invalid AES-GCM sealed payload: expected at least ${AEAD_TAG_LENGTH} bytes`);
   }
   const cleanAad = normalizeOptionalAad(aad);
+  const aadSnap = cleanAad ? toSafeBufferSource(cleanAad) : undefined;
   const subtle = getSubtleCrypto();
   if (subtle) {
     try {
-      const cryptoKey = await subtle.importKey('raw', toSafeBufferSource(key), { name: 'AES-GCM' }, false, ['decrypt']);
+      const cryptoKey = await subtle.importKey('raw', keySnap, { name: 'AES-GCM' }, false, ['decrypt']);
       const params = {
         name: 'AES-GCM',
-        iv: toSafeBufferSource(nonce),
+        iv: nonceSnap,
         tagLength: 128,
-        ...(cleanAad ? { additionalData: toSafeBufferSource(cleanAad) } : {}),
+        ...(aadSnap ? { additionalData: aadSnap } : {}),
       };
-      const decrypted = await subtle.decrypt(params, cryptoKey, toSafeBufferSource(sealed));
+      const decrypted = await subtle.decrypt(params, cryptoKey, sealedSnap);
       return new Uint8Array(decrypted);
     } catch {
       throw new Error('AES-GCM authentication failed');
     }
   }
-  return aesGcmOpen(key, nonce, sealed, cleanAad);
+  return aesGcmOpen(keySnap, nonceSnap, sealedSnap, aadSnap);
 }
 
 /**
@@ -332,8 +337,8 @@ export function aes256GcmSeal(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
-  return aesGcmSeal(key, nonce, plaintext, aad);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
+  return aesGcmSeal(nativeKey, nonce, plaintext, aad);
 }
 
 /**
@@ -352,8 +357,8 @@ export function aes256GcmOpen(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
-  return aesGcmOpen(key, nonce, sealed, aad);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
+  return aesGcmOpen(nativeKey, nonce, sealed, aad);
 }
 
 /**
@@ -372,8 +377,8 @@ export async function aes256GcmSealAsync(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
-  return aesGcmSealAsync(key, nonce, plaintext, aad);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
+  return aesGcmSealAsync(nativeKey, nonce, plaintext, aad);
 }
 
 /**
@@ -392,8 +397,8 @@ export async function aes256GcmOpenAsync(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
-  return aesGcmOpenAsync(key, nonce, sealed, aad);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
+  return aesGcmOpenAsync(nativeKey, nonce, sealed, aad);
 }
 
 /**
@@ -412,8 +417,8 @@ export function aes256GcmEncrypt(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): AeadDetachedResult {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
-  return aesGcmEncrypt(key, nonce, plaintext, aad);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
+  return aesGcmEncrypt(nativeKey, nonce, plaintext, aad);
 }
 
 /**
@@ -434,8 +439,8 @@ export function aes256GcmDecrypt(
   tag: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
-  return aesGcmDecrypt(key, nonce, ciphertext, tag, aad);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'AES-256-GCM key');
+  return aesGcmDecrypt(nativeKey, nonce, ciphertext, tag, aad);
 }
 
 /**
@@ -475,21 +480,21 @@ export function chacha20Poly1305Seal(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key');
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce');
-  assertUint8Array(plaintext, 'ChaCha20-Poly1305 plaintext');
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key');
+  const nativeNonce = ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce');
+  const nativePt = ensureBytes(plaintext, 'ChaCha20-Poly1305 plaintext');
   const cleanAad = normalizeOptionalAad(aad);
 
   if (nodeSupportsCipher('chacha20-poly1305')) {
     const nc = getNodeCrypto();
-    const cipher = nc.createCipheriv('chacha20-poly1305', key, nonce, { authTagLength: AEAD_TAG_LENGTH });
-    if (cleanAad) cipher.setAAD(cleanAad, { plaintextLength: plaintext.length });
-    const p1 = cipher.update(plaintext);
+    const cipher = nc.createCipheriv('chacha20-poly1305', nativeKey, nativeNonce, { authTagLength: AEAD_TAG_LENGTH });
+    if (cleanAad) cipher.setAAD(cleanAad, { plaintextLength: nativePt.length });
+    const p1 = cipher.update(nativePt);
     const p2 = cipher.final();
     const tag = cipher.getAuthTag();
     return concatChunks(p1, p2, tag);
   }
-  return chacha20poly1305(key, nonce, cleanAad).encrypt(plaintext);
+  return chacha20poly1305(nativeKey, nativeNonce, cleanAad).encrypt(nativePt);
 }
 
 /**
@@ -509,10 +514,10 @@ export function chacha20Poly1305Open(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key');
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce');
-  assertUint8Array(sealed, 'ChaCha20-Poly1305 sealed payload');
-  if (sealed.length < AEAD_TAG_LENGTH) {
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key');
+  const nativeNonce = ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce');
+  const nativeSealed = ensureBytes(sealed, 'ChaCha20-Poly1305 sealed payload');
+  if (nativeSealed.length < AEAD_TAG_LENGTH) {
     throw new Error(`Invalid ChaCha20-Poly1305 sealed payload: expected at least ${AEAD_TAG_LENGTH} bytes`);
   }
   const cleanAad = normalizeOptionalAad(aad);
@@ -520,11 +525,11 @@ export function chacha20Poly1305Open(
   if (nodeSupportsCipher('chacha20-poly1305')) {
     try {
       const nc = getNodeCrypto();
-      const ctLen = sealed.length - AEAD_TAG_LENGTH;
-      const decipher = nc.createDecipheriv('chacha20-poly1305', key, nonce, { authTagLength: AEAD_TAG_LENGTH });
+      const ctLen = nativeSealed.length - AEAD_TAG_LENGTH;
+      const decipher = nc.createDecipheriv('chacha20-poly1305', nativeKey, nativeNonce, { authTagLength: AEAD_TAG_LENGTH });
       if (cleanAad) decipher.setAAD(cleanAad, { plaintextLength: ctLen });
-      decipher.setAuthTag(sealed.subarray(ctLen));
-      const p1 = decipher.update(sealed.subarray(0, ctLen));
+      decipher.setAuthTag(nativeSealed.subarray(ctLen));
+      const p1 = decipher.update(nativeSealed.subarray(0, ctLen));
       const p2 = decipher.final();
       return concatChunks(p1, p2);
     } catch {
@@ -533,7 +538,7 @@ export function chacha20Poly1305Open(
   }
 
   try {
-    return chacha20poly1305(key, nonce, cleanAad).decrypt(sealed);
+    return chacha20poly1305(nativeKey, nativeNonce, cleanAad).decrypt(nativeSealed);
   } catch {
     throw new Error('ChaCha20-Poly1305 authentication failed');
   }
@@ -555,29 +560,30 @@ export async function chacha20Poly1305SealAsync(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key');
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce');
-  assertUint8Array(plaintext, 'ChaCha20-Poly1305 plaintext');
+  const keySnap = toSafeBufferSource(ensureExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key'));
+  const nonceSnap = toSafeBufferSource(ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce'));
+  const plaintextSnap = toSafeBufferSource(ensureBytes(plaintext, 'ChaCha20-Poly1305 plaintext'));
   const cleanAad = normalizeOptionalAad(aad);
+  const aadSnap = cleanAad ? toSafeBufferSource(cleanAad) : undefined;
   const subtle = getSubtleCrypto();
   if (subtle) {
     try {
-      const cryptoKey = await subtle.importKey('raw', toSafeBufferSource(key), { name: 'ChaCha20-Poly1305' }, false, ['encrypt']);
+      const cryptoKey = await subtle.importKey('raw', keySnap, { name: 'ChaCha20-Poly1305' }, false, ['encrypt']);
       const encrypted = await subtle.encrypt(
         {
           name: 'ChaCha20-Poly1305',
-          iv: toSafeBufferSource(nonce),
-          ...(cleanAad ? { additionalData: toSafeBufferSource(cleanAad) } : {}),
+          iv: nonceSnap,
+          ...(aadSnap ? { additionalData: aadSnap } : {}),
         },
         cryptoKey,
-        toSafeBufferSource(plaintext),
+        plaintextSnap,
       );
       return new Uint8Array(encrypted);
     } catch {
       // 当前浏览器/宿主 WebCrypto 尚未开放 ChaCha20-Poly1305，无缝回退
     }
   }
-  return chacha20Poly1305Seal(key, nonce, plaintext, cleanAad);
+  return chacha20Poly1305Seal(keySnap, nonceSnap, plaintextSnap, aadSnap);
 }
 
 /**
@@ -596,18 +602,19 @@ export async function chacha20Poly1305OpenAsync(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key');
-  assertExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce');
-  assertUint8Array(sealed, 'ChaCha20-Poly1305 sealed payload');
-  if (sealed.length < AEAD_TAG_LENGTH) {
+  const keySnap = toSafeBufferSource(ensureExactLength(key, AEAD_KEY_256_LENGTH, 'ChaCha20-Poly1305 key'));
+  const nonceSnap = toSafeBufferSource(ensureExactLength(nonce, AEAD_NONCE_LENGTH, 'ChaCha20-Poly1305 nonce'));
+  const sealedSnap = toSafeBufferSource(ensureBytes(sealed, 'ChaCha20-Poly1305 sealed payload'));
+  if (sealedSnap.length < AEAD_TAG_LENGTH) {
     throw new Error(`Invalid ChaCha20-Poly1305 sealed payload: expected at least ${AEAD_TAG_LENGTH} bytes`);
   }
   const cleanAad = normalizeOptionalAad(aad);
+  const aadSnap = cleanAad ? toSafeBufferSource(cleanAad) : undefined;
   const subtle = getSubtleCrypto();
   if (subtle) {
     let importedKey: CryptoKey | undefined;
     try {
-      importedKey = await subtle.importKey('raw', toSafeBufferSource(key), { name: 'ChaCha20-Poly1305' }, false, ['decrypt']);
+      importedKey = await subtle.importKey('raw', keySnap, { name: 'ChaCha20-Poly1305' }, false, ['decrypt']);
     } catch {
       // WebCrypto 不支持该算法时保持 undefined 并回退
     }
@@ -616,11 +623,11 @@ export async function chacha20Poly1305OpenAsync(
         const decrypted = await subtle.decrypt(
           {
             name: 'ChaCha20-Poly1305',
-            iv: toSafeBufferSource(nonce),
-            ...(cleanAad ? { additionalData: toSafeBufferSource(cleanAad) } : {}),
+            iv: nonceSnap,
+            ...(aadSnap ? { additionalData: aadSnap } : {}),
           },
           importedKey,
-          toSafeBufferSource(sealed),
+          sealedSnap,
         );
         return new Uint8Array(decrypted);
       } catch {
@@ -628,7 +635,7 @@ export async function chacha20Poly1305OpenAsync(
       }
     }
   }
-  return chacha20Poly1305Open(key, nonce, sealed, cleanAad);
+  return chacha20Poly1305Open(keySnap, nonceSnap, sealedSnap, aadSnap);
 }
 
 /**
@@ -707,10 +714,10 @@ export function xchacha20Poly1305Seal(
   plaintext: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'XChaCha20-Poly1305 key');
-  assertExactLength(nonce, XCHACHA20_NONCE_LENGTH, 'XChaCha20-Poly1305 nonce');
-  assertUint8Array(plaintext, 'XChaCha20-Poly1305 plaintext');
-  return xchacha20poly1305(key, nonce, normalizeOptionalAad(aad)).encrypt(plaintext);
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'XChaCha20-Poly1305 key');
+  const nativeNonce = ensureExactLength(nonce, XCHACHA20_NONCE_LENGTH, 'XChaCha20-Poly1305 nonce');
+  const nativePt = ensureBytes(plaintext, 'XChaCha20-Poly1305 plaintext');
+  return xchacha20poly1305(nativeKey, nativeNonce, normalizeOptionalAad(aad)).encrypt(nativePt);
 }
 
 /**
@@ -729,14 +736,14 @@ export function xchacha20Poly1305Open(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertExactLength(key, AEAD_KEY_256_LENGTH, 'XChaCha20-Poly1305 key');
-  assertExactLength(nonce, XCHACHA20_NONCE_LENGTH, 'XChaCha20-Poly1305 nonce');
-  assertUint8Array(sealed, 'XChaCha20-Poly1305 sealed payload');
-  if (sealed.length < AEAD_TAG_LENGTH) {
+  const nativeKey = ensureExactLength(key, AEAD_KEY_256_LENGTH, 'XChaCha20-Poly1305 key');
+  const nativeNonce = ensureExactLength(nonce, XCHACHA20_NONCE_LENGTH, 'XChaCha20-Poly1305 nonce');
+  const nativeSealed = ensureBytes(sealed, 'XChaCha20-Poly1305 sealed payload');
+  if (nativeSealed.length < AEAD_TAG_LENGTH) {
     throw new Error(`Invalid XChaCha20-Poly1305 sealed payload: expected at least ${AEAD_TAG_LENGTH} bytes`);
   }
   try {
-    return xchacha20poly1305(key, nonce, normalizeOptionalAad(aad)).decrypt(sealed);
+    return xchacha20poly1305(nativeKey, nativeNonce, normalizeOptionalAad(aad)).decrypt(nativeSealed);
   } catch {
     throw new Error('XChaCha20-Poly1305 authentication failed');
   }

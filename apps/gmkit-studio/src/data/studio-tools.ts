@@ -49,6 +49,8 @@ export interface StudioTool {
   options: ToolOption[];
   sample: string;
   inputLabel?: string;
+  /** 输入可包含私钥、对称密钥或口令，交换时只允许将主输出移入输入框。 */
+  sensitiveInput?: boolean;
   outputLabel?: string;
   tags?: string[];
 }
@@ -92,15 +94,30 @@ export const categories: ToolCategory[] = [
   { id: 'network', name: '网络', icon: '◎', description: 'URL、DNS、CIDR 与 HTTP' },
 ];
 
-const hashOptions = [
+const hashBaseOptions = [
   select('outputEncoding', '输出编码', 'Hex', ['Hex', 'Base64']),
   select('case', '大小写', 'Lower', ['Lower', 'Upper']),
+];
+
+const hashOptions = [
+  ...hashBaseOptions,
   text('key', 'HMAC Key', 'gmkit-secret', 'HMAC 密钥', { tabs: ['HMAC'], inputMode: 'password' }),
 ];
+
+const SAMPLE_RSA_JWK = JSON.stringify(
+  {
+    kty: 'RSA',
+    n: '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw',
+    e: 'AQAB',
+  },
+  null,
+  2,
+);
 
 export const tools: StudioTool[] = [
   {
     id: 'sm2',
+    sensitiveInput: true,
     name: 'SM2',
     short: 'S2',
     category: 'crypto',
@@ -116,6 +133,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'sm4',
+    sensitiveInput: true,
     name: 'SM4',
     short: 'S4',
     category: 'crypto',
@@ -134,6 +152,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'zuc',
+    sensitiveInput: true,
     name: 'ZUC',
     short: 'ZU',
     category: 'crypto',
@@ -153,6 +172,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'sm9',
+    sensitiveInput: true,
     name: 'SM9',
     short: 'S9',
     category: 'crypto',
@@ -168,6 +188,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'aes',
+    sensitiveInput: true,
     name: 'AES',
     short: 'AES',
     category: 'crypto',
@@ -186,6 +207,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'rsa',
+    sensitiveInput: true,
     name: 'RSA',
     short: 'RSA',
     category: 'crypto',
@@ -203,6 +225,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'des3',
+    sensitiveInput: true,
     name: '3DES',
     short: '3D',
     category: 'crypto',
@@ -215,6 +238,7 @@ export const tools: StudioTool[] = [
   },
   {
     id: 'pbkdf2',
+    sensitiveInput: true,
     name: 'PBKDF2',
     short: 'PB',
     category: 'crypto',
@@ -227,7 +251,7 @@ export const tools: StudioTool[] = [
   },
   ...[
     ['sm3', 'SM3', 'S3', 'blue', 'SM3 摘要与 HMAC。'],
-    ['md5', 'MD5', 'M5', 'red', 'MD5 摘要。'],
+    ['md5', 'MD5', 'M5', 'red', 'MD5 摘要与 HMAC。'],
     ['sha1', 'SHA1', 'S1', 'blue', 'SHA-1 摘要与 HMAC。'],
     ['sha256', 'SHA256', 'S2', 'green', 'SHA-256 摘要与 HMAC。'],
     ['sha512', 'SHA512', 'S5', 'purple', 'SHA-512 摘要与 HMAC。'],
@@ -239,12 +263,28 @@ export const tools: StudioTool[] = [
     name,
     short,
     category: 'hash' as const,
+    sensitiveInput: id === 'bcrypt',
     tone: tone as ToolTone,
     description,
-    tabs: id === 'bcrypt' ? [{ key: '生成', label: '生成' }, { key: '校验', label: '校验' }] : [{ key: '摘要', label: '摘要' }, { key: 'HMAC', label: 'HMAC' }],
-    options: id === 'bcrypt'
-      ? [number('cost', 'Cost', '12', undefined, { tabs: ['生成'] }), text('compare', '校验值', '', 'bcrypt hash', { tabs: ['校验'] })]
-      : hashOptions,
+    tabs:
+      id === 'bcrypt'
+        ? [{ key: '生成', label: '生成' }, { key: '校验', label: '校验' }]
+        : id === 'crc32'
+          ? [{ key: '摘要', label: '摘要' }]
+          : id === 'hmac'
+            ? [{ key: 'HMAC', label: 'HMAC' }]
+            : [{ key: '摘要', label: '摘要' }, { key: 'HMAC', label: 'HMAC' }],
+    options:
+      id === 'bcrypt'
+        ? [number('cost', 'Cost', '12', undefined, { tabs: ['生成'] }), text('compare', '校验值', '', 'bcrypt hash', { tabs: ['校验'] })]
+        : id === 'crc32'
+          ? hashBaseOptions
+          : id === 'hmac'
+            ? [
+                select('algorithm', '算法', 'SM3', ['SM3', 'SHA-256', 'SHA-384', 'SHA-512', 'SHA-1', 'MD5']),
+                ...hashOptions,
+              ]
+            : hashOptions,
     sample: 'GMKit Studio',
     tags: ['digest'],
   })),
@@ -252,28 +292,61 @@ export const tools: StudioTool[] = [
     ['keygen', '密钥生成', 'Key', 'purple', '生成 SM2/RSA/AES/SM4 等密钥材料。'],
     ['cert', '证书解析', 'CRT', 'blue', '解析 X.509 证书信息。'],
     ['csr', 'CSR生成', 'CSR', 'cyan', '生成和解析 CSR。'],
-    ['pemder', 'PEM/DER', 'PEM', 'orange', 'PEM 与 DER 转换。'],
-    ['jwk', 'JWK转换', 'JWK', 'green', 'JWK 与 PEM/JSON 转换边界。'],
-    ['sshkey', 'SSH Key', 'SSH', 'purple', 'SSH key 基础生成入口。'],
-    ['pfx', 'P12/PFX', 'P12', 'red', 'P12/PFX 解析边界。'],
-  ].map(([id, name, short, tone, description]) => ({
-    id,
-    name,
-    short,
-    category: 'keycert' as const,
-    tone: tone as ToolTone,
-    description,
-    tabs: ['生成', '解析', '转换'].map((label) => ({ key: label, label })),
-    options: id === 'keygen'
-      ? [select('type', '类型', 'SM2', ['SM2', 'RSA', 'AES', 'SM4', '3DES'])]
-      : id === 'pemder'
-        ? [select('pemLabel', 'PEM标签', 'CERTIFICATE', ['CERTIFICATE', 'PUBLIC KEY', 'PRIVATE KEY', 'CERTIFICATE REQUEST'])]
-        : id === 'pfx'
-          ? [text('password', '密码', '', 'P12/PFX 密码', { inputMode: 'password' })]
-          : [],
-    sample: 'GMKit Studio',
-    tags: ['key', 'certificate'],
-  })),
+    ['pemder', 'PEM/DER', 'PEM', 'orange', 'PEM 与 DER 双向转换。'],
+    ['jwk', 'JWK转换', 'JWK', 'green', 'JWK 解析与 RSA PEM 双向转换。'],
+    ['sshkey', 'SSH Key', 'SSH', 'purple', 'SSH/RSA 密钥对生成（OpenSSH 与 PEM）。'],
+    ['pfx', 'P12/PFX', 'P12', 'red', 'P12/PFX 容器解析。'],
+  ].map(([id, name, short, tone, description]) => {
+    const tabMap: Record<string, string[]> = {
+      keygen: ['生成'],
+      cert: ['解析'],
+      csr: ['生成', '解析'],
+      pemder: ['PEM 转 DER', 'DER 转 PEM'],
+      jwk: ['解析', 'JWK 转 PEM', 'PEM 转 JWK'],
+      sshkey: ['生成'],
+      pfx: ['解析'],
+    };
+    return {
+      id,
+      name,
+      short,
+      category: 'keycert' as const,
+      sensitiveInput: ['pemder', 'jwk', 'pfx'].includes(id),
+      tone: tone as ToolTone,
+      description,
+      tabs: (tabMap[id] ?? ['生成']).map((label) => ({ key: label, label })),
+      options:
+        id === 'keygen'
+          ? [select('type', '类型', 'SM2', ['SM2', 'RSA', 'AES', 'SM4', '3DES'])]
+          : id === 'csr'
+            ? [text('commonName', 'Common Name', '', '留空则使用输入区域名（默认 gmkit.local）', { tabs: ['生成'] })]
+            : id === 'pemder'
+              ? [
+                  select(
+                    'pemLabel',
+                    'PEM标签',
+                    'CERTIFICATE',
+                    [
+                      'CERTIFICATE',
+                      'PUBLIC KEY',
+                      'RSA PUBLIC KEY',
+                      'PRIVATE KEY',
+                      'ENCRYPTED PRIVATE KEY',
+                      'RSA PRIVATE KEY',
+                      'EC PRIVATE KEY',
+                      'DSA PRIVATE KEY',
+                      'CERTIFICATE REQUEST',
+                    ],
+                    { tabs: ['DER 转 PEM'] },
+                  ),
+                ]
+              : id === 'pfx'
+                ? [text('password', '密码', '', 'P12/PFX 密码', { inputMode: 'password' })]
+                : [],
+      sample: id === 'jwk' ? SAMPLE_RSA_JWK : id === 'csr' ? 'gmkit.local' : 'GMKit Studio',
+      tags: ['key', 'certificate'],
+    };
+  }),
   ...[
     ['base64', 'Base64', '64', 'blue', 'Base64 编码与解码。'],
     ['url', 'URL编码', 'URL', 'cyan', 'URL encode/decode。'],

@@ -173,6 +173,10 @@ final class SM9PureMath {
             this.value = value;
         }
 
+        boolean sameValue(Fp12 other) {
+            return value.equals(other.value);
+        }
+
         Fp12 mul(Fp12 other) {
             return new Fp12(value.multiply(other.value));
         }

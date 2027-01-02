@@ -26,14 +26,14 @@ final class SM2KeyAgreements {
                 resolved.initiator(),
                 SM2KeyOps.toPrivateKeyParameters(selfStaticPrivateKeyHex),
                 SM2KeyOps.toPrivateKeyParameters(selfEphemeralPrivateKeyHex)),
-            SM2Domain.userIdBytes(resolved.selfId())));
+            SM2Domain.validateUserIdBytes(resolved.selfIdBytes())));
         return exchange.calculateKey(
             resolved.keyBits(),
             new ParametersWithID(
                 new SM2KeyExchangePublicParameters(
                     SM2KeyOps.toPublicKeyParameters(peerStaticPublicKeyHex),
                     SM2KeyOps.toPublicKeyParameters(peerEphemeralPublicKeyHex)),
-                SM2Domain.userIdBytes(resolved.peerId())));
+                SM2Domain.validateUserIdBytes(resolved.peerIdBytes())));
     }
 
     static SM2KeyExchangeResult keyExchangeWithConfirmation(
@@ -52,7 +52,7 @@ final class SM2KeyAgreements {
                 resolved.initiator(),
                 SM2KeyOps.toPrivateKeyParameters(selfStaticPrivateKeyHex),
                 SM2KeyOps.toPrivateKeyParameters(selfEphemeralPrivateKeyHex)),
-            SM2Domain.userIdBytes(resolved.selfId())));
+            SM2Domain.validateUserIdBytes(resolved.selfIdBytes())));
         byte[][] result = exchange.calculateKeyWithConfirmation(
             resolved.keyBits(),
             Bytes.clone(resolved.confirmationTag()),
@@ -60,7 +60,7 @@ final class SM2KeyAgreements {
                 new SM2KeyExchangePublicParameters(
                     SM2KeyOps.toPublicKeyParameters(peerStaticPublicKeyHex),
                     SM2KeyOps.toPublicKeyParameters(peerEphemeralPublicKeyHex)),
-                SM2Domain.userIdBytes(resolved.peerId())));
+                SM2Domain.validateUserIdBytes(resolved.peerIdBytes())));
         if (resolved.initiator()) {
             return new SM2KeyExchangeResult(result[0], null, result[1]);
         }

@@ -32,6 +32,8 @@ final class SM9PureBackend implements SM9Backend {
     private static final byte HASH2_PREFIX = 0x02;
 
     private static final int MAX_DERIVED_KEY_BYTES = 1024;
+    // 与 Rust 的 random_scalar 一致，避免故障随机源持续返回无效值时阻塞调用方。
+    private static final int MAX_SCALAR_DRAWS = 128;
     private static final int COMPRESSED = 1 << 16;
     private static final int RESPONDER = 1 << 17;
     private static final int CONFIRM = 1 << 18;
@@ -210,14 +212,20 @@ final class SM9PureBackend implements SM9Backend {
 
     private BigInteger randomScalar() {
         byte[] buf = new byte[32];
-        while (true) {
-            random.nextBytes(buf);
-            BigInteger k = new BigInteger(1, buf);
-            if (k.signum() > 0 && k.compareTo(SM9PureMath.N) < 0) {
+        for (int attempt = 0; attempt < MAX_SCALAR_DRAWS; attempt++) {
+            try {
+                random.nextBytes(buf);
+                BigInteger k = new BigInteger(1, buf);
+                if (k.signum() > 0 && k.compareTo(SM9PureMath.N) < 0) {
+                    return k;
+                }
+            } catch (RuntimeException ex) {
+                throw new SM9Exception("SM9 随机源异常 / SM9 random source failed", ex);
+            } finally {
                 Arrays.fill(buf, (byte) 0);
-                return k;
             }
         }
+        throw new SM9Exception("SM9 随机标量采样超限 / SM9 scalar sampling limit exceeded");
     }
 
     /**
@@ -934,6 +942,24 @@ final class SM9PureBackend implements SM9Backend {
         }
         if (a.length == 0) {
             return null;
+        }
+        if (op == SM9V2.SIGN_KEY_MATCHES_ID) {
+            if (flags != 0 || b.length != 0) return null;
+            SignKeyState key = signKeys.get(Long.valueOf(handle));
+            if (key == null || key.ds == null) return null;
+            // 与 Rust SignUser::matches_identity 一致，核对内嵌主公钥下的用户私钥归属。
+            G2Point p = SM9PureMath.P2.mul(hash1(a, HID_SIGN)).addFull(key.ppubs);
+            boolean matches = !p.isInfinity() && SM9PureMath.pairing(p, key.ds).sameValue(key.pairingG());
+            return new byte[]{(byte) (matches ? 1 : 0)};
+        }
+        if (op == SM9V2.ENC_KEY_MATCHES_ID) {
+            if (flags != 0 || b.length != 0) return null;
+            EncKeyState key = encKeys.get(Long.valueOf(handle));
+            if (key == null || key.de == null) return null;
+            // 与 Rust EncUser::matches_identity 一致，核对内嵌主公钥下的用户解密私钥归属。
+            G1Point q = SM9PureMath.P1.mul(hash1(a, HID_ENC)).add(key.ppube);
+            boolean matches = !q.isInfinity() && SM9PureMath.pairing(key.de, q).sameValue(key.pairingG());
+            return new byte[]{(byte) (matches ? 1 : 0)};
         }
         if (op == 14) {
             if (flags != 0 || a.length != Long.BYTES || b.length != 0) return null;

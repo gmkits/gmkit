@@ -3,10 +3,16 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { javaModules } from '../../../scripts/audit-maven-release.mjs';
+
+export { javaModules };
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const docsRoot = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(docsRoot, '..', '..');
+export const javaSourceRoots = javaModules.map((name) =>
+  path.join(repoRoot, 'packages', 'java', name, 'src', 'main', 'java'));
+
 const docletSource = path.join(scriptDir, 'java', 'GmkitApiInventoryDoclet.java');
 
 function javaTool(name) {
@@ -27,7 +33,8 @@ async function collectJavaFiles(directory) {
   return files.sort();
 }
 
-function resolveMavenCompileClasspath() {
+// 各模块的 Java 源文件一起交给 Doclet。外部依赖由主包提供，无需安装未发布的子模块。
+async function resolveMavenCompileClasspath() {
   const tempFile = path.join(os.tmpdir(), `gmkit-doclet-cp-${process.pid}-${Date.now()}.txt`);
   const javaPom = path.join(repoRoot, 'packages', 'java', 'pom.xml');
   const cmd = process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : 'mvn';
@@ -43,9 +50,9 @@ function resolveMavenCompileClasspath() {
     : mvnArgs;
   try {
     execFileSync(cmd, args, { cwd: repoRoot, stdio: 'inherit' });
-    return readFile(tempFile, 'utf8').then((s) => s.trim());
+    return (await readFile(tempFile, 'utf8')).trim();
   } finally {
-    rm(tempFile, { force: true }).catch(() => {});
+    await rm(tempFile, { force: true });
   }
 }
 
@@ -111,12 +118,8 @@ export async function generateRepoJavaDocletInventory(
   outputPath = path.join(docsRoot, '.vuepress', 'api-java-doclet.json'),
 ) {
   const classpath = await resolveMavenCompileClasspath();
-  const sourceRoots = [
-    path.join(repoRoot, 'packages', 'java', 'gmkit', 'src', 'main', 'java'),
-    path.join(repoRoot, 'packages', 'java', 'gmkit-sm9', 'src', 'main', 'java'),
-  ];
   const { report } = await runJavaApiDoclet({
-    sourceRoots,
+    sourceRoots: javaSourceRoots,
     outputPath,
     classpath,
     allowViolations: false,

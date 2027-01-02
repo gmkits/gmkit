@@ -1,6 +1,6 @@
 ---
 title: Java SM3 使用手册
-description: 使用 GMKit Java 0.11.0 完成 SM3 摘要、HMAC、固定向量和 Charset 处理。
+description: 使用 GMKit Java 0.12.0 完成 SM3 摘要、HMAC、固定向量和 Charset 处理。
 pageInfo: false
 contributors: false
 editLink: false

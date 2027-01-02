@@ -9,7 +9,7 @@
  * 本实现基于官方标准文档。
  */
 
-import { hexToBytes, bytesToHex, normalizeInput } from '../../core/utils';
+import { hexToBytes, bytesToHex, normalizeInput, isBytes, toNativeBytes } from '../../core/utils';
 
 // F 函数使用的 S 盒（S0 和 S1）
 // 这些是 ZUC 算法定义的固定置换表，用于非线性变换
@@ -353,11 +353,12 @@ export function processBytes(
 
 /** 字符串密钥和 IV 必须是完整的 128 位十六进制，避免奇数长度被隐式补齐。 */
 function decodeZucParameter(value: string | Uint8Array, label: 'key' | 'IV'): Uint8Array {
-  if (value instanceof Uint8Array) {
-    if (value.length !== 16) {
+  if (isBytes(value)) {
+    const nativeBytes = toNativeBytes(value);
+    if (nativeBytes.length !== 16) {
       throw new Error(`${label === 'key' ? 'Key' : 'IV'} must be 16 bytes for ZUC-128`);
     }
-    return value;
+    return nativeBytes;
   }
 
   const normalized = value.startsWith('0x') || value.startsWith('0X') ? value.slice(2) : value;

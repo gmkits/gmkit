@@ -1,6 +1,6 @@
 {
   "name": "gmkitx",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "国密（SM2/SM3/SM4/ZUC）、256 位现代认证加密（AES-GCM/ChaCha20-Poly1305/XChaCha20）、SHA-3/HKDF/Argon2id 与后量子混合加密（ML-KEM/ML-DSA/SM2-MLKEM768/X25519-MLKEM768）TypeScript 密码库（Node 24+ 与 WebCrypto 原生优先）",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -8,6 +8,16 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "node": {
+        "import": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/node-index.js"
+        },
+        "require": {
+          "types": "./dist/index.d.cts",
+          "default": "./dist/index.cjs"
+        }
+      },
       "import": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
@@ -18,6 +28,16 @@
       }
     },
     "./gm": {
+      "node": {
+        "import": {
+          "types": "./dist/gm.d.ts",
+          "default": "./dist/node-gm.js"
+        },
+        "require": {
+          "types": "./dist/gm.d.cts",
+          "default": "./dist/gm.cjs"
+        }
+      },
       "import": {
         "types": "./dist/gm.d.ts",
         "default": "./dist/gm.js"
@@ -28,6 +48,16 @@
       }
     },
     "./hash": {
+      "node": {
+        "import": {
+          "types": "./dist/hash.d.ts",
+          "default": "./dist/node-hash.js"
+        },
+        "require": {
+          "types": "./dist/hash.d.cts",
+          "default": "./dist/hash.cjs"
+        }
+      },
       "import": {
         "types": "./dist/hash.d.ts",
         "default": "./dist/hash.js"
@@ -38,6 +68,16 @@
       }
     },
     "./aead": {
+      "node": {
+        "import": {
+          "types": "./dist/aead.d.ts",
+          "default": "./dist/node-aead.js"
+        },
+        "require": {
+          "types": "./dist/aead.d.cts",
+          "default": "./dist/aead.cjs"
+        }
+      },
       "import": {
         "types": "./dist/aead.d.ts",
         "default": "./dist/aead.js"
@@ -48,6 +88,16 @@
       }
     },
     "./kdf": {
+      "node": {
+        "import": {
+          "types": "./dist/kdf.d.ts",
+          "default": "./dist/node-kdf.js"
+        },
+        "require": {
+          "types": "./dist/kdf.d.cts",
+          "default": "./dist/kdf.cjs"
+        }
+      },
       "import": {
         "types": "./dist/kdf.d.ts",
         "default": "./dist/kdf.js"
@@ -58,6 +108,16 @@
       }
     },
     "./pqc": {
+      "node": {
+        "import": {
+          "types": "./dist/pqc.d.ts",
+          "default": "./dist/node-pqc.js"
+        },
+        "require": {
+          "types": "./dist/pqc.d.cts",
+          "default": "./dist/pqc.cjs"
+        }
+      },
       "import": {
         "types": "./dist/pqc.d.ts",
         "default": "./dist/pqc.js"
@@ -68,6 +128,16 @@
       }
     },
     "./hybrid": {
+      "node": {
+        "import": {
+          "types": "./dist/hybrid.d.ts",
+          "default": "./dist/node-hybrid.js"
+        },
+        "require": {
+          "types": "./dist/hybrid.d.cts",
+          "default": "./dist/hybrid.cjs"
+        }
+      },
       "import": {
         "types": "./dist/hybrid.d.ts",
         "default": "./dist/hybrid.js"

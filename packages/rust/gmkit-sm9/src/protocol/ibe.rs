@@ -12,12 +12,17 @@ use sm3::{Digest, Sm3};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
+/// Symmetric payload encapsulation scheme inside an SM9 IBE `SM9Cipher`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheme {
+    /// Stream XOR with KDF-derived `K1` (`EnType = 0`).
     #[default]
     Xor,
+    /// SM4-ECB with PKCS#7 padding (`EnType = 1`).
     Ecb,
+    /// SM4-CBC with all-zero 16-byte IV and PKCS#7 padding (`EnType = 2`).
     CbcZeroIv,
+    /// SM4-CBC with random 16-byte IV prefixed to `C2` (`EnType = 2`).
     CbcPrefixedIv,
 }
 
@@ -43,30 +48,43 @@ impl Scheme {
     }
 }
 
+/// MAC construction for `C3` when producing SM9 IBE ciphertexts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MacMode {
+    /// Standard GM/T 0044.4 / GB/T 38635.2 `SM3(C2 || K2)`.
     #[default]
     Standard,
+    /// Legacy GmSSL-compatible `HMAC-SM3(K2, C2)` (valid only with [`Scheme::Xor`]).
     Legacy,
 }
+/// MAC verification policy for `C3` when decrypting SM9 IBE ciphertexts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MacPolicy {
+    /// Accept only standard `SM3(C2 || K2)`.
     #[default]
     Standard,
+    /// Accept only legacy `HMAC-SM3(K2, C2)`.
     Legacy,
+    /// Accept either standard `SM3(C2 || K2)` or legacy `HMAC-SM3(K2, C2)` (for [`Scheme::Xor`] migration).
     Dual,
 }
 
+/// Configuration for SM9 IBE encryption.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EncryptOptions {
+    /// Symmetric payload encryption scheme.
     pub scheme: Scheme,
+    /// `C3` MAC calculation mode.
     pub mac: MacMode,
+    /// Whether to encode `C1` as a 33-byte compressed G1 point.
     pub compressed: bool,
 }
 /// Both CBC formats carry EnType=2. Choose one in advance, never probe both.
 #[derive(Clone, Copy, Debug)]
 pub struct DecryptOptions {
+    /// Expected symmetric payload encryption scheme.
     pub scheme: Scheme,
+    /// Expected `C3` MAC verification policy.
     pub mac: MacPolicy,
     /// Accept a compressed C1 in addition to the uncompressed form.
     pub compressed: bool,
@@ -169,6 +187,7 @@ impl EncMaster {
         )
     }
 
+    /// Encrypt non-empty `plaintext` for raw identity `id` into an ASN.1 DER `SM9Cipher`.
     pub fn encrypt(&self, id: &[u8], plaintext: &[u8], options: EncryptOptions) -> Result<Vec<u8>> {
         if !(1..=MAX_PT).contains(&plaintext.len())
             || (options.scheme != Scheme::Xor && options.mac != MacMode::Standard)
@@ -242,6 +261,7 @@ impl EncUser {
         .map_err(|_| Error::Authentication)
     }
 
+    /// Authenticate and decrypt an ASN.1 DER `SM9Cipher` for raw identity `id`.
     pub fn decrypt(
         &self,
         id: &[u8],

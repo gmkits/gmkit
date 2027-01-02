@@ -13,7 +13,9 @@ import {
   bytesToString,
   decodeInput,
   getRandomBytes,
+  isBytes,
   normalizeInput,
+  toNativeBytes,
   type BytesLike,
 } from '../../core/utils';
 import {
@@ -86,7 +88,7 @@ function resolveIvBytes(iv: BytesLike | undefined, mode: SM2Sm4HybridMode): Uint
   if (iv === undefined) {
     return getRandomBytes(DEFAULT_AEAD_NONCE_BYTES);
   }
-  const decoded = iv instanceof Uint8Array ? cloneBytes(iv) : decodeInput(iv, InputFormat.HEX);
+  const decoded = isBytes(iv) ? cloneBytes(iv) : decodeInput(iv, InputFormat.HEX);
   if (mode === 'gcm' && decoded.length !== 12) {
     throw new Error('SM2Sm4Hybrid requires a 12-byte IV in GCM mode');
   }
@@ -177,13 +179,13 @@ export function sm2Sm4HybridDecryptBytes(
   if (payload.padding !== undefined && payload.padding !== PaddingMode.NONE) {
     throw new Error(`Invalid SM2Sm4Hybrid padding: expected 'none', received ${String(payload.padding)}`);
   }
-  if (!(payload.encryptedKey instanceof Uint8Array) || payload.encryptedKey.length === 0) {
+  if (!isBytes(payload.encryptedKey) || payload.encryptedKey.length === 0) {
     throw new Error('Invalid SM2Sm4Hybrid payload: missing encryptedKey bytes');
   }
-  if (!(payload.ciphertext instanceof Uint8Array)) {
+  if (!isBytes(payload.ciphertext)) {
     throw new Error('Invalid SM2Sm4Hybrid payload: missing ciphertext bytes');
   }
-  if (!(payload.iv instanceof Uint8Array)) {
+  if (!isBytes(payload.iv)) {
     throw new Error('Invalid SM2Sm4Hybrid payload: missing iv bytes');
   }
   if (mode === 'gcm' && payload.iv.length !== 12) {
@@ -192,7 +194,7 @@ export function sm2Sm4HybridDecryptBytes(
   if (mode === 'ccm' && (payload.iv.length < 7 || payload.iv.length > 13)) {
     throw new Error('SM2Sm4Hybrid requires a 7-13 byte nonce in CCM mode');
   }
-  if (!(payload.tag instanceof Uint8Array) || payload.tag.length === 0) {
+  if (!isBytes(payload.tag) || payload.tag.length === 0) {
     throw new Error('SM2Sm4Hybrid payload is missing required AEAD authentication tag');
   }
   if (mode === 'gcm' && payload.tag.length !== DEFAULT_AEAD_TAG_BYTES) {
@@ -201,22 +203,28 @@ export function sm2Sm4HybridDecryptBytes(
   if (mode === 'ccm' && (payload.tag.length < 4 || payload.tag.length > 16 || payload.tag.length % 2 !== 0)) {
     throw new Error('SM2Sm4Hybrid requires an even CCM tag length between 4 and 16 bytes');
   }
-  if (payload.aad !== undefined && !(payload.aad instanceof Uint8Array)) {
+  if (payload.aad !== undefined && !isBytes(payload.aad)) {
     throw new Error('Invalid SM2Sm4Hybrid payload: aad must be Uint8Array when provided');
   }
 
-  const sessionKey = sm2DecryptBytes(privateKey, payload.encryptedKey, { mode: SM2CipherMode.C1C3C2 });
+  const encryptedKeyBytes = toNativeBytes(payload.encryptedKey);
+  const ciphertextBytes = toNativeBytes(payload.ciphertext);
+  const ivBytes = toNativeBytes(payload.iv);
+  const tagBytes = toNativeBytes(payload.tag);
+  const aadBytes = payload.aad !== undefined ? toNativeBytes(payload.aad) : undefined;
+
+  const sessionKey = sm2DecryptBytes(privateKey, encryptedKeyBytes, { mode: SM2CipherMode.C1C3C2 });
   try {
     if (sessionKey.length !== SM4_KEY_BYTES) {
       throw new Error(`Invalid decapsulated SM4 session key length: expected 16, received ${sessionKey.length}`);
     }
-    return sm4DecryptBytes(sessionKey, payload.ciphertext, {
+    return sm4DecryptBytes(sessionKey, ciphertextBytes, {
       mode,
       padding: PaddingMode.NONE,
-      iv: payload.iv,
-      aad: payload.aad,
-      tag: payload.tag,
-      tagLength: payload.tag.length,
+      iv: ivBytes,
+      aad: aadBytes,
+      tag: tagBytes,
+      tagLength: tagBytes.length,
     });
   } finally {
     sessionKey.fill(0);

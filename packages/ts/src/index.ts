@@ -49,6 +49,11 @@ export const sm2 = {
  */
 export const sm3 = {
   ...sm3Functions,
+  /**
+   * 已弃用，0.12.0 仍可用。请改用 `sm3.digest` 或顶层具名函数 {@link sm3Digest}。
+   * @deprecated 最迟见于 `ts-v0.10.1`，实际移除版本尚未发布。
+   */
+  sm3Digest: sm3Functions.sm3Digest,
   /** SM3 对象式 API，支持一次性摘要、HMAC 和增量摘要。 */
   SM3: SM3Class,
 };
@@ -82,13 +87,21 @@ export const zuc = {
  */
 export const sha = {
   ...shaFunctions,
+  /**
+   * 已弃用，0.12.0 仍可用。仅用于历史协议兼容，新协议请按对端要求改用 {@link sha256} 等。
+   * @deprecated 最迟见于 `ts-v0.10.1`，实际移除版本尚未发布。
+   */
+  sha1: shaFunctions.sha1,
   /** SHA-256 增量摘要类。 */
   SHA256: SHA256Class,
   /** SHA-384 增量摘要类。 */
   SHA384: SHA384Class,
   /** SHA-512 增量摘要类。 */
   SHA512: SHA512Class,
-  /** SHA-1 增量摘要类，仅用于旧协议兼容。 */
+  /**
+   * SHA-1 增量摘要类，仅用于旧协议兼容。
+   * @deprecated 已弃用，0.12.0 仍可用。最迟见于 `ts-v0.10.2`，新协议请改用 `SHA256` 等。
+   */
   SHA1: SHA1Class,
 };
 
@@ -557,13 +570,14 @@ export {
 } from './core/asn1';
 
 // ============================================================================
-// 默认导出（用于 UMD 格式）
+// 默认导出（兼容旧版整体导入；浏览器 IIFE 构建另通过 globalThis.GMKit 暴露全部具名导出与 default）
 // ============================================================================
 
 /**
- * UMD 与旧版整体导入使用的聚合对象。
+ * 旧版 ESM `import GMKit from 'gmkitx'` / CommonJS `require('gmkitx').default` 兼容聚合对象。
  *
- * 新的 ESM/CommonJS 代码优先使用具名导出，以便静态分析和 tree-shaking。
+ * 构建产物区分 ESM（`dist/index.js`、`dist/node-index.js`）、CommonJS（`dist/index.cjs`）和浏览器 IIFE（`dist/index.global.js`，挂载全局 `GMKit`）。
+ * 新代码优先使用具名导出或子路径导入（如 `gmkitx/gm`、`gmkitx/aead`），以便静态分析与按需打包。
  */
 export default {
   /** SM2 函数与对象式 API 命名空间。 */
@@ -641,7 +655,10 @@ export default {
   sha384,
   /** 具名导出 {@link sha512}。 */
   sha512,
-  /** 具名导出 {@link sha1}。 */
+  /**
+   * 已弃用，0.12.0 仍可用。仅用于旧协议兼容，新协议请改用 {@link sha256}。
+   * @deprecated 最迟见于 `ts-v0.10.2`，实际移除版本尚未发布。
+   */
   sha1,
   /** 具名导出 {@link hmacSha256}。 */
   hmacSha256,

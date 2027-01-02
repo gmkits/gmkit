@@ -39,25 +39,44 @@ GMKit 尚未完成独立第三方安全审计，也不替代 KMS/HSM 密钥托�
 
 JavaScript JIT 与垃圾回收无法在纯脚本层承诺严格恒定时间或物理内存擦除。为此，`gmkitx` 默认开启 `configureCryptoBackend('auto')` 原生优先机制：
 
-- **Node.js（18~24+）**：自动通过 `node:crypto` 调用底层 OpenSSL C/汇编实现（含硬件 AES-NI `AES-GCM`、`ChaCha20-Poly1305`、`SHA-3`/`SHAKE`、`HKDF-SM3`/`SHA-2`、`PBKDF2`、`X25519`，以及 Node 24+ / OpenSSL 3.5 原生 `ML-KEM`、`ML-DSA`、`Argon2id`）。
+- **Node.js** 通过 `node:crypto` 按运行时能力选择实现。Node 24、26 可探测原生 ML-KEM、ML-DSA 和 Argon2id。硬件加速取决于 CPU、OpenSSL 构建、算法和模式。
 - **浏览器 / Edge Worker**：调用 `*Async` 接口（如 `aes256GcmSealAsync`、`hkdfAsync`、`pbkdf2Async`、`x25519SharedSecretAsync`、`hybridSealAsync`）时优先委托宿主 `WebCrypto`（`crypto.subtle`）。
-- **纯 TS 兜底**：仅在宿主未提供对应算法（如浏览器端国密 `SM2/SM3/SM4/ZUC` 或旧运行时的 `ML-KEM`）时回退至内置纯 TS 实现。可通过 `getCryptoBackendReport()` 在启动阶段审计实际命中的后端。
+- **纯 TS 路径** 处理宿主不支持的算法、确定性种子等特殊参数以及显式指定 `pure-ts` 的调用。`getCryptoBackendReport()` 展示算法族的可用后端，具体调用还取决于参数、密钥格式和随机源配置。
 
 ## 随机源策略
 
-密钥生成、封装、Nonce 采样以及 SM2/ML-DSA 随机化签名均依赖密码学安全随机数生成器（CSPRNG）。`0.10.x` 为兼容受限小程序保留默认 `'warn'`，`1.0.0` 将切换为默认 `'strict'`。生产环境应在进程启动时显式开启严格策略：
+密钥生成、封装、Nonce 采样以及 SM2/ML-DSA 随机化签名均依赖密码学安全随机数生成器（CSPRNG）。`gmkitx 0.12.0` 按固定优先级读取同一模块实例中的随机源：`setCustomRNG` 显式注入 > `Web Crypto`（`crypto.getRandomValues`） > Node.js 内置 `node:crypto.randomBytes`（ESM 与 CJS 均支持） > 兼容回退池。
 
-<!-- code-sample id="guide-security-01" steps="启用严格策略|检查当前运行时的原生密码后端报告" -->
+同一安装副本中，根入口与各子路径在同一模块格式内共享策略和注入源。混用 `import` 和 `require`、加载多份包、跨 Worker 或另行引入 IIFE 时，需对每个独立实例配置。小程序打包时请保留入口引用的共享文件，直接复制脚本时可选用独立的 `dist/index.global.js`。
+
+为照顾缺少 `Web Crypto` 的小程序与受限沙箱，`0.12.0` 继续保持默认 `'warn'`（首次回退仅提示一次，缺少 `console.warn` 时也不会中断；未来主版本是否变更全局默认值列为待评估）。不同宿主的接入方式应分开处理：
+
+<ApiTable label="不同 JavaScript 宿主的随机源接入路径" min-width="64rem">
+
+| 宿主类型 | 接入建议 |
+|:--|:--|
+| 无 `Web Crypto` 且无同步随机字节接口的受限小程序 | 保留默认 `'warn'` 兼容，摘要、验签等无需新随机数的调用不受影响；但回退池输出不能承诺密码学不可预测性，涉及生产密钥或长期 Nonce 的业务应先在宿主侧解决安全随机源 |
+| 提供可信同步随机字节 API 的小程序宿主 | 启动时对同一 `gmkitx` 导入实例注册 `setCustomRNG((len) => ...)`，每次返回全新且长度精确的 `Uint8Array`（切勿传入 `Promise`、异步回调或复用的静态缓冲区） |
+| 仅提供异步随机接口的宿主 | 在应用异步初始化阶段预先向宿主取足随机材料或把调用收敛在业务异步适配层；现有同步签名与密钥接口不会自动 `await Promise` |
+| 浏览器、Node.js 或明确拒绝降级的受控业务 | 在启动阶段显式调用 `configureRNG('strict')` 并实际执行一次随机取样校验（无需以 `crypto.subtle` 是否存在作为随机源判据） |
+
+</ApiTable>
+
+需要强制拒绝无 CSPRNG 降级的应用，可在进程启动时执行以下显式预检（普通默认兼容路径无需调用；注入源的随机质量由宿主负责）：
+
+<!-- code-sample id="guide-security-01" steps="按需注册宿主同步随机源|启用严格策略并执行一次取样校验" -->
 ```ts
-import { configureRNG, getCryptoBackendReport } from 'gmkitx';
+import { configureRNG, getRandomBytes, setCustomRNG } from 'gmkitx';
 
-// 1. 启用严格策略：环境缺少系统 CSPRNG 时立即拒绝生成密钥与随机 Nonce。
-configureRNG('strict');
+export function initStrictHost(source?: (len: number) => Uint8Array): void {
+  // 1. 按需注册宿主同步随机源：仅在小程序等需自带同步 CSPRNG 的宿主传入。
+  if (source) {
+    setCustomRNG(source);
+  }
 
-// 2. 检查当前运行时的原生密码后端报告。
-const backend = getCryptoBackendReport();
-if (!backend.hasNodeCrypto && !backend.hasWebCryptoSubtle) {
-  throw new Error('Production environment lacks native crypto support');
+  // 2. 启用严格策略并执行一次取样校验：缺少可用 CSPRNG 或返回长度异常时立即抛错。
+  configureRNG('strict');
+  getRandomBytes(16).fill(0);
 }
 ```
 

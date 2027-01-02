@@ -16,7 +16,7 @@ tag:
 
 # TypeScript API 说明书
 
-`gmkitx 0.11.0` 提供 TypeScript 和 JavaScript 接口。按模块查看参数、默认值、编码、状态变化和失败行为。首次使用可先[安装并验证依赖](#安装)。
+`gmkitx 0.12.0` 提供 TypeScript 和 JavaScript 接口。按模块查看参数、默认值、编码、状态变化和失败行为。首次使用可先[安装并验证依赖](#安装)。
 
 <ApiPackageSummary package-id="typescript" />
 
@@ -89,7 +89,7 @@ tag:
 ## 安装
 
 ```bash
-npm install gmkitx@0.11.0
+npm install gmkitx@0.12.0
 ```
 
 发布包支持 Node.js 18+、ESM、CommonJS 和浏览器 IIFE，自带 TypeScript 声明。按需加载时，可从 `gmkitx` 包根或下列六个公开子路径导入。
@@ -201,7 +201,7 @@ import { SM2, SM3, SM4, SHA256, ZUC } from 'gmkitx';
 不经过 bundler 时可加载固定版本的 IIFE：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.11.0/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gmkitx@0.12.0/dist/index.global.js"></script>
 <script>
   // 1. 准备固定向量：浏览器样例使用公开的 SM3 abc 结果。
   const expected = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0';
@@ -225,25 +225,23 @@ import { SM2, SM3, SM4, SHA256, ZUC } from 'gmkitx';
 import {
   configureRNG,
   getEnvReport,
-  hasCustomRNG,
+  getRandomBytes,
 } from 'gmkitx';
 
-// 1. 启用严格随机策略：没有安全随机源时禁止继续运行。
+// 1. 启用严格随机策略：没有安全随机源时禁止继续运行（小程序兼容路径无需启用 strict）。
 configureRNG('strict');
 
-// 2. 检查密码能力：至少存在一个可用的安全随机源。
-const env = getEnvReport();
-if (!env.hasWebCrypto && !env.hasNodeCrypto && !hasCustomRNG()) {
-  throw new Error('no platform CSPRNG is configured');
-}
+// 2. 检查密码能力：实际取样一次以确认当前实例的随机源（含 setCustomRNG、WebCrypto 或 Node crypto）可用。
+getRandomBytes(16).fill(0);
 
-// 3. 检查文本能力：缺失原生编码器时明确记录 fallback。
-if (!env.hasTextEncoder || !env.hasTextDecoder) {
+// 3. 检查文本能力：缺失原生编码器时在存在控制台的环境记录 fallback。
+const env = getEnvReport();
+if ((!env.hasTextEncoder || !env.hasTextDecoder) && typeof console?.warn === 'function') {
   console.warn('当前宿主将使用内部 UTF-8 fallback，或需要注入 TextCodec');
 }
 ```
 
-`getEnvReport()` 在 Node ESM 中可能显示 `hasNodeCrypto: false`，因为该字段只探测 CommonJS `require('node:crypto')`；Node 18+ 通常同时有 `hasWebCrypto: true`。随机源与 `TextCodec` 的精确优先级见 [公共类型与工具](./common.html)。
+Node 18+ 在 ESM 条件入口与 CommonJS 下均会预注册 `node:crypto`，`getEnvReport()` 会同时反映 `hasNodeCrypto: true` 与 `hasWebCrypto`。浏览器打包环境与受限小程序中 `hasNodeCrypto` 为 `false`。随机源与 `TextCodec` 的精确优先级见 [公共类型与工具](./common.html)。
 
 ## 输入与返回值总则
 
@@ -255,7 +253,7 @@ if (!env.hasTextEncoder || !env.hasTextDecoder) {
 | 原始二进制 | `Uint8Array` | 不要经过字符串中转 |
 | 输出编码 | 没有跨算法统一默认值 | 每个函数页列出确切默认值；跨系统调用显式传格式 |
 | 文本解密 | 返回 `string` | 二进制使用 `sm2DecryptBytes`、`sm4DecryptBytes`、`zucDecryptBytes` |
-| SM2 验签不接受 | 返回 `false` | 0.11.0 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
+| SM2 验签不接受 | 返回 `false` | 0.12.0 的 TypeScript SM2 验签会把解析和参数错误一并收敛为 `false` |
 | AEAD 认证失败 | 抛出 `Error` | 不返回未认证明文 |
 | 其他参数错误 | 抛出 `Error` | 不使用 `null` 作为通用失败值 |
 

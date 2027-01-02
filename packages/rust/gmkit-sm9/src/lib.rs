@@ -12,10 +12,15 @@ use std::fmt;
 /// Single failure for invalid ciphertexts, wrong credentials and malformed keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
+    /// Identity, buffer length, DER encoding, or option combination is invalid.
     InvalidInput,
+    /// Master or user key material is malformed, out of range, or lacks a secret key.
     InvalidKey,
+    /// Signature, IBE MAC, PEM decryption, or key-confirmation verification failed.
     Authentication,
+    /// Operating-system or WebAssembly host random source failed.
     Randomness,
+    /// Streaming or key-exchange session was used out of order or after failure.
     State,
 }
 
@@ -33,9 +38,13 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Crate result alias returning [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
+/// Maximum key length (in bytes) produced by SM9 KEM or key exchange.
 pub const MAX_DERIVED_KEY_BYTES: usize = 1024;
+/// Maximum plaintext size (16 MiB) accepted by single-message SM9 IBE encryption.
 pub const MAX_SINGLE_IBE_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum DER ciphertext size accepted by single-message SM9 IBE decryption.
 pub const MAX_SINGLE_IBE_CIPHERTEXT_BYTES: usize = MAX_SINGLE_IBE_PLAINTEXT_BYTES + 149;
 
 mod codec;

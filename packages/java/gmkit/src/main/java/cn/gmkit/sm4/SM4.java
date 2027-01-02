@@ -148,10 +148,11 @@ public final class SM4 {
      * @return 明文字节数组
      */
     public byte[] decryptHex(String keyHex, String ciphertextHex, SM4Options options) {
-        return decrypt(
-            HexCodec.decodeStrict(keyHex, "SM4 key"),
-            HexCodec.decodeStrict(ciphertextHex, "ciphertext"),
-            options);
+        byte[] key = HexCodec.decodeStrict(keyHex, "SM4 key");
+        byte[] ciphertext = ciphertextHex != null && ciphertextHex.isEmpty()
+            ? new byte[0]
+            : HexCodec.decodeStrict(ciphertextHex, "ciphertext");
+        return decrypt(key, ciphertext, options);
     }
 
     /**

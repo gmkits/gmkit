@@ -6,6 +6,9 @@ import java.util.Arrays;
 /** Shared validation, encoding and v2 handle dispatch. */
 final class SM9V2 {
     static final byte[] EMPTY = new byte[0];
+    // 与 gmkitsm9.h 中的 v2 call 操作号一致。
+    static final int SIGN_KEY_MATCHES_ID = 15;
+    static final int ENC_KEY_MATCHES_ID = 16;
 
     private static final BigInteger G1_P = new BigInteger(
         "b640000002a3a6f1d603ab4ff58ec74521f2934b1a7aeedbe56f9b27e351457d", 16);

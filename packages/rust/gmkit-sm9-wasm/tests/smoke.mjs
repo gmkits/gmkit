@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import { createKemCodec } from '../examples/kem.mjs';
 
 const file = process.argv[2] ??
@@ -58,5 +59,6 @@ assert.equal(api.gmkit_sm9_wasm_kem_from_der(shortDer.length), compressed.length
 assert.deepEqual(buffer(), Uint8Array.of(...compressed, ...empty.slice(compressed.length)));
 api.memory.grow(1);
 assert.deepEqual(kemToDer(raw), der);
+assert.deepEqual(kemToDer(vm.runInNewContext('new Uint8Array(arr)', { arr: [...raw] })), der);
 assert.deepEqual(buffer(), empty);
 console.log('SM9 bare Wasm KEM codec passed (standard vector, compression, rejection and buffer reuse)');

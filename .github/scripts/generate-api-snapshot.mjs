@@ -225,11 +225,13 @@ if (target === 'typescript') {
     throw new Error(`Java tag version mismatch: expected=${expectedVersion}, pom=${actualVersion ?? '<missing>'}`);
   }
 
+  // The same generator also checks out tags predating the messages module.
+  const hasMessages = /<module>\s*gmkit-message\s*<\/module>/.test(pom);
   runMaven([
     '-f', path.join(sourceRoot, 'packages', 'java', 'pom.xml'),
     '-B',
     '-ntp',
-    '-pl', 'gmkit,gmkit-sm9',
+    '-pl', hasMessages ? 'gmkit,gmkit-sm9,gmkit-message' : 'gmkit,gmkit-sm9',
     '-am',
     '-DskipTests',
     '-Ddoclint=all',
@@ -265,6 +267,7 @@ if (target === 'typescript') {
     ['cn/gmkit/sm4/SM4.html', 'SM4 Javadoc'],
     ['cn/gmkit/zuc/ZUC.html', 'ZUC Javadoc'],
     ['cn/gmkit/sm9/SM9.html', 'SM9 Javadoc'],
+    ...(hasMessages ? [['cn/gmkit/message/GmMessage.html', 'GMKit Message Javadoc']] : []),
   ]) {
     await requireFile(path.join(output, ...relative.split('/')), label);
   }

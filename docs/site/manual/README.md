@@ -1,6 +1,6 @@
 ---
 title: GMKit 使用手册
-description: 从安装验证到协议接入和高级能力，按任务学习 gmkitx 0.11.0 与 GMKit Java 0.11.0 的用法。
+description: 从安装验证到协议接入和高级能力，按任务学习 gmkitx 0.12.0 与 GMKit Java 0.12.0 的用法。
 pageInfo: false
 contributors: false
 editLink: false
@@ -15,18 +15,18 @@ tag:
 
 # GMKit 使用手册
 
-本手册对应 `gmkitx 0.11.0` 和 GMKit Java `0.11.0`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
+本手册对应 `gmkitx 0.12.0` 和 GMKit Java `0.12.0`。首次使用请按 [TypeScript 快速入门](/guide/typescript.html)或 [Java 快速入门](/guide/java.html)安装依赖。已完成安装可以直接[按任务查找](#按任务查找)。
 
 ## 按项目语言阅读
 
 <div class="doc-path-grid">
   <a class="doc-path-card" href="/manual/typescript/">
-    <span class="doc-path-label">gmkitx / 0.11.0</span>
+    <span class="doc-path-label">gmkitx / 0.12.0</span>
     <strong>TypeScript 使用手册</strong>
     <small>选择 Node.js 或浏览器的导入方式，检查随机源，按需加载算法。</small>
   </a>
   <a class="doc-path-card" href="/manual/java/">
-    <span class="doc-path-label">cn.gmkit / 0.11.0</span>
+    <span class="doc-path-label">cn.gmkit / 0.12.0</span>
     <strong>Java 使用手册</strong>
     <small>配置 Java 8+、Provider 和安全上下文，选择主包或独立 SM9 包。</small>
   </a>

@@ -122,6 +122,11 @@ int32_t gmkit_sm9_decrypt(
  * flags=0. Use the v1 init/update/free functions for this context. Only
  * a real finish consumes the message. Size probes are repeatable.
  *
+ * call 15/16: check an imported signing (15) or encryption (16) user key
+ * against its embedded public master and a non-empty raw identity in a.
+ * b=empty, flags=0. A successful call returns one byte (1 match, 0 mismatch).
+ * An unsupported operation or invalid handle is an error, never a match.
+ *
  * open 20: KEX a=self id, b=peer id. flags=key length (1..1024) plus
  * 65536 for compressed R, 131072 for responder, 262144 for confirmation.
  * Release this session with close. All KEX call flags must be zero.

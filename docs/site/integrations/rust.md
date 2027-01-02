@@ -11,11 +11,11 @@ tag: [Rust, RustCrypto, SM3, SM4]
 
 本页使用 RustCrypto `sm3 = 0.5.0`、`sm4 = 0.6.0`，最低 Rust 版本由这些 crate 决定。仓库 fixture 提交 `Cargo.lock` 并真实编译；旧文档中的 `sm3 0.10`、`sm4 0.5` API 已不作为当前基线。
 
-## SM9 独立实现
+## Rust 工作区与两种 Wasm 产物
 
-仓库的 `packages/rust/gmkit-sm9` 可作为本地路径依赖，使用方法见 [Rust 库说明](https://github.com/gmkits/gmkit/tree/main/packages/rust/gmkit-sm9)。当前尚未发布到 crates.io。Rust 版本独立实现 SM9，运行时不依赖 JVM 或 Bouncy Castle。
+仓库的 `packages/rust` 工作区包含 `gmkit`（SM2/SM3/SM4/ZUC 与混合封装）、`gmkit-sm9`、`gmkit-asn1`、`gmkit-message`（`GB/T 35275-2026` 与 `GB/T 47471-2026` 国标消息）以及两类桥接/Wasm 适配器，可作为本地路径依赖，使用方法见 [Rust 库说明](https://github.com/gmkits/gmkit/tree/main/packages/rust)。当前尚未发布到 crates.io。Rust 版本独立实现密码运算，运行时不依赖 JVM 或 Bouncy Castle。
 
-Java 标准包采用 BC 原语和 GMKit 协议。跨语言对接时，Rust 的身份字节要与 Java 字符串的 UTF-8 编码一致。KEM 默认传输裸点，DER 需要显式转换。详情见 [SM9 手册](/manual/java/sm9.html#密钥封装)。当前 Wasm 适配器仅提供公开 KEM 点与 DER 的转换。
+Java 标准包采用 BC 原语和 GMKit 协议。跨语言对接时，Java 字符串入口按 UTF-8 编码，Java `*ForId(byte[])` 与 Rust `&[u8]` 入口则直接按原始字节处理身份。KEM 默认传输裸点，DER 需要显式转换，详情见 [SM9 手册](/manual/java/sm9.html#密钥封装)。两类 Wasm 产物的职责边界不同：轻量 `gmkit-sm9-wasm` 仅提供公开 KEM 密文点与 DER 编解码；通用 `gmkit-ffi` 配合 `gmkit.mjs` 提供一次性国密原语及单签名人/单接收者写入范围的国标消息接口（多签名或复杂会话请使用 Rust 或 Java 原生模块）。
 
 ## 依赖与验证
 

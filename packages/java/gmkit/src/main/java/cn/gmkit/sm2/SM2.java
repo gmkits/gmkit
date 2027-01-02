@@ -19,18 +19,22 @@ import java.nio.charset.Charset;
 public final class SM2 {
 
     /**
-     * 默认用户标识。
+     * 默认用户身份标识（16 字节 ASCII {@code "1234567812345678"}）。
      * <p>
-     * 当前库默认按公开资料里最常见的 16 字节用户标识处理，
-     * 便于与大多数 SM2 示例、测试向量和历史系统保持一致。
+     * 依据现行 {@code GB/T 35276-2017} 第 10 章与 {@code GM/T 0009-2023} 第 10 章（接替已废止的 {@code GM/T 0009-2012} 第 10 章），
+     * 无特殊约定时默认用户身份标识均为 16 字节 {@code 0x31..0x38, 0x31..0x38}。字符串入口在省略或传入空字符串时均使用该默认值。
      */
     public static final String DEFAULT_USER_ID = "1234567812345678";
 
     /**
-     * 历史空用户标识常量。
+     * 历史空字符串常量。
+     * <p>
+     * {@code GM/T 0009-2023} 第 10 章仍规定默认用户身份标识为 16 字节 {@link #DEFAULT_USER_ID}。
+     * 字符串选项 Builder 会将空字符串回落为 {@link #DEFAULT_USER_ID}，因此该常量不能表达零长度原始身份。
      *
-     * @deprecated 当前选项 Builder 会把空字符串映射为 {@link #DEFAULT_USER_ID}，
-     * 因此该常量不能表达独立的空用户标识。请为协议显式约定非空 user ID。
+     * @deprecated 最迟见于 {@code java-v0.10.2}。使用标准默认身份请改用 {@link #DEFAULT_USER_ID}；
+     * 协议确需零长度（{@code ENTL = 0}）或任意原始字节身份时，请使用 {@link #signExact(String, byte[], byte[])}、
+     * {@link #verifyExact(String, byte[], byte[], byte[])} 或 {@link SM2KeyExchangeOptions.Builder#selfIdBytes(byte[])}。
      */
     @Deprecated
     public static final String GM_2023_USER_ID = "";
@@ -495,6 +499,29 @@ public final class SM2 {
                 .signatureFormat(signatureFormat)
                 .skipZComputation(true)
                 .build());
+    }
+
+    /**
+     * 使用原始标识签名。零字节长度表示显式空 ID，仍然计算 ZA。
+     * @param privateKeyHex 私钥十六进制串
+     * @param message 消息
+     * @param signerId 原始标识，最多 8191 字节
+     * @return DER 签名
+     */
+    public byte[] signExact(String privateKeyHex, byte[] message, byte[] signerId) {
+        return SM2SignerSupport.signExact(privateKeyHex, message, signerId, securityContext);
+    }
+
+    /**
+     * 使用原始标识验签。零字节长度表示显式空 ID，仍然计算 ZA。
+     * @param publicKeyHex 公钥十六进制串
+     * @param message 消息
+     * @param signerId 原始标识，最多 8191 字节
+     * @param signature DER 签名
+     * @return 签名是否有效
+     */
+    public boolean verifyExact(String publicKeyHex, byte[] message, byte[] signerId, byte[] signature) {
+        return SM2SignerSupport.verifyExact(publicKeyHex, message, signerId, signature);
     }
 
     /**

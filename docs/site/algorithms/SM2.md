@@ -65,7 +65,7 @@ e = SM3(Z || M)
 
 TypeScript 的 `skipZComputation`，以及 Java 的同名 Builder 选项、`signWithoutZ`、`verifyWithoutZ`、`computeEWithoutZ` 均为弃用的旧协议兼容入口。Bouncy Castle 1.87 的 `SM2Signer` 没有公开的跳过 Z 选项；no-Z 签名不是性能优化，也不是“另一种标准模式”。
 
-当前版本中，省略 `userId` 或传空字符串都会回落到默认身份。Java `GM_2023_USER_ID` 的值为空字符串，因此会被 Builder 同样映射到旧默认身份，不能表示独立的空 ID，现已标记弃用。
+`GB/T 35276-2017` 第 10 章与 `GM/T 0009-2023` 第 10 章均规定无特殊约定时默认身份为 16 字节 `1234567812345678`。在字符串入口中，省略 `userId` 或传空字符串都会选择该默认身份。Java `GM_2023_USER_ID` 的值为空字符串，会被 Builder 同样映射到 `DEFAULT_USER_ID`，不能表达零长度原始 ID，现已标记弃用（最迟见于 `java-v0.10.2`）；确需 0 字节（`ENTL = 0`）或二进制原始 ID 的协议应改用 Java `SM2.signExact` / `verifyExact`、`selfIdBytes` / `peerIdBytes` 或 Rust `sign_exact` / `Exchange::new_exact`。
 
 ## 加密载荷
 

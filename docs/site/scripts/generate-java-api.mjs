@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { generateRepoJavaDocletInventory } from './java-api-doclet.mjs';
+import { generateRepoJavaDocletInventory, javaModules } from './java-api-doclet.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(docsRoot, '..', '..');
@@ -40,11 +40,13 @@ function runMaven(args) {
 await runMaven([
   '-f', javaPom,
   '-B', '-ntp',
-  '-pl', 'gmkit,gmkit-sm9',
+  '-pl', javaModules.join(','),
+  '-am',
   '-DskipTests',
   `-Dcheckstyle.config.location=${checkstyleConfig}`,
   '-Dcheckstyle.consoleOutput=true',
   '-Dcheckstyle.failOnViolation=true',
+  'compile',
   'org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check',
 ]);
 
@@ -55,7 +57,7 @@ await rm(generated, { recursive: true, force: true });
 await runMaven([
   '-f', javaPom,
   '-B', '-ntp',
-  '-pl', 'gmkit,gmkit-sm9',
+  '-pl', javaModules.join(','),
   '-am',
   '-DskipTests',
   '-Ddoclint=all',

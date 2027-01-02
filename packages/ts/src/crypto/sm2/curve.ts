@@ -78,24 +78,44 @@ const sm2CurveConfig = {
   h: BigInt(SM2_CURVE_PARAMS.h),
 };
 
-/**
- * 创建 SM2 曲线的有限域 Fp
- * 所有坐标运算都在这个有限域中进行
- */
-const Fp = Field(sm2CurveConfig.p);
+type Sm2CurveInstance = ReturnType<typeof createSm2>;
+
+function createSm2() {
+  const Fp = Field(sm2CurveConfig.p);
+  const sm2Point = weierstrass(sm2CurveConfig, {
+    Fp,
+  });
+  return ecdsa(sm2Point, sha256, {
+    randomBytes: getRandomBytes,
+  });
+}
+
+let cachedSm2: Sm2CurveInstance | null = null;
+
+function getSm2(): Sm2CurveInstance {
+  if (!cachedSm2) {
+    cachedSm2 = createSm2();
+  }
+  return cachedSm2;
+}
 
 /**
- * 创建 SM2 椭圆曲线点的 Weierstrass 形式
- * Weierstrass 形式：y² = x³ + ax + b
+ * SM2 椭圆曲线实例（惰性初始化，避免模块 `import` 阶段在用户调用 `setCustomRNG` / `configureRNG` 前触发随机源读取）。
  */
-const sm2Point = weierstrass(sm2CurveConfig, {
-  Fp,
-});
-
-/**
- * SM2 椭圆曲线实例（带签名/验签功能）
- * 使用 @noble/curves 的 ecdsa 包装器
- */
-export const sm2 = ecdsa(sm2Point, sha256, {
-  randomBytes: getRandomBytes,
-});
+export const sm2 = {
+  get Point(): Sm2CurveInstance['Point'] {
+    return getSm2().Point;
+  },
+  keygen: (...args: Parameters<Sm2CurveInstance['keygen']>): ReturnType<Sm2CurveInstance['keygen']> =>
+    getSm2().keygen(...args),
+  getPublicKey: (
+    ...args: Parameters<Sm2CurveInstance['getPublicKey']>
+  ): ReturnType<Sm2CurveInstance['getPublicKey']> => getSm2().getPublicKey(...args),
+  sign: (...args: Parameters<Sm2CurveInstance['sign']>): ReturnType<Sm2CurveInstance['sign']> =>
+    getSm2().sign(...args),
+  verify: (...args: Parameters<Sm2CurveInstance['verify']>): ReturnType<Sm2CurveInstance['verify']> =>
+    getSm2().verify(...args),
+  getSharedSecret: (
+    ...args: Parameters<Sm2CurveInstance['getSharedSecret']>
+  ): ReturnType<Sm2CurveInstance['getSharedSecret']> => getSm2().getSharedSecret(...args),
+};

@@ -58,7 +58,9 @@ impl Derivation {
 
 /// Only the ciphertext is sent to the other party. The secret stays local.
 pub struct KemEncapsulation {
+    /// Derived shared secret key bytes (zeroized on drop).
     pub secret: Zeroizing<Vec<u8>>,
+    /// Encapsulated G1 point (`65` bytes uncompressed or `33` bytes compressed).
     pub ciphertext: Vec<u8>,
 }
 
@@ -73,6 +75,7 @@ impl KemEncapsulation {
         )?))
     }
 
+    /// Parse an ASN.1 DER `SM9KeyPackage` containing both the secret key and G1 point.
     pub fn from_package_der(encoded: &[u8]) -> Result<Self> {
         let mut input = der::Reader::new(encoded);
         let mut seq = der::Reader::new(input.take(0x30)?);
@@ -90,6 +93,7 @@ impl KemEncapsulation {
 }
 
 impl EncMaster {
+    /// Encapsulate a `length`-byte shared secret for raw recipient identity `id`.
     pub fn encapsulate(
         &self,
         id: &[u8],

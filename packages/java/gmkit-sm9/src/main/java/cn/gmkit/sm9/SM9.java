@@ -190,6 +190,11 @@ public final class SM9 {
 
     /**
      * 查询当前后端支持的功能等级。
+     * <p>
+     * 等级 {@code 2} 表示支持选项式 IBE、KEM、密钥交换和内存 PEM 等扩展接口；
+     * 若还需对导入的签名或解密私钥执行 {@link SM9SignKey#matchesIdentity(byte[])}（v2 操作 15）或
+     * {@link SM9EncKey#matchesIdentity(byte[])}（v2 操作 16），选用外部原生库时须使用 {@code 0.12.0} 同版动态库（默认纯 Java 后端直接支持）。
+     *
      * @return 不可用时为 0，旧版为 1，支持扩展接口时为 2
      */
     public static int capabilityLevel() { return SM9Dispatcher.backend().capabilityLevel(); }
@@ -259,11 +264,26 @@ public final class SM9 {
      */
     public static Sm9KemEncapsulation kemEncapsulate(SM9EncMasterKey master, String id,
                                                        int keyLengthBytes, boolean compressed) {
+        return kemEncapsulateForId(master, SM9V2.id(id), keyLengthBytes, compressed);
+    }
+
+    /**
+     * 按原始标识封装密钥。
+     * @param master 加密主公钥
+     * @param identityData 原始标识字节
+     * @param keyLengthBytes 密钥字节数
+     * @param compressed 是否压缩点
+     * @return 需关闭的封装结果
+     * @throws SM9Exception 参数无效、密钥已关闭或密钥封装失败
+     */
+    public static Sm9KemEncapsulation kemEncapsulateForId(SM9EncMasterKey master, byte[] identityData,
+                                                           int keyLengthBytes, boolean compressed) {
         SM9Checks.requireNonNull(master, "master");
+        byte[] id = SM9Checks.requireNonEmpty(identityData, "identityData").clone();
         int flags = SM9V2.length(keyLengthBytes) | (compressed ? 65536 : 0);
         master.readLock().lock();
         try {
-            byte[] data = SM9V2.call(12, master.handleLocked(), flags, SM9V2.id(id), SM9V2.EMPTY);
+            byte[] data = SM9V2.call(12, master.handleLocked(), flags, id, SM9V2.EMPTY);
             int n = compressed ? 33 : 65;
             byte[] secret = null;
             try {
@@ -289,10 +309,25 @@ public final class SM9 {
      */
     public static byte[] kemDecapsulate(SM9EncKey key, byte[] raw, int keyLengthBytes) {
         SM9Checks.requireNonNull(key, "key");
+        return kemDecapsulateForId(key, key.requiredId(), raw, keyLengthBytes);
+    }
+
+    /**
+     * 按指定原始标识解封密文裸点。KEM 本身不提供消息认证；若私钥已绑定标识，则须与传入标识一致。
+     * @param key 接收方加密私钥
+     * @param identityData 非空原始用户标识字节
+     * @param raw 33 或 65 字节裸点，不接受 DER
+     * @param keyLengthBytes 约定的 1 至 1024 字节密钥长度
+     * @return 调用方使用后须清除的密钥
+     * @throws SM9Exception 参数无效、绑定的标识不一致或解封失败
+     */
+    public static byte[] kemDecapsulateForId(SM9EncKey key, byte[] identityData, byte[] raw, int keyLengthBytes) {
+        SM9Checks.requireNonNull(key, "key");
         SM9V2.pointShape(raw);
+        byte[] resolvedId = key.resolveId(identityData);
         key.readLock().lock();
         try {
-            return SM9V2.call(13, key.handleLocked(), SM9V2.length(keyLengthBytes), SM9V2.id(key.getId()), raw);
+            return SM9V2.call(13, key.handleLocked(), SM9V2.length(keyLengthBytes), resolvedId, raw);
         } finally {
             key.readLock().unlock();
         }
@@ -311,10 +346,26 @@ public final class SM9 {
      */
     public static SM9KeyExchange keyExchange(SM9EncKey key, String peerId, boolean initiator,
                                               int keyLengthBytes, boolean confirm, boolean compressed) {
+        return keyExchangeForId(key, SM9V2.id(peerId), initiator, keyLengthBytes, confirm, compressed);
+    }
+
+    /**
+     * 使用二进制标识建立一次协商会话。
+     * @param key 本方用户解密私钥
+     * @param peerIdentityData 对端原始标识
+     * @param initiator 是否为发起方
+     * @param keyLengthBytes 密钥字节数
+     * @param confirm 是否进行密钥确认
+     * @param compressed 是否压缩点
+     * @return 需关闭的协商会话
+     */
+    public static SM9KeyExchange keyExchangeForId(SM9EncKey key, byte[] peerIdentityData, boolean initiator,
+                                                   int keyLengthBytes, boolean confirm, boolean compressed) {
         SM9Checks.requireNonNull(key, "key");
+        byte[] peer = SM9Checks.requireNonEmpty(peerIdentityData, "peerIdentityData").clone();
         key.readLock().lock();
         try {
-            return new SM9KeyExchange(key.handleLocked(), key.getId(), peerId,
+            return new SM9KeyExchange(key.handleLocked(), key.requiredId(), peer,
                 initiator, keyLengthBytes, confirm, compressed);
         } finally {
             key.readLock().unlock();

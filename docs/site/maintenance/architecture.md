@@ -16,9 +16,9 @@ GMKit 在同一仓库维护 TypeScript、Java、Rust、文档和 Studio 应用�
 ```text
 gmkit/
 ├── packages/
-│   ├── ts/                 # npm 包 gmkitx
-│   ├── java/               # Maven 多模块工程
-│   └── rust/               # 独立 SM9 库、原生桥接与 Wasm 适配器
+│   ├── ts/                 # npm 包 gmkitx（含根入口、6 个子路径与 Node ESM 条件入口）
+│   ├── java/               # Maven 多模块工程（gmkit / gmkit-sm9 / gmkit-message / gmkit-bom）
+│   └── rust/               # Rust 工作区（gmkit / gmkit-sm9 / gmkit-asn1 / gmkit-message 与 FFI/Wasm 桥接）
 ├── docs/
 │   ├── site/               # VuePress 全项目文档门户与可执行示例
 │   └── API_STABILITY.md    # 项目级 API 稳定性策略
@@ -58,18 +58,15 @@ docs/site/
 ```text
 packages/ts/
 ├── src/
-│   ├── crypto/
-│   │   ├── sm2/            # 加解密、签名、密钥交换和公钥格式
-│   │   ├── sm3/            # 摘要、HMAC 和增量状态
-│   │   ├── sm4/            # 分组模式与 GCM/CCM
-│   │   ├── zuc/            # ZUC-128、EEA3 和 EIA3
-│   │   └── sha/            # SHA/HMAC 适配
-│   ├── core/               # 编码、随机源和 ASN.1 工具
+│   ├── crypto/             # SM2、SM3、SM4、ZUC、SHA-2/3、AEAD、KDF、PQC 与 Hybrid 实现
+│   ├── core/               # 编解码、随机源、ASN.1 与宿主原生后端路由（无依赖分层）
+│   ├── subpaths/           # gmkitx/gm 子路径聚合
+│   ├── node-entries/       # Node 18+ ESM 条件入口（预注册局部 node:crypto）
 │   ├── types/              # 公共常量与类型
-│   └── index.ts            # 唯一包入口
+│   └── index.ts            # 根聚合入口
 ├── test/                   # 单测、标准向量、负向和互操作测试
 ├── bench/                  # Vitest benchmark 场景
-└── dist/                   # ESM、CJS、IIFE 和类型声明
+└── dist/                   # 浏览器 ESM、Node ESM、CJS、IIFE 和 .d.ts / .d.cts 类型声明
 ```
 
 ### 依赖方向
@@ -104,19 +101,21 @@ flowchart LR
 
 | 模块 | 发布边界 |
 |:--|:--|
-| `gmkit` | SM2、SM3、SM4、ZUC 和组合工具的 Java 主包 |
-| `gmkit-bom` | Maven 依赖版本对齐 |
+| `gmkit` | SM2、SM3、SM4、ZUC、现代 AEAD/哈希/KDF、PQC 和混合加密的 Java 主包 |
+| `gmkit-bom` | Maven 依赖版本对齐（覆盖 `gmkit`、`gmkit-sm9`、`gmkit-message`） |
 | `gmkit-sm9` | Java 8+ 的独立 SM9 API 与协议实现。依赖 BC 1.87，标准包不附带动态库 |
-| `gmkit-benchmarks` | JMH 基准，不是业务运行时依赖 |
+| `gmkit-message` | Java 8+ 的 `GB/T 35275-2026`（SM2）与 `GB/T 47471-2026`（SM9）国标消息模块 |
+| `gmkit-benchmarks` | JMH 基准，不是业务运行时依赖，不参与 Maven Central 发布 |
 
-主包与 SM9 独立包都依赖 `org.bouncycastle:bcprov-jdk18on:1.87`。Java 8 根类提供基础实现。JDK 9+ 可按类加载对应的多版本实现。标准 SM9 后端在 JVM 内使用 BC 的群运算、配对和 SM3、SM4 等原语。协议与密钥生命周期由 GMKit 管理，应用无需配置原生访问。
+主包、SM9 独立包与消息包都依赖 `org.bouncycastle:bcprov-jdk18on:1.87`。Java 8 根类提供基础实现。JDK 9+ 可按类加载对应的多版本实现。标准 SM9 后端在 JVM 内使用 BC 的群运算、配对和 SM3、SM4 等原语。协议与密钥生命周期由 GMKit 管理，应用无需配置原生访问。
 
 ## Rust 与可选桥接
 
-`packages/rust/gmkit-sm9` 自行维护 SM9 数学、编码和协议逻辑，可独立编译测试。Rust 工作区尚未对外发布。两个适配器分别使用该库。
+`packages/rust` 工作区维护独立的 `gmkit`、`gmkit-sm9`、`gmkit-asn1` 与 `gmkit-message` 库，可独立编译测试，尚未对外发布到 crates.io。各桥接与 Wasm 产物的职责边界分开：
 
-- `gmkit-sm9-ffi` 提供可选的 JNI 和 FFM 动态库。选择这条部署路径时，应用需提供适配目标 JVM 架构的动态库，或使用自行构建的原生包。
-- `gmkit-sm9-wasm` 目前只支持公开 KEM 点与 DER 之间的转换，没有对外发布 TypeScript SM9 包。
+- `gmkit-sm9-ffi`（`gmkitsm9`）提供可选的 Java SM9 JNI 和 FFM 动态库（含 v2 操作 15/16 导入私钥身份核验）。选择该部署路径时需提供同版本目标架构动态库。
+- `gmkit-sm9-wasm` 轻量 Wasm 仅提供公开 KEM 密文点与 DER 之间的转换。
+- `gmkit-ffi` 配合 `gmkit.mjs` 提供通用 C ABI 与浏览器/Node Wasm 一次性调用（覆盖国密原语及单签/单接收者写入范围的国标消息接口），没有对外发布 `gmkitx/sm9` npm 子路径。
 
 Java 与 Rust 通过 `vectors/sm9.json` 和跨进程互通测试核对 SM9 行为。原生桥接和 Wasm 都不进入 Maven 标准 JAR 的运行时依赖。
 
@@ -161,7 +160,7 @@ Java 和 TypeScript 不共享源码，也不承诺类名、参数对象或 ABI �
 
 ## 构建产物
 
-TypeScript 发布 ESM、CommonJS、浏览器 IIFE 和 `.d.ts`。Java 通过 Maven Central 发布 parent、BOM、主 JAR 和 `gmkit-sm9` 标准 JAR。文档站、Studio 与可选原生构建分别维护。
+TypeScript 发布浏览器 ESM、Node ESM 条件入口、CommonJS、浏览器 IIFE 和 `.d.ts` / `.d.cts`（含根入口与 6 个公开子路径）。Java 通过 Maven Central 发布 parent、BOM、主 JAR、`gmkit-sm9` 标准 JAR 与 `gmkit-message` JAR。文档站、Studio 与可选原生构建分别维护。
 
 - [公共 API 覆盖数据](/api/public-api)
 - [共享互操作向量](/standards/interop-vectors)

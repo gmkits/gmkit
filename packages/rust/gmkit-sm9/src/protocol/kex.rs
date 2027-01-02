@@ -36,6 +36,7 @@ pub struct KexSession {
 }
 
 impl KexSession {
+    /// Start a single-use SM9 key-exchange session for `own_id` and `peer_id`.
     pub fn new(
         user: &EncUser,
         own_id: &[u8],
@@ -88,9 +89,11 @@ impl KexSession {
         })
     }
 
+    /// Return the local ephemeral G1 point in 65-byte uncompressed form.
     pub fn public(&self) -> Result<Vec<u8>> {
         self.encode(false)
     }
+    /// Return the local ephemeral G1 point in 33-byte compressed form.
     pub fn public_compressed(&self) -> Result<Vec<u8>> {
         self.encode(true)
     }
@@ -191,6 +194,7 @@ impl KexSession {
         Ok(response.to_vec())
     }
 
+    /// Retrieve the agreed session key once exchange (and optional confirmation) has completed.
     pub fn key(&self) -> Result<Zeroizing<Vec<u8>>> {
         match &self.state {
             State::Ready(k) => Ok(k.clone()),

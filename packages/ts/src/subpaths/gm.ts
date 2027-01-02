@@ -24,6 +24,11 @@ export const sm2 = {
 /** SM3 密码杂凑模块。 */
 export const sm3 = {
   ...sm3Functions,
+  /**
+   * 已弃用，0.12.0 仍可用。请改用 `sm3.digest` 或具名导出 {@link sm3Digest}。
+   * @deprecated 最迟见于 `ts-v0.10.1`，实际移除版本尚未发布。
+   */
+  sm3Digest: sm3Functions.sm3Digest,
   SM3: SM3Class,
 };
 
