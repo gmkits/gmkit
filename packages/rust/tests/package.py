@@ -3,9 +3,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
+allow_dirty = ("--allow-dirty",) if "--allow-dirty" in sys.argv[1:] else ()
 
 
 def cargo(*args, cwd=root):
@@ -32,7 +34,7 @@ for name in names:
     args = []
     for dep in dependencies:
         args.extend(["--config", f"patch.crates-io.{dep}.path=" + json.dumps(str(root / dep))])
-    cargo("package", "--locked", "-p", name, *args)
+    cargo("package", "--locked", *allow_dirty, "-p", name, *args)
 
 with tempfile.TemporaryDirectory(prefix="gmkit-packages-") as temp:
     app = Path(temp)
@@ -74,6 +76,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     # same-version build even when new API methods have been packaged.
     os.environ["CARGO_TARGET_DIR"] = str(app / "target")
     cargo("run", "--release", cwd=app)
+    cargo("test", "--release", cwd=app / packages["gmkit-sm9"])
+    cargo("test", "--release", cwd=app / packages["gmkit-asn1"])
     cargo("test", "--release", cwd=app / kit)
     cargo("test", "--release", cwd=app / message)
     print("Packaged Rust consumer passed hybrid, KEM, messages and standalone tests")

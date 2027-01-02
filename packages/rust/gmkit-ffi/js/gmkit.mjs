@@ -75,8 +75,27 @@ const messageMethods = {
 const errors = ['invalid input', 'authentication failed', 'buffer too small',
   'secure randomness unavailable', 'internal error'];
 // Node Buffers and Uint8Array subclasses may shadow the byteLength property.
-const byteLength = Object.getOwnPropertyDescriptor(
-  Object.getPrototypeOf(Uint8Array.prototype), 'byteLength').get;
+// Intrinsic %TypedArray%.prototype getters also validate cross-realm (vm / iframe)
+// Uint8Array internal slots without trusting forgeable prototype properties.
+const typedArrayProto = Object.getPrototypeOf(Uint8Array.prototype);
+const byteLength = Object.getOwnPropertyDescriptor(typedArrayProto, 'byteLength').get;
+const typedArrayTag = Object.getOwnPropertyDescriptor(typedArrayProto, Symbol.toStringTag).get;
+
+function isUint8Array(value) {
+  return ArrayBuffer.isView(value) && typedArrayTag.call(value) === 'Uint8Array';
+}
+
+function isWasmModule(source) {
+  if (source instanceof WebAssembly.Module) return true;
+  if (typeof source !== 'object' || source === null || ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
+    return false;
+  }
+  try {
+    return Array.isArray(WebAssembly.Module.exports(source));
+  } catch {
+    return false;
+  }
+}
 
 export class GmkitError extends Error {
   constructor(method, code) {
@@ -95,7 +114,7 @@ export class GmkitError extends Error {
  * operations requiring randomness. Use only a trusted Web Crypto provider.
  */
 export async function loadGmkit(source, { crypto = globalThis.crypto } = {}) {
-  const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  const module = isWasmModule(source) ? source : await WebAssembly.compile(source);
   let busy = false;
   function fill_random(ptr, len) {
     if (!busy || !crypto || len <= 0 || len > 65536) return -1;
@@ -146,7 +165,7 @@ export async function loadGmkit(source, { crypto = globalThis.crypto } = {}) {
         let length = 0;
         for (let i = numbers; i < args.length; i++) {
           const data = args[i];
-          if (!(data instanceof Uint8Array) || !ArrayBuffer.isView(data)) {
+          if (!isUint8Array(data)) {
             throw new TypeError('Expected Uint8Array');
           }
           length = byteLength.call(data);

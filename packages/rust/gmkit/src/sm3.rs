@@ -4,6 +4,7 @@ use ::sm3::{Digest, Sm3};
 use hmac::{Hmac, KeyInit, Mac};
 use zeroize::{Zeroize, Zeroizing};
 
+/// SM3 output digest length in bytes (256 bits).
 pub const DIGEST_SIZE: usize = 32;
 /// Maximum number of bytes returned by the SM2/SM9 counter KDF.
 pub const MAX_KDF_BYTES: usize = 16 * 1024 * 1024;
@@ -13,24 +14,29 @@ pub const MAX_KDF_BYTES: usize = 16 * 1024 * 1024;
 pub struct Hasher(Sm3);
 
 impl Hasher {
+    /// Create a new SM3 streaming hash context.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Absorb additional message bytes into the running SM3 state.
     pub fn update(&mut self, data: &[u8]) -> &mut Self {
         self.0.update(data);
         self
     }
 
+    /// Finish hashing and return the 32-byte SM3 digest.
     pub fn finalize(self) -> [u8; DIGEST_SIZE] {
         self.0.finalize().into()
     }
 }
 
+/// Compute the 32-byte SM3 digest of `data` in one shot.
 pub fn digest(data: &[u8]) -> [u8; DIGEST_SIZE] {
     Sm3::digest(data).into()
 }
 
+/// Compute the 32-byte HMAC-SM3 tag for `data` under `key`.
 pub fn hmac(key: &[u8], data: &[u8]) -> Result<[u8; DIGEST_SIZE]> {
     let mut mac = Hmac::<Sm3>::new_from_slice(key).map_err(|_| Error::InvalidKey)?;
     mac.update(data);

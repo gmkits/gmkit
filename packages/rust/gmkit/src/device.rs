@@ -5,22 +5,32 @@
 use std::num::NonZeroUsize;
 use zeroize::Zeroizing;
 
+/// Hardware-only symmetric block cipher family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {
+    /// SM1 128-bit hardware block cipher.
     Sm1,
+    /// SM7 64-bit hardware block cipher.
     Sm7,
 }
 
+/// Block-cipher operation direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
+    /// Encrypt one plaintext block into ciphertext.
     Encrypt,
+    /// Decrypt one ciphertext block into plaintext.
     Decrypt,
 }
 
+/// Failure returned when driving a [`DeviceKey`].
 #[derive(Debug, PartialEq, Eq)]
 pub enum DeviceError<E> {
+    /// Supplied key handle is bound to a different [`Algorithm`].
     WrongAlgorithm,
+    /// Input length does not match the device's exact single-block size.
     InvalidBlockSize,
+    /// Vendor SDK or hardware device returned an error or short write.
     Provider(E),
 }
 
@@ -28,9 +38,13 @@ pub enum DeviceError<E> {
 /// The device reports the exact block size and number of bytes processed.
 /// A short write is an error. Do not retain the borrowed buffers.
 pub trait DeviceKey {
+    /// Vendor SDK error type surfaced through [`DeviceError::Provider`].
     type Error;
+    /// Algorithm implemented by this hardware key handle.
     fn algorithm(&self) -> Algorithm;
+    /// Exact single-block byte size required by this key handle.
     fn block_size(&self) -> NonZeroUsize;
+    /// Transform a single block in the requested [`Direction`], returning bytes written.
     fn process_block(
         &mut self,
         direction: Direction,

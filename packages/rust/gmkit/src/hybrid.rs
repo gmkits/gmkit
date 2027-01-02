@@ -11,10 +11,15 @@ use zeroize::Zeroizing;
 /// Transport these fields separately. No private key or plaintext is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Envelope {
+    /// One-time 16-byte SM4 session key encrypted under the recipient's SM2 public key (`C1C3C2`).
     pub encrypted_key: Vec<u8>,
+    /// SM4 AEAD encrypted payload bytes (without trailing tag).
     pub ciphertext: Vec<u8>,
+    /// Nonce / IV used for SM4-GCM or SM4-CCM encryption.
     pub nonce: Vec<u8>,
+    /// Authentication tag produced by SM4-GCM or SM4-CCM.
     pub tag: Vec<u8>,
+    /// Authenticated symmetric cipher mode (`Mode::Gcm` or `Mode::Ccm`).
     pub mode: Mode,
 }
 

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import {
   AgreementField, GmkitError, MessageAttrs, MessageContent, MessageFamily, MessageKind, loadGmkit,
 } from '../js/gmkit.mjs';
@@ -236,4 +237,19 @@ assert.throws(() => gm.hmacSm3(key, new Uint8Array(gm.capacity)), error(-3));
 assert.throws(() => gm.sm3(new Uint8Array(gm.capacity - 31)), error(-3));
 assert.equal(gm.sm3(new Uint8Array(gm.capacity - 32)).length, 32);
 assert.deepEqual(gm.sm3(abc), hash);
+
+// Cross-realm (vm / iframe) Uint8Array and WebAssembly.Module interoperability.
+const vmAbc = vm.runInNewContext('new Uint8Array([97, 98, 99])');
+const vmU16 = vm.runInNewContext('new Uint16Array([97, 98, 99])');
+const vmClamped = vm.runInNewContext('new Uint8Array([1]).buffer');
+const vmFake = vm.runInNewContext('({ [Symbol.toStringTag]: "Uint8Array", byteLength: 3 })');
+assert.deepEqual(gm.sm3(vmAbc), hash);
+assert.throws(() => gm.sm3(vmU16), TypeError);
+assert.throws(() => gm.sm3(vm.runInNewContext('new Uint8ClampedArray([1, 2, 3])')), TypeError);
+assert.throws(() => gm.sm3(vm.runInNewContext('new DataView(buf)', { buf: vmClamped })), TypeError);
+assert.throws(() => gm.sm3(vmFake), TypeError);
+const vmModule = await vm.runInNewContext('WebAssembly.compile(bytes)', { bytes: wasm });
+assert.equal(vmModule instanceof WebAssembly.Module, false);
+const vmLoaded = await loadGmkit(vmModule);
+assert.deepEqual(vmLoaded.sm3(vmAbc), hash);
 console.log('GMKit browser/Node loader passed');

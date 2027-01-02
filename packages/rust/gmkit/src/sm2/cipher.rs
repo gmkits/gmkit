@@ -10,8 +10,10 @@ use zeroize::Zeroizing;
 /// Ordering of SM2 raw ciphertext components. DER always encodes X, Y, C3, C2.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CipherMode {
+    /// Standard GM/T 0003.4 / GB/T 32918.4 layout `C1 || C3 || C2`.
     #[default]
     C1C3C2,
+    /// Legacy compatibility layout `C1 || C2 || C3`.
     C1C2C3,
 }
 

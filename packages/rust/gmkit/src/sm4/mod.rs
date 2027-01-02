@@ -33,19 +33,27 @@ pub const BLOCK_SIZE: usize = 16;
 /// Supported SM4 modes. CFB uses full-block feedback. CTR uses a big-endian counter.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Mode {
+    /// Electronic Codebook mode (unauthenticated; avoid for multi-block data).
     #[default]
     Ecb,
+    /// Cipher Block Chaining mode with 16-byte IV.
     Cbc,
+    /// Counter stream mode with 16-byte initial counter block.
     Ctr,
+    /// Full-block (128-bit) Cipher Feedback mode with 16-byte IV.
     Cfb,
+    /// Output Feedback stream mode with 16-byte IV.
     Ofb,
+    /// Galois/Counter authenticated encryption mode (12–16 byte nonce).
     Gcm,
+    /// Counter with CBC-MAC authenticated encryption mode (7–13 byte nonce).
     Ccm,
 }
 
 /// Padding applies to ECB and CBC only.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Padding {
+    /// Standard PKCS#7 block padding (1–16 bytes).
     #[default]
     Pkcs7,
     /// Require block-aligned input.
@@ -58,7 +66,9 @@ pub enum Padding {
 /// advance. The tag supplied to decryption never selects the tag length.
 #[derive(Clone, Copy, Default)]
 pub struct Options<'a> {
+    /// Cipher mode of operation.
     pub mode: Mode,
+    /// Block padding rule (used only by [`Mode::Ecb`] and [`Mode::Cbc`]).
     pub padding: Padding,
     /// Empty for ECB, 16 bytes for CBC/CTR/CFB/OFB, 12–16 for GCM or 7–13 for CCM.
     pub iv: &'a [u8],
@@ -92,7 +102,9 @@ impl<'a> Options<'a> {
 /// GMKit Java's SM4CipherResult wire representation. The tag is never appended.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Ciphertext {
+    /// Encrypted payload bytes (excluding any AEAD authentication tag).
     pub ciphertext: Vec<u8>,
+    /// Detached authentication tag for [`Mode::Gcm`] and [`Mode::Ccm`], or `None` for non-AEAD modes.
     pub tag: Option<Vec<u8>>,
 }
 

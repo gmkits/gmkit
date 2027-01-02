@@ -8,7 +8,9 @@ use ::zuc::{
 };
 use subtle::ConstantTimeEq;
 
+/// ZUC-128 key size in bytes (128 bits).
 pub const KEY_SIZE: usize = 16;
+/// ZUC-128 initialization vector size in bytes (128 bits).
 pub const IV_SIZE: usize = 16;
 /// One-shot allocation limit. Do not split messages by reinitializing the same IV.
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -28,6 +30,7 @@ fn check_length(len: usize) -> Result<()> {
     Ok(())
 }
 
+/// Generate `length` bytes of ZUC-128 keystream from a 16-byte `key` and 16-byte `iv`.
 pub fn keystream(key: &[u8], iv: &[u8], length: usize) -> Result<Vec<u8>> {
     check_length(length)?;
     let mut stream = Zuc128Keystream::new(key128(key)?, iv128(iv)?);
@@ -39,12 +42,14 @@ pub fn keystream(key: &[u8], iv: &[u8], length: usize) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Generate `words` 32-bit ZUC-128 keystream words from a 16-byte `key` and 16-byte `iv`.
 pub fn keystream_words(key: &[u8], iv: &[u8], words: usize) -> Result<Vec<u32>> {
     check_length(words.checked_mul(4).ok_or(Error::InvalidLength)?)?;
     let mut stream = Zuc128Keystream::new(key128(key)?, iv128(iv)?);
     Ok((0..words).map(|_| stream.generate()).collect())
 }
 
+/// Encrypt `data` by XORing with the ZUC-128 keystream derived from `key` and `iv`.
 pub fn encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     check_length(data.len())?;
     let (key, iv) = (key128(key)?, iv128(iv)?);
@@ -53,6 +58,7 @@ pub fn encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Decrypt `data` by XORing with the ZUC-128 keystream derived from `key` and `iv`.
 pub fn decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     encrypt(key, iv, data)
 }
@@ -66,6 +72,7 @@ pub struct Radio {
 }
 
 impl Radio {
+    /// Construct validated 3GPP radio parameters (`bearer <= 31`, `direction <= 1`).
     pub fn new(count: u32, bearer: u8, direction: u8) -> Result<Self> {
         if bearer > 31 || direction > 1 {
             return Err(Error::InvalidInput);
@@ -97,6 +104,7 @@ impl Radio {
         Ok(out)
     }
 
+    /// Compute the 4-byte 3GPP 128-EIA3 integrity tag over the leading `bits` of `data`.
     pub fn eia3(self, key: &[u8], data: &[u8], bits: usize) -> Result<[u8; 4]> {
         Ok(Eia3Mac::compute(
             self.count,
@@ -109,6 +117,7 @@ impl Radio {
         .to_be_bytes())
     }
 
+    /// Constant-time verification of a 4-byte 3GPP 128-EIA3 integrity `tag`.
     pub fn verify_eia3(self, key: &[u8], data: &[u8], bits: usize, tag: &[u8]) -> Result<bool> {
         Ok(bool::from(
             self.eia3(key, data, bits)?.as_slice().ct_eq(tag),
