@@ -1,6 +1,8 @@
+import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { getTool, tools } from '@/data/studio-tools';
+import { fetchVerifiedWasmBytes } from '@/services/tools/curl-web-parser';
 import { runStudioTool } from '@/services/tools/runner';
 import type { ToolOutputField, ToolRunResult, ToolValues } from '@/services/tools/types';
 import { formatJsonTextForTest } from '@/workers/json.worker';
@@ -169,5 +171,273 @@ describe('studio tool runners', () => {
 
     const decodedBrace = await run('unicode', '解码', '\\u{1f60a}');
     expect(field(decodedBrace, 'text').value).toBe('😊');
+  });
+
+  it('ST-01: removes unsupported CRC32 HMAC tab, computes real RFC 2202 HMAC-MD5, and honors HMAC algorithm selector', async () => {
+    expect(tool('crc32').tabs.map((t) => t.key)).toEqual(['摘要']);
+    const crcHmac = await run('crc32', 'HMAC', 'abc');
+    expect(crcHmac.status).toBe('error');
+
+    const md5Hmac = await run('md5', 'HMAC', 'what do ya want for nothing?', {
+      key: 'Jefe',
+      outputEncoding: 'Hex',
+      case: 'Lower',
+    });
+    expect(md5Hmac.status).toBe('success');
+    expect(field(md5Hmac, 'digest').value).toBe('750c783e6ab0b503eaa86e310a5db738');
+
+    const hmacMd5ViaSelector = await run('hmac', 'HMAC', 'what do ya want for nothing?', {
+      algorithm: 'MD5',
+      key: 'Jefe',
+      outputEncoding: 'Hex',
+      case: 'Lower',
+    });
+    expect(field(hmacMd5ViaSelector, 'digest').value).toBe('750c783e6ab0b503eaa86e310a5db738');
+
+    const hmacSm3 = await run('hmac', 'HMAC', 'abc', {
+      algorithm: 'SM3',
+      key: 'key',
+      outputEncoding: 'Hex',
+      case: 'Lower',
+    });
+    expect(field(hmacSm3, 'digest').value).toBe('28e63256e7c5a087b1f073265dc53092163f7b82729735d06f28f10af9d52393');
+  });
+
+  it('ST-04: aligns keycert tabs with real implementations, round-trips RSA JWK <-> PEM, and emits OpenSSH keys', async () => {
+    expect(tool('keygen').tabs.map((t) => t.key)).toEqual(['生成']);
+    expect(tool('cert').tabs.map((t) => t.key)).toEqual(['解析']);
+    expect(tool('csr').tabs.map((t) => t.key)).toEqual(['生成', '解析']);
+    expect(tool('pemder').tabs.map((t) => t.key)).toEqual(['PEM 转 DER', 'DER 转 PEM']);
+    expect(tool('jwk').tabs.map((t) => t.key)).toEqual(['解析', 'JWK 转 PEM', 'PEM 转 JWK']);
+    expect(tool('sshkey').tabs.map((t) => t.key)).toEqual(['生成']);
+    expect(tool('pfx').tabs.map((t) => t.key)).toEqual(['解析']);
+
+    const csrWithSampleCn = await run('csr', '生成', 'studio.gmkit.cn');
+    expect(csrWithSampleCn.status).toBe('success');
+    const parsedCsr = await run('csr', '解析', field(csrWithSampleCn, 'csrPem').value);
+    expect(field(parsedCsr, 'subject').value).toContain('studio.gmkit.cn');
+
+    const sampleJwk = tool('jwk').sample;
+    const jwkParsed = await run('jwk', '解析', sampleJwk);
+    expect(jwkParsed.status).toBe('success');
+    expect(field(jwkParsed, 'summary').value).toContain('"kty": "RSA"');
+
+    const jwkToPem = await run('jwk', 'JWK 转 PEM', sampleJwk);
+    expect(jwkToPem.status).toBe('success');
+    const pem = field(jwkToPem, 'publicKeyPem').value;
+    expect(pem).toContain('-----BEGIN PUBLIC KEY-----');
+
+    const pemToJwk = await run('jwk', 'PEM 转 JWK', pem);
+    expect(pemToJwk.status).toBe('success');
+    expect(JSON.parse(field(pemToJwk, 'publicJwk').value)).toEqual(JSON.parse(sampleJwk));
+
+    const ssh = await run('sshkey', '生成', '');
+    expect(ssh.status).toBe('success');
+    expect(field(ssh, 'opensshPublicKey').value).toMatch(/^ssh-rsa AAAA/);
+    expect(field(ssh, 'privateKeyPem').secret).toBe(true);
+  });
+
+  it('ST-03: converts cURL commands across Fetch, Axios, Java, and JSON via bundled web-tree-sitter Wasm', async () => {
+    const sampleCurl = tool('curl').sample;
+
+    const fetchRes = await run('curl', '转换', sampleCurl, { target: 'Fetch' });
+    expect(fetchRes.status).toBe('success');
+    expect(field(fetchRes, 'fetch').value).toContain('fetch(');
+
+    const axiosRes = await run('curl', '转换', sampleCurl, { target: 'Axios' });
+    expect(axiosRes.status).toBe('success');
+    expect(field(axiosRes, 'axios').value).toContain('axios');
+
+    const javaRes = await run('curl', '转换', sampleCurl, { target: 'Java' });
+    expect(javaRes.status).toBe('success');
+    expect(field(javaRes, 'java').value).toContain('HttpClient');
+
+    const jsonRes = await run('curl', '转换', sampleCurl, { target: 'JSON' });
+    expect(jsonRes.status).toBe('success');
+    expect(JSON.parse(field(jsonRes, 'json').value)).toMatchObject({
+      url: 'https://api.example.com',
+      method: 'post',
+    });
+
+    await expect(
+      fetchVerifiedWasmBytes('/missing.wasm', async () => new Response('Not Found', { status: 404 })),
+    ).rejects.toThrow(/HTTP 404/);
+    await expect(
+      fetchVerifiedWasmBytes('/spa-fallback.wasm', async () => new Response('<!doctype html><html></html>', { status: 200 })),
+    ).rejects.toThrow(/不是有效的 WebAssembly 二进制/);
+  });
+
+  it('hashes raw JSON strings and "null" verbatim and always uses explicit sidebar HMAC keys', async () => {
+    const msg = '{"key":"fake","message":"item","quantity":3}';
+    const hmacA = await run('hmac', 'HMAC', msg, { key: 'sidebarA', algorithm: 'SHA-256' });
+    const hmacB = await run('hmac', 'HMAC', msg, { key: 'sidebarB', algorithm: 'SHA-256' });
+    const shaWhole = await run('sha256', '摘要', msg);
+    const shaNull = await run('sha256', '摘要', 'null');
+
+    expect(hmacA.status).toBe('success');
+    expect(hmacB.status).toBe('success');
+    expect(hmacA.output).not.toBe(hmacB.output);
+    expect(hmacA.output).toBe(createHmac('sha256', 'sidebarA').update(msg).digest('hex'));
+    expect(hmacB.output).toBe(createHmac('sha256', 'sidebarB').update(msg).digest('hex'));
+    expect(shaWhole.status).toBe('success');
+    expect(shaWhole.output).toBe(createHash('sha256').update(msg).digest('hex'));
+    expect(shaNull.status).toBe('success');
+    expect(shaNull.output).toBe(createHash('sha256').update('null').digest('hex'));
+  });
+
+  it('matches each key container to its own PEM label in both directions and round-trips via Node', async () => {
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const ec = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const options = tool('pemder').options.find((option) => option.key === 'pemLabel')?.options;
+    const cases = [
+      [rsa.privateKey, 'pkcs8', 'PRIVATE KEY'],
+      [rsa.privateKey, 'pkcs1', 'RSA PRIVATE KEY'],
+      [ec.privateKey, 'sec1', 'EC PRIVATE KEY'],
+      [ec.privateKey, 'pkcs8', 'PRIVATE KEY'],
+      [rsa.publicKey, 'spki', 'PUBLIC KEY'],
+      [rsa.publicKey, 'pkcs1', 'RSA PUBLIC KEY'],
+    ] as const;
+    for (const [key, type, label] of cases) {
+      expect(options).toContain(label);
+      const der = key.export({ format: 'der', type });
+      const pem = await run('pemder', 'DER 转 PEM', der.toString('hex'), { pemLabel: label });
+      expect(pem.status).toBe('success');
+      expect(field(pem, 'pem').secret).toBe(key.type === 'private');
+      const imported = key.type === 'private' ? createPrivateKey(pem.output) : createPublicKey(pem.output);
+      expect(imported.equals(key)).toBe(true);
+      const back = await run('pemder', 'PEM 转 DER', pem.output);
+      expect(back.output).toBe(der.toString('base64'));
+
+      for (const wrong of new Set(cases.map((entry) => entry[2]))) {
+        if (wrong === label) continue;
+        const wrapped = await run('pemder', 'DER 转 PEM', back.output, { pemLabel: wrong });
+        expect(wrapped.status).toBe('error');
+        expect(wrapped.output).toBe('');
+        const mislabeled = await run('pemder', 'PEM 转 DER', pem.output.replaceAll(label, wrong));
+        expect(mislabeled.status).toBe('error');
+        expect(mislabeled.output).toBe('');
+      }
+    }
+    const pem = rsa.publicKey.export({ format: 'pem', type: 'spki' }).toString();
+    expect((await run('pemder', 'PEM 转 DER', pem + pem)).status).toBe('error');
+  });
+
+  it('marks private PEM/DER and oct JWK outputs as secret, rejects incomplete RSA private JWKs, and honors CSR input domain with default UI options', async () => {
+    const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const privPem = pair.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+    const pubPem = pair.publicKey.export({ format: 'pem', type: 'spki' }).toString();
+    const privJwk = pair.privateKey.export({ format: 'jwk' });
+
+    const privToDer = await run('pemder', 'PEM 转 DER', privPem);
+    expect(privToDer.status).toBe('success');
+    expect(field(privToDer, 'derBase64').secret).toBe(true);
+    expect(field(privToDer, 'derHex').secret).toBe(true);
+
+    // Default CERTIFICATE label must reject PKCS#8 private key DER
+    const privAsDefaultCert = await run('pemder', 'DER 转 PEM', privToDer.output);
+    expect(privAsDefaultCert.status).toBe('error');
+    expect(privAsDefaultCert.detail).toContain('私钥');
+
+    // Disguised PEM header wrapping PKCS#8 private key DER must be rejected
+    const disguisedCertPem = privPem.replace(/PRIVATE KEY/g, 'CERTIFICATE');
+    const disguisedRes = await run('pemder', 'PEM 转 DER', disguisedCertPem);
+    expect(disguisedRes.status).toBe('error');
+
+    // RSA PKCS#1 private key, EC SEC1 private key, Encrypted PKCS#8 private key
+    const rsaPkcs1Pem = pair.privateKey.export({ format: 'pem', type: 'pkcs1' }).toString();
+    const rsaPkcs1Der = await run('pemder', 'PEM 转 DER', rsaPkcs1Pem);
+    expect(rsaPkcs1Der.status).toBe('success');
+    expect(field(rsaPkcs1Der, 'derBase64').secret).toBe(true);
+    expect((await run('pemder', 'DER 转 PEM', rsaPkcs1Der.output, { pemLabel: 'CERTIFICATE' })).status).toBe('error');
+    const rsaPkcs1Back = await run('pemder', 'DER 转 PEM', rsaPkcs1Der.output, { pemLabel: 'RSA PRIVATE KEY' });
+    expect(rsaPkcs1Back.status).toBe('success');
+    expect(field(rsaPkcs1Back, 'pem').secret).toBe(true);
+
+    const ecPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const ecSec1Pem = ecPair.privateKey.export({ format: 'pem', type: 'sec1' }).toString();
+    const ecSec1Der = await run('pemder', 'PEM 转 DER', ecSec1Pem);
+    expect(ecSec1Der.status).toBe('success');
+    expect(field(ecSec1Der, 'derBase64').secret).toBe(true);
+    expect((await run('pemder', 'DER 转 PEM', ecSec1Der.output)).status).toBe('error');
+    const ecSec1Back = await run('pemder', 'DER 转 PEM', ecSec1Der.output, { pemLabel: 'EC PRIVATE KEY' });
+    expect(ecSec1Back.status).toBe('success');
+    expect(field(ecSec1Back, 'pem').secret).toBe(true);
+
+    const encPkcs8Pem = pair.privateKey.export({
+      format: 'pem',
+      type: 'pkcs8',
+      cipher: 'aes-256-cbc',
+      passphrase: 'studio-ephemeral-test',
+    }).toString();
+    const encPkcs8Der = await run('pemder', 'PEM 转 DER', encPkcs8Pem);
+    expect(encPkcs8Der.status).toBe('success');
+    expect(field(encPkcs8Der, 'derBase64').secret).toBe(true);
+    expect((await run('pemder', 'DER 转 PEM', encPkcs8Der.output, { pemLabel: 'CERTIFICATE' })).status).toBe('error');
+    expect((await run('pemder', 'DER 转 PEM', encPkcs8Der.output, { pemLabel: 'PRIVATE KEY' })).status).toBe('error');
+    const encPkcs8Back = await run('pemder', 'DER 转 PEM', encPkcs8Der.output, { pemLabel: 'ENCRYPTED PRIVATE KEY' });
+    expect(encPkcs8Back.status).toBe('success');
+    expect(field(encPkcs8Back, 'pem').secret).toBe(true);
+    expect(createPrivateKey({ key: encPkcs8Back.output, passphrase: 'studio-ephemeral-test' }).equals(pair.privateKey)).toBe(true);
+
+    const pubToDer = await run('pemder', 'PEM 转 DER', pubPem);
+    expect(pubToDer.status).toBe('success');
+    expect(Boolean(field(pubToDer, 'derBase64').secret)).toBe(false);
+    expect(Boolean(field(pubToDer, 'derHex').secret)).toBe(false);
+    expect((await run('pemder', 'DER 转 PEM', pubToDer.output, { pemLabel: 'CERTIFICATE' })).status).toBe('error');
+    const derToPubPem = await run('pemder', 'DER 转 PEM', pubToDer.output, { pemLabel: 'PUBLIC KEY' });
+    expect(derToPubPem.status).toBe('success');
+    expect(Boolean(field(derToPubPem, 'pem').secret)).toBe(false);
+
+    // Real ephemeral X.509 certificate round-trip and wrong-label rejection
+    const forgeMod = await import('node-forge');
+    const forge = forgeMod.default;
+    const certKeys = forge.pki.rsa.generateKeyPair({ bits: 2048, workers: 0 });
+    const x509 = forge.pki.createCertificate();
+    x509.publicKey = certKeys.publicKey;
+    x509.serialNumber = '01';
+    x509.validity.notBefore = new Date('2026-01-01T00:00:00Z');
+    x509.validity.notAfter = new Date('2027-01-01T00:00:00Z');
+    x509.setSubject([{ name: 'commonName', value: 'ephemeral.gmkit.local' }]);
+    x509.setIssuer([{ name: 'commonName', value: 'ephemeral.gmkit.local' }]);
+    x509.sign(certKeys.privateKey, forge.md.sha256.create());
+    const certPem = forge.pki.certificateToPem(x509);
+    const certDer = await run('pemder', 'PEM 转 DER', certPem);
+    expect(certDer.status).toBe('success');
+    expect(Boolean(field(certDer, 'derBase64').secret)).toBe(false);
+    const certBack = await run('pemder', 'DER 转 PEM', certDer.output);
+    expect(certBack.status).toBe('success');
+    expect(Boolean(field(certBack, 'pem').secret)).toBe(false);
+    expect((await run('pemder', 'DER 转 PEM', certDer.output, { pemLabel: 'PUBLIC KEY' })).status).toBe('error');
+
+    // Unrecognized ASN.1 sequence and non-DER random bytes must be rejected
+    expect((await run('pemder', 'DER 转 PEM', '3003020101')).status).toBe('error');
+    expect((await run('pemder', 'DER 转 PEM', 'deadbeef')).status).toBe('error');
+
+    const derToPrivPem = await run('pemder', 'DER 转 PEM', privToDer.output, { pemLabel: 'PRIVATE KEY' });
+    expect(derToPrivPem.status).toBe('success');
+    expect(field(derToPrivPem, 'pem').secret).toBe(true);
+
+    const octParsed = await run('jwk', '解析', JSON.stringify({ kty: 'oct', k: Buffer.alloc(32, 1).toString('base64url') }));
+    expect(octParsed.status).toBe('success');
+    expect(field(octParsed, 'jwk').secret).toBe(true);
+
+    const incompleteRsaPriv = await run('jwk', 'JWK 转 PEM', JSON.stringify({
+      kty: 'RSA',
+      n: privJwk.n,
+      e: privJwk.e,
+      d: privJwk.d,
+    }));
+    expect(incompleteRsaPriv.status).toBe('error');
+    expect(incompleteRsaPriv.detail).toContain('d、p、q');
+
+    const csrUiDefaults = Object.fromEntries(tool('csr').options.map((option) => [option.key, option.defaultValue]));
+    const csrFromInput = await run('csr', '生成', 'studio.gmkit.cn', csrUiDefaults);
+    expect(csrFromInput.status).toBe('success');
+    const parsedFromInput = await run('csr', '解析', field(csrFromInput, 'csrPem').value);
+    expect(field(parsedFromInput, 'subject').value).toContain('studio.gmkit.cn');
+
+    const csrFromExplicitOption = await run('csr', '生成', 'studio.gmkit.cn', { commonName: 'override.gmkit.cn' });
+    const parsedFromOption = await run('csr', '解析', field(csrFromExplicitOption, 'csrPem').value);
+    expect(field(parsedFromOption, 'subject').value).toContain('override.gmkit.cn');
   });
 });

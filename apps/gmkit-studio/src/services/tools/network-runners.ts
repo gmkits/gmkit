@@ -81,10 +81,15 @@ async function runIpInfo(request: ToolRunRequest): Promise<ToolRunResult> {
 }
 
 async function runCurl(request: ToolRunRequest): Promise<ToolRunResult> {
-  const { toJava, toJavaScript, toNodeAxios } = await import('curlconverter');
+  const [{ ensureCurlBashParser }, { toJava, toJavaScript, toJsonString, toNodeAxios }] = await Promise.all([
+    import('./curl-web-parser'),
+    import('curlconverter'),
+  ]);
+  await ensureCurlBashParser();
   const target = textValue(request.options, 'target', 'Fetch');
   if (target === 'Axios') return okFields([outputField('axios', 'Axios 代码', toNodeAxios(request.input), 'code', { primary: true })], 'cURL 转 Axios 完成');
   if (target === 'Java') return okFields([outputField('java', 'Java 代码', toJava(request.input), 'code', { primary: true })], 'cURL 转 Java 完成');
+  if (target === 'JSON') return okFields([outputField('json', '请求 JSON', JSON.parse(toJsonString(request.input)), 'json', { primary: true })], 'cURL 转 JSON 完成');
   return okFields([outputField('fetch', 'Fetch 代码', toJavaScript(request.input), 'code', { primary: true })], 'cURL 转 Fetch 完成');
 }
 

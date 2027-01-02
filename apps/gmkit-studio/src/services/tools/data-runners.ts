@@ -1,4 +1,3 @@
-import { faker } from '@faker-js/faker';
 import Ajv from 'ajv';
 import { JSONPath } from 'jsonpath-plus';
 import { jsonrepair } from 'jsonrepair';
@@ -90,7 +89,8 @@ function runRandom(request: ToolRunRequest): ToolRunResult {
   );
 }
 
-function runMock(request: ToolRunRequest): ToolRunResult {
+async function runMock(request: ToolRunRequest): Promise<ToolRunResult> {
+  const { fakerEN: faker } = await import('@faker-js/faker');
   const count = Number(textValue(request.options, 'count', '5')) || 5;
   const rows = Array.from({ length: count }, () => ({
     id: faker.string.uuid(),

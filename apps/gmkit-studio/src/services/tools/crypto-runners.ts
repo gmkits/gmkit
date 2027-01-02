@@ -409,27 +409,35 @@ async function runPbkdf2(request: ToolRunRequest): Promise<ToolRunResult> {
 async function runDigest(request: ToolRunRequest): Promise<ToolRunResult> {
   const outputEncoding = textValue(request.options, 'outputEncoding', 'Hex');
   const upper = textValue(request.options, 'case', 'Lower') === 'Upper';
-  const payload = jsonInput<JsonRecord>(request.input, { message: request.input });
-  const message = String(payload.message ?? request.input);
-  const key = String(payload.key ?? textValue(request.options, 'key', 'gmkit-secret'));
+  const message = request.input;
+  const key = textValue(request.options, 'key', 'gmkit-secret');
   let digest = '';
 
   if (request.tool.id === 'bcrypt') {
     if (request.tab === '校验') {
-      const hash = textValue(request.options, 'compare') || String(payload.hash ?? '');
+      const hash = textValue(request.options, 'compare').trim();
+      if (!hash) {
+        throw new Error('请在选项“校验值”中填入待比对的 bcrypt 哈希');
+      }
       return okFields([outputField('valid', '校验结果', String(await bcrypt.compare(message, hash)), 'boolean', { primary: true })], 'bcrypt 校验完成');
     }
     return okFields([outputField('hash', 'bcrypt Hash', await bcrypt.hash(message, Number(textValue(request.options, 'cost', '12'))), 'secret', { primary: true, secret: true })], 'bcrypt 生成完成');
   }
 
   if (request.tool.id === 'crc32') {
+    if (request.tab === 'HMAC') {
+      throw new Error('CRC32 为循环冗余校验算法，不支持 HMAC 模式。');
+    }
     digest = (crc32String(message) >>> 0).toString(16).padStart(8, '0');
+  } else if (request.tab === 'HMAC' || request.tool.id === 'hmac') {
+    const hmacAlgo = request.tool.id === 'hmac'
+      ? normalizeHmacAlgorithm(textValue(request.options, 'algorithm', 'SM3'))
+      : request.tool.id;
+    digest = hmacDigest(hmacAlgo, key, message);
   } else if (request.tool.id === 'md5') {
     const md = forge.md.md5.create();
     md.update(message, 'utf8');
     digest = md.digest().toHex();
-  } else if (request.tab === 'HMAC' || request.tool.id === 'hmac') {
-    digest = hmacDigest(request.tool.id, key, message);
   } else {
     digest = plainDigest(request.tool.id, message);
   }
@@ -449,17 +457,26 @@ function plainDigest(id: string, message: string): string {
   return sha256(message);
 }
 
+function normalizeHmacAlgorithm(value: string): string {
+  const normalized = value.trim().toUpperCase();
+  if (normalized === 'SM3') return 'sm3';
+  if (normalized === 'SHA-512' || normalized === 'SHA512') return 'sha512';
+  if (normalized === 'SHA-384' || normalized === 'SHA384') return 'sha384';
+  if (normalized === 'SHA-1' || normalized === 'SHA1') return 'sha1';
+  if (normalized === 'MD5') return 'md5';
+  return 'sha256';
+}
+
 function hmacDigest(id: string, key: string, message: string): string {
   if (id === 'sm3') return sm3Hmac(key, message);
   if (id === 'sha512') return hmacSha512(key, message);
-  if (id === 'sha1') {
+  if (id === 'sha384') return hmacSha384(key, message);
+  if (id === 'sha1' || id === 'md5') {
     const hmac = forge.hmac.create();
-    hmac.start('sha1', bytesToForgeBinary(stringToBytes(key)));
+    hmac.start(id, bytesToForgeBinary(stringToBytes(key)));
     hmac.update(bytesToForgeBinary(stringToBytes(message)));
     return hmac.digest().toHex();
   }
-  if (id === 'hmac') return hmacSha256(key, message);
-  if (id === 'sha384') return hmacSha384(key, message);
   return hmacSha256(key, message);
 }
 

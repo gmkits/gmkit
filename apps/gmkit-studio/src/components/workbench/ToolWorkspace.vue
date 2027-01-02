@@ -30,11 +30,11 @@
           <div class="editor-grid">
             <label class="field" :class="{ wide: outputFields.length > 0 }">
               <span>{{ tool.inputLabel ?? '输入' }}</span>
-              <textarea v-model="input" spellcheck="false" placeholder="输入内容" />
+              <textarea v-model="input" spellcheck="false" placeholder="输入内容" @input="invalidateResult" />
             </label>
             <label v-if="outputFields.length === 0" class="field">
               <span>{{ tool.outputLabel ?? '输出' }}</span>
-              <textarea v-model="output" spellcheck="false" placeholder="输出结果" />
+              <textarea v-model="output" spellcheck="false" placeholder="输出结果" @input="editOutput" />
             </label>
             <div v-else class="field-output">
               <div class="field-output-head">
@@ -139,33 +139,38 @@ const visibleSecrets = ref<Record<string, boolean>>({});
 let activeRunToken = 0;
 
 const visibleOptions = computed<ToolOption[]>(() => props.tool.options.filter((option) => !option.tabs || option.tabs.includes(activeTab.value)));
+const primaryField = computed(() => outputFields.value.find((field) => field.primary) ?? outputFields.value[0]);
 
-watch(
-  () => props.tool.id,
-  () => {
-    activeRunToken += 1;
-    activeTab.value = props.tool.tabs[0]?.key ?? '';
-    input.value = '';
-    output.value = '';
-    outputFields.value = [];
-    visibleSecrets.value = {};
-    result.value = '等待执行';
-    resultStatus.value = 'info';
-    optionValues.value = Object.fromEntries(props.tool.options.map((option) => [option.key, option.defaultValue]));
-  },
-  { immediate: true },
-);
-
-watch(activeTab, () => {
+// 手工编辑立即使旧任务失效，执行结果自动回填的选项仍属于当前任务。
+function invalidateResult(): void {
   activeRunToken += 1;
   output.value = '';
   outputFields.value = [];
   visibleSecrets.value = {};
   result.value = '等待执行';
   resultStatus.value = 'info';
-});
+}
+
+function editOutput(): void {
+  activeRunToken += 1;
+  result.value = '已编辑输出';
+  resultStatus.value = 'info';
+}
+
+watch(
+  () => props.tool.id,
+  () => {
+    clear();
+    activeTab.value = props.tool.tabs[0]?.key ?? '';
+    optionValues.value = Object.fromEntries(props.tool.options.map((option) => [option.key, option.defaultValue]));
+  },
+  { immediate: true },
+);
+
+watch(activeTab, invalidateResult, { flush: 'sync' });
 
 function setOption(key: string, value: string | boolean): void {
+  invalidateResult();
   optionValues.value = { ...optionValues.value, [key]: value };
 }
 
@@ -194,21 +199,15 @@ async function run(): Promise<void> {
 }
 
 function fillSample(): void {
-  activeRunToken += 1;
+  invalidateResult();
   input.value = props.tool.sample;
-  outputFields.value = [];
   result.value = '已填入示例';
   resultStatus.value = 'success';
 }
 
 function clear(): void {
-  activeRunToken += 1;
+  invalidateResult();
   input.value = '';
-  output.value = '';
-  outputFields.value = [];
-  visibleSecrets.value = {};
-  result.value = '等待执行';
-  resultStatus.value = 'info';
 }
 
 async function writeClipboard(text: string, successMessage: string): Promise<void> {
@@ -228,7 +227,14 @@ async function writeClipboard(text: string, successMessage: string): Promise<voi
 }
 
 async function copy(): Promise<void> {
-  await writeClipboard(outputFields.value.length ? serializeFields() : output.value || result.value, '已复制');
+  const primary = primaryField.value;
+  if (primary?.secret && !visibleSecrets.value[primary.key]) {
+    result.value = '当前主输出为隐藏敏感字段，请点击该字段卡片上的“复制”或先点击“显示”';
+    resultStatus.value = 'info';
+    return;
+  }
+  const value = primary?.value ?? output.value;
+  if (value) await writeClipboard(value, '已复制');
 }
 
 async function copyField(field: ToolOutputField): Promise<void> {
@@ -240,10 +246,24 @@ async function copyAllFields(): Promise<void> {
 }
 
 function swap(): void {
-  const next = input.value;
-  input.value = output.value;
-  output.value = next;
-  outputFields.value = [];
+  const primary = primaryField.value;
+  if (primary?.secret && !visibleSecrets.value[primary.key]) {
+    result.value = '当前主输出为隐藏敏感字段，请先点击“显示”后再交换';
+    resultStatus.value = 'info';
+    return;
+  }
+  // 私钥、口令等可能只存在于输入中。即使主输出是公钥，也不能把原输入移到可直接复制的普通输出框。
+  const protectInput = props.tool.sensitiveInput || outputFields.value.some((field) => field.secret);
+  const previousInput = input.value;
+  const nextInput = primary?.value ?? output.value;
+  invalidateResult();
+  if (protectInput && !nextInput) return;
+  input.value = nextInput;
+  if (protectInput) {
+    result.value = '主输出已移入输入框，原输入已清除';
+  } else {
+    output.value = previousInput;
+  }
 }
 
 function toggleSecret(key: string): void {
@@ -252,11 +272,23 @@ function toggleSecret(key: string): void {
 
 function maskSecret(value: string): string {
   if (!value) return '';
-  if (value.includes('\n')) return value.split(/\r?\n/).map((line) => (line.startsWith('-----') ? line : '•'.repeat(Math.min(Math.max(line.length, 8), 64)))).join('\n');
-  return `${value.slice(0, 4)}${'•'.repeat(Math.min(Math.max(value.length - 8, 8), 48))}${value.slice(-4)}`;
+  if (value.includes('\n')) {
+    return value
+      .split(/\r?\n/)
+      .map((line) => (line.startsWith('-----') ? line : '•'.repeat(Math.min(Math.max(line.length, 8), 64))))
+      .join('\n');
+  }
+  return '•'.repeat(Math.min(Math.max(value.length, 12), 48));
 }
 
 function serializeFields(): string {
-  return outputFields.value.map((field) => `${field.label}\n${field.value}`).join('\n\n');
+  return outputFields.value
+    .map((field) => {
+      const rendered = field.secret && !visibleSecrets.value[field.key]
+        ? maskSecret(field.value)
+        : field.value;
+      return `${field.label}\n${rendered}`;
+    })
+    .join('\n\n');
 }
 </script>

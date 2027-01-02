@@ -62,7 +62,7 @@ function runHtmlEntity(request: ToolRunRequest): ToolRunResult {
 async function runJwt(request: ToolRunRequest): Promise<ToolRunResult> {
   const secret = textValue(request.options, 'secret', 'gmkit-secret');
   const algorithm = textValue(request.options, 'algorithm', 'HS256') as 'HS256' | 'HS384' | 'HS512';
-  const secretBytes = stringToBytes(secret);
+  const secretBytes = Uint8Array.from(stringToBytes(secret));
   if (request.tab === '解析') {
     const token = request.input.trim();
     return okFields(
