@@ -261,17 +261,39 @@ jobs:
             test "$(sha256sum "$jar" | awk '{print $1}')" = "$expected"
             sha256sum "$jar" "packages/java/$module/target/$module-$version-sources.jar"
           done > "${{ runner.temp }}/audited-jars.sha256"
-      - name: Publish to Maven Central and verify bit-for-bit reproducible JARs
+      - name: Stage signed Maven Central bundle and verify bit-for-bit reproducible JARs
         shell: bash
         env:
-          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
-          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: |
           mvn -f packages/java/pom.xml -B -ntp \
             -Prelease,central-publish \
+            -DskipUpload=true \
+            "-DstagingDirectory=${{ runner.temp }}/central-staging" \
+            "-DoutputDirectory=${{ runner.temp }}/central-publishing" \
             -DskipTests -pl gmkit-bom,gmkit,gmkit-sm9,gmkit-message -am deploy
           sha256sum -c "${{ runner.temp }}/audited-jars.sha256"
+          mkdir -p "${{ runner.temp }}/central-bundle-extracted"
+          (cd "${{ runner.temp }}/central-bundle-extracted" && jar --extract --file "${{ runner.temp }}/central-publishing/central-bundle.zip")
+          node scripts/audit-maven-release.mjs \
+            --repository "${{ runner.temp }}/central-bundle-extracted" \
+            --version "${{ needs.verify-release.outputs.version }}" \
+            --source-commit "$GITHUB_SHA" \
+            --require-signatures
+          version="${{ needs.verify-release.outputs.version }}"
+          for module in gmkit gmkit-sm9 gmkit-message; do
+            cmp "${{ runner.temp }}/central-bundle-extracted/cn/gmkit/$module/$version/$module-$version.jar" "packages/java/$module/target/$module-$version.jar"
+            cmp "${{ runner.temp }}/central-bundle-extracted/cn/gmkit/$module/$version/$module-$version-sources.jar" "packages/java/$module/target/$module-$version-sources.jar"
+          done
+      - name: Publish audited bundle to Maven Central
+        shell: bash
+        env:
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        run: |
+          node scripts/publish-central-bundle.mjs \
+            --bundle "${{ runner.temp }}/central-publishing/central-bundle.zip" \
+            --name "cn.gmkit:gmkit-parent:${{ needs.verify-release.outputs.version }}"
 
   sync-api-snapshot:
     needs:
