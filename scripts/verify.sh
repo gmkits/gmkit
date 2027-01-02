@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# GMKit polyglot monorepo — run full TS + Java + parity verification.
+# GMKit polyglot monorepo — run TS + Java + parity + TS build + Studio verification.
 #
-# Equivalent to `make verify`. Useful for environments without GNU make.
+# Matches `make verify`. Useful for environments without GNU make.
+# For TS tarball consumer/compat checks, run `npm run verify`; for docs and Rust/Wasm,
+# run `npm run docs:verify` and Cargo checks in `packages/rust`.
 #
 # Usage:  ./scripts/verify.sh
 
