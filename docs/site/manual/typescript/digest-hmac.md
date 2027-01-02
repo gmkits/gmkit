@@ -1,6 +1,6 @@
 ---
 title: TypeScript 摘要与 HMAC 使用手册
-description: 使用 gmkitx 0.11.0 完成 SM3、SHA-2、HMAC、固定向量和增量摘要。
+description: 使用 gmkitx 0.12.0 完成 SM3、SHA-2、HMAC、固定向量和增量摘要。
 pageInfo: false
 contributors: false
 editLink: false

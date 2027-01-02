@@ -34,7 +34,7 @@ SM9 位于独立制品，不包含在 `cn.gmkit:gmkit` 主包中：
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
@@ -101,7 +101,7 @@ SM9.capabilityLevel()
 | `nativePlatform()` | 如 `linux-x86_64`；无法映射时为 `unsupported` |
 | `nativeLoadErrorMessage()` | 后端可用时为 `null`，否则为加载诊断 |
 | `nativeAbiVersion()` | 原生 ABI 版本。纯 Java 和后端不可用时均为 `0` |
-| `capabilityLevel()` | `0` 不可用，`1` 外部旧库，`2` 支持扩展功能的原生库或纯 Java 后端 |
+| `capabilityLevel()` | `0` 不可用，`1` 外部旧库，`2` 支持扩展功能的原生库或纯 Java 后端。旧原生 v2 的限制见[后端检查](/manual/java/sm9.html#支持平台与启动检查) |
 
 </ApiTable>
 
@@ -385,9 +385,9 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 
 一旦进入后端的 `sign` 或 `verify` 完成阶段，重用同一对象前先调用 `reset(...)`，验签返回 `false` 也一样。参数、密钥句柄或压缩能力的前置校验失败时保留累计消息，可以改用有效参数重试。每条消息使用独立上下文，避免不同任务交错追加数据。
 
-## 二进制身份（源码版）
+## 二进制身份
 
-[国标消息](./message.html) 中的 SM9 标识含有 `identityData`。直接使用这段非空的原始字节，保留零字节和非 UTF-8 字节。以下接口随源码提供，Java `0.11.0` 尚未包含。
+[国标消息](./message.html) 中的 SM9 标识含有 `identityData`。直接使用这段非空的原始字节，保留零字节和非 UTF-8 字节。以下接口在 `cn.gmkit:gmkit-sm9:0.12.0` 中提供。
 
 <ApiTable label="SM9 二进制身份接口" min-width="60rem">
 
@@ -395,22 +395,24 @@ try (SM9SignMasterKey master = SM9.generateSignMasterKey();
 |:--|:--|:--|
 | `SM9SignMasterKey`、`SM9EncMasterKey` | `extractKeyForId(identityData)` | 分别派生用户签名私钥或解密私钥 |
 | `SM9SignKey`、`SM9EncKey` | `getIdBytes()` | 返回身份字节副本，字符串入口返回 UTF-8 字节 |
-| `SM9SignKey` | `matchesIdentity(identityData)` | 核实签名私钥与指定身份是否实际匹配，未绑定标签的私钥也可检查 |
+| `SM9SignKey`、`SM9EncKey` | `matchesIdentity(identityData)` | 核实签名私钥或解密私钥与指定身份是否匹配，未绑定标签的私钥也可检查。原生后端需支持操作 15、16 |
 | `SM9Signature` | `verifyForId(signature, masterPublicKey, identityData)` | 验签模式下，使用签名主公钥和指定身份核验已输入的消息 |
 | `SM9EncMasterKey` | `encryptForId(plaintext, identityData, options)` | 按指定选项加密 1 字节至 16 MiB 的原文 |
+| `SM9EncKey` | `decryptForId(ciphertext, identityData, options)` | 按指定身份与解密选项认证并解密密文，若已绑定其他身份则拒绝 |
 | `SM9` | `kemEncapsulateForId(master, identityData, keyLengthBytes, compressed)` | 为指定接收者封装密钥 |
+| `SM9` | `kemDecapsulateForId(key, identityData, raw, keyLengthBytes)` | 按指定身份解封密文裸点，若已绑定其他身份则拒绝 |
 | `SM9` | `keyExchangeForId(key, peerIdentityData, initiator, keyLengthBytes, confirm, compressed)` | 用对端身份、角色及确认选项创建交换会话 |
 
 </ApiTable>
 
-通过二进制入口创建的私钥，`getId()` 返回 `null`。未绑定身份的旧签名私钥，`getId()` 和 `getIdBytes()` 都返回 `null`。
+通过二进制入口创建的私钥，`getId()` 返回 `null`。文件导入时未传身份标签的私钥，`getId()` 和 `getIdBytes()` 都返回 `null`。
 
 `SM9SignKey` 和 `SM9EncKey` 均提供以下加密 PEM 接口。
 
 - 内存读写使用 `toEncryptedPemForId(password, expectedId)` 和 `fromEncryptedPemForId(password, pem, identityData)`。
 - 文件读写使用 `exportEncryptedPrivateKeyInfoPemForId(password, file, expectedId)` 和 `importEncryptedPrivateKeyInfoPemForId(password, file, identityData)`。
 
-导出时核对绑定的身份。PEM 中没有身份字段，应用需单独保存身份。导入时传入的标签只建立本地关联。使用签名私钥前可通过 `matchesIdentity` 核实归属。
+导出时核对绑定的身份。PEM 中没有身份字段，应用需单独保存身份。导入时传入的标签只建立本地关联。使用签名或解密私钥前可通过 `matchesIdentity` 核实归属。使用外部原生库时，先核对[版本与扩展操作](/manual/java/sm9.html#支持平台与启动检查)。
 
 ## PEM 与身份
 
@@ -486,7 +488,7 @@ public SM9UnsupportedPlatformException(String message, Throwable cause);
 
 ## 选项式 IBE
 
-调用 `SM9.capabilityLevel()` 可判断是否支持下列扩展。返回 2 表示可用，1 表示外部旧库，0 表示初始化失败。`SM9.nativeAbiVersion()` 只报告原生 ABI，Pure-Java 和不可用状态都返回 0。设置 `-Dgmkit.sm9.requireAbiv2=true` 可拒绝 v1。若还要求原生实现，同时设置 `-Dgmkit.sm9.requireNative=true`。
+`SM9.capabilityLevel()` 返回 2 代表支持 v2 扩展，1 表示外部旧库，0 表示初始化失败。旧原生 v2 库可能缺少 `matchesIdentity` 所需的操作 15、16。核验导入私钥时请使用默认的纯 Java 后端或配套的 `0.12.0` 原生库。`SM9.nativeAbiVersion()` 只报告原生 ABI，Pure-Java 和不可用状态都返回 0。设置 `-Dgmkit.sm9.requireAbiv2=true` 可拒绝 v1。若还要求原生实现，同时设置 `-Dgmkit.sm9.requireNative=true`。
 
 历史入口保持 255 字节上限。选项式入口要求明文在 1 到 `MAX_SINGLE_IBE_PLAINTEXT_BYTES`（16 MiB）之间，接收的密文最多 `MAX_SINGLE_IBE_CIPHERTEXT_BYTES`（16,777,365）字节，去填充后还会检查实际长度。可以调用 `SM9.encrypt(master, id, plaintext, options)` 或 `master.encrypt(plaintext, id, options)`。解密用 `SM9.decrypt(key, ciphertext, options)` 或 `key.decrypt(ciphertext, options)`。
 

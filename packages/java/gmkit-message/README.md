@@ -87,6 +87,6 @@ try (SM9EncKey imported = SM9EncKey.fromEncryptedPemForId(password, pem, id)) {
 }
 ```
 
-`SM9SignKey` 与 `SM9EncKey` 使用相同的内存接口。文件入口为 `exportEncryptedPrivateKeyInfoPemForId` 和 `importEncryptedPrivateKeyInfoPemForId`。带标识的导出在写入前核对对象绑定的标识，沿用既有加密 PEM 格式。PEM 不保存标识，导入时传入的字节只建立本地关联。`Signer.sm9` 会核对标签（如有），并用 `SM9SignKey.matchesIdentity` 检查导入的签名私钥是否与指定标识及内嵌主公钥一致。未指定标签的旧 PEM 也要通过这项检查。主公钥的可信来源仍由应用确认。
+`SM9SignKey` 与 `SM9EncKey` 使用相同的内存接口。文件入口为 `exportEncryptedPrivateKeyInfoPemForId` 和 `importEncryptedPrivateKeyInfoPemForId`。带标识的导出在写入前核对对象绑定的标识，沿用既有加密 PEM 格式。PEM 不保存标识，导入时传入的字节只建立本地关联。`Signer.sm9` 与 `RecipientKey.sm9` 会先核对本地标签（如有），再分别用 `SM9SignKey.matchesIdentity` 与 `SM9EncKey.matchesIdentity` 检查导入的私钥是否与指定标识及内嵌主公钥一致。文件导入时未传标识标签的私钥也要通过该检查，并由 `RecipientKey.sm9` 按核验通过的标识解封 KEM 或 IBE 密钥包。主公钥的可信来源仍由应用确认。
 
-纯 Java 后端直接支持该检查。可选原生后端为导入的签名私钥增加了 v2 操作 15。旧原生库若不支持该操作，创建签名者会报错，请使用同版本原生库或默认 Java 后端。
+纯 Java 后端直接支持两项身份核验。可选 JNI/FFM 原生后端为导入的签名私钥与解密私钥分别增加了 v2 操作 15 和操作 16。旧版本原生库若未实现这两个操作，创建签名者或接收者密钥会直接报错，请同步升级到 `0.12.0` 原生库或使用默认 Java 后端。

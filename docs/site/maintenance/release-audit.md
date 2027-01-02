@@ -36,9 +36,11 @@ mvn -f packages/java/pom.xml -B -ntp -Pcoverage -pl gmkit verify
 | docs examples | Node/Go/Python/Rust/Hutool 示例不能从固定依赖运行 |
 | docs build | VuePress 配置、Markdown 或客户端渲染构建失败 |
 
-## 2026-10-02 治理记录
+## 2026-10-02 历史治理记录（归档）
 
-以下是治理分支的本次本地验证记录，不是已发布制品或远端部署的证明。
+> 适用版本说明：下表保留 `2026-10-02` 早期治理分支的原始核验记录以备追溯，不代表当前 `0.12.0` 的测试数量、模块范围或依赖架构；当前发布范围与架构请查阅 [项目支持范围](/maintenance/reports/support-scope.html)、[工程架构](/maintenance/architecture.html) 与根目录 `CHANGELOG.md`。
+
+以下是该历史治理分支当时的本地验证记录，不是已发布制品或远端部署的证明。
 
 | 范围 | 已核验内容 | 尚不能据此声称的结论 |
 |:--|:--|:--|

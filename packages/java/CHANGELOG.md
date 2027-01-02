@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.12.0 - 2027-01-02
+
+- 新增 `cn.gmkit:gmkit-message` 制品并纳入 `cn.gmkit:gmkit-bom`，支持 `GB/T 35275-2026`（SM2）与 `GB/T 47471-2026`（SM9）八类 ASN.1 `ContentInfo` 消息的编解码、多方签验、数字信封、签封、密钥协商信息及受限 BER 读取。
+- `SM2` 新增 `signExact` / `verifyExact` 二进制签名者 ID 接口；`SM2KeyExchangeOptions` 新增 `selfIdBytes` / `peerIdBytes`（允许显式零长度 `byte[0]` 与任意 `< 8192` 字节原始身份，同时保留字符串入口 `null`/`""` 回退默认 ID 的 `0.x` 兼容语义）。
+- `gmkit-sm9` 新增 `*ForId` 二进制身份系列方法，并为 `SM9SignKey` 与 `SM9EncKey` 均提供 `matchesIdentity(byte[])` 数学配对归属核验（覆盖纯 Java 后端与 v2 C ABI `ENC_KEY_MATCHES_ID`）；`RecipientKey.sm9` 强制校验解密私钥与目标身份匹配。
+- 修复 `ZUC.decryptHexToUtf8`、`ZUC.decryptBase64ToUtf8` 与 `SM4.decryptHex`（流/AEAD 模式）对空字符串 `""`（0 字节密文）的对称解密支持，继续拒绝 `null` 与纯空白字符串。
+- `SM4CipherProcessor` 在 `CCM` 模式下前置校验 RFC 3610 `q = 15 - iv.length` 最大载荷字节数并将底层 `IllegalStateException` 统一封装为 `GmkitException`；`Envelopes` 对 12 字节随机数 `SM4-CCM` 明确限制消息长度不超过 `16,777,215` 字节。
+
 ## 0.11.0 - 2027-01-01
 
 - `gmkit-sm9` 新增 `SM9.kemEncapsulate`、`SM9.kemDecapsulate` 与 `SM9.keyExchange`。密钥长度按字节指定，范围为 1–1024。双向确认模式下，双方各自验证对端确认值后才能读取密钥。

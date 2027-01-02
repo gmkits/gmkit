@@ -11,19 +11,19 @@ tag: [弃用, 兼容, 升级, 1.0.0]
 
 # GMKit 旧系统与 1.0 迁移指南
 
-本页汇总 `0.x` 历史兼容入口向 `1.0.0` 稳定契约的替换方法。完整的 `0.10.3 -> 0.11.0 -> 1.0.0` 阶段时间线与新架构设计参见 [1.0.0 稳定 API 规范与演进路线图](/guide/v1-roadmap.html)；新项目请直接按 [TypeScript 手册](/manual/typescript/) 或 [Java 手册](/manual/java/) 接入。
+本页汇总 `0.x` 历史兼容入口向 `1.0.0` 稳定契约的替换方法。完整的 `0.10.3 -> 0.11.0 -> 0.12.0 -> 1.0.0` 阶段时间线与新架构设计参见 [1.0.0 稳定 API 规范与演进路线图](/guide/v1-roadmap.html)；新项目请直接按 [TypeScript 手册](/manual/typescript/) 或 [Java 手册](/manual/java/) 接入。
 
 迁移原则是“先锁定现有字节行为，再改入口名称和协议字段”。不要同时更换算法、编码、key 和数据格式，否则无法判断差异来源。
 
-## Java SM9 从 0.10.3 升级到 0.11.0
+## Java SM9 从 0.10.3 升级到 0.11.0 / 0.12.0
 
 1. **核对依赖。** `cn.gmkit:gmkit-sm9` 标准包使用 Java 8+ 和 `bcprov-jdk18on:1.87`。Maven 或 Gradle 会自动解析 BC。手动部署时加入 BC，并移除重复的旧版本。
-2. **核对启动参数。** 标准 JAR 不再包含平台动态库。仅使用 Java 后端时可移除强制原生参数和原生库路径。如果原部署要求 JNI 或 FFM，先按 [SM9 运行说明](/manual/java/sm9.html#支持平台与启动检查)提供对应库。扩展接口使用 `SM9.capabilityLevel() == 2` 判断可用性。
+2. **核对启动参数。** 标准 JAR 不再包含平台动态库。仅使用 Java 后端时可移除强制原生参数和原生库路径。如果原部署要求 JNI 或 FFM，先按 [SM9 运行说明](/manual/java/sm9.html#支持平台与启动检查)提供对应库。扩展接口使用 `SM9.capabilityLevel() == 2` 判断可用性；注意 `capabilityLevel() == 2` 仅表示支持 v2 扩展入口，若使用 `0.12.0` 新增的导入签名/解密私钥身份归属核验（`SM9SignKey.matchesIdentity` 操作 15、`SM9EncKey.matchesIdentity` 操作 16，以及依赖它们的 `Signer.sm9` / `RecipientKey.sm9`），可选原生库须同步升级至 `0.12.0` 同版，旧 v2 原生库会明确报错拒绝（默认纯 Java 后端直接支持）。
 3. **分阶段迁移密文。** 保留原有无选项调用时仍写入兼容旧节点的 HMAC 格式。升级接收端并确认能读取旧密文后，再按 [IBE 迁移规则](/manual/java/sm9.html#ibe-明文限制)切换到标准 SM3 认证。
 
 ## TypeScript 无前缀别名
 
-下列别名在 0.10.3 仍可运行，但已弃用并计划在 `1.0.0` 删除：
+下列别名最迟在 `ts-v0.10.1`（具名导出）和 `ts-v0.10.2`（默认对象属性）已标记弃用，在 `0.12.0` 仍可运行，计划在 `1.0.0` 删除：
 
 <ApiTable label="TypeScript 无前缀别名迁移" min-width="66rem">
 
@@ -50,7 +50,7 @@ tag: [弃用, 兼容, 升级, 1.0.0]
 | 旧写法/入口 | 替代 | 原因 |
 |:--|:--|:--|
 | 默认聚合导出 | 从 `gmkitx` 具名导入 | 依赖清晰，便于静态分析；默认导出为兼容保留 |
-| `setRNGPolicy(policy)` | `configureRNG(policy)` | 行为相同，新名称说明是全局随机策略 |
+| `setRNGPolicy(policy)` | `configureRNG(policy)` | 参数不变，作用于同一份包内同一模块格式的根入口和子路径。ESM 与 CommonJS 分别配置 |
 | `autoDecodeString(value)` | `decodeInput(value, InputFormat.HEX/BASE64)` | 协议不再根据内容猜测 |
 | 省略 `inputFormat` | 显式传 `InputFormat` | 只由 Hex 字符组成的 Base64 存在歧义 |
 
@@ -107,13 +107,12 @@ e = SM3(M)
 - 两类记录使用不同协议标识和测试向量；
 - 旧记录过期或重签后删除 no-Z 验证路径。
 
-## 空用户标识
+## 空用户标识与原始字节身份
 
-Java `SM2.GM_2023_USER_ID` 的值是空字符串，但 0.10.3 的 `SM2SignOptions.Builder` 和 `SM2VerifyOptions.Builder` 会把空字符串重新映射为 `SM2.DEFAULT_USER_ID`。因此它不能产生独立的空 ID 语义，且已弃用。
+`GB/T 35276-2017` 第 10 章与 `GM/T 0009-2023` 第 10 章均规定无特殊约定时默认用户身份标识为 16 字节 `1234567812345678`（并未改为空字符串）。
 
-TypeScript 同样用 `options.userId || DEFAULT_USER_ID` 处理空字符串。
-
-迁移时先读取历史代码实际使用的最终 ID。新协议选择一个非空、稳定、两端一致的 UTF-8 ID，并把它写入协议配置；不要根据标准年份猜测。
+- **标准默认 ID 与旧空字符串兼容**：Java `SM2.GM_2023_USER_ID` 与 `SM2Util.GM_2023_USER_ID`（最迟见于 `java-v0.10.2` 标弃用）值为空字符串，但 `SM2SignOptions.Builder` 和 `SM2VerifyOptions.Builder` 会把空字符串重新映射为 `SM2.DEFAULT_USER_ID`；TypeScript 同样通过 `options.userId || DEFAULT_USER_ID` 回落到 `1234567812345678`。保持旧验签结果时，直接把 `GM_2023_USER_ID` 替换为 `DEFAULT_USER_ID` 即可。
+- **显式零长度（`ENTL = 0`）与二进制 ID**：仅当外部协议明确要求 0 字节或非 UTF-8 原始字节身份时，Java 签名验签改用实例方法 `SM2.signExact` / `SM2.verifyExact`（输出与输入均为 DER 编码，支持 `0..8191` 字节，`SM2Util` 无同名静态方法），密钥交换改用 `SM2KeyExchangeOptions.Builder.selfIdBytes` / `peerIdBytes`（设置字节后通过 `selfIdBytes()` / `peerIdBytes()` 读取）；Rust 改用 `sign_exact` / `verify_exact` 与 `Exchange::new_exact`。TypeScript `0.12.0` 的普通字符串入口仍将空字符串回落到默认 ID，跨端联调须按双方可共同表达的标识约定。
 
 ## SHA-1
 
@@ -143,7 +142,7 @@ TypeScript `sha1` 和 `SHA1` 只用于核对无法立即迁移的旧协议。新
 ## 迁移验收
 
 - 新 schema 中没有自动格式识别。
-- 新 SM2 签名使用非空 ID、DER 和标准 Z。
+- 新 SM2 签名显式约定两端一致的 ID（标准默认 `DEFAULT_USER_ID` 或明确的业务 UTF-8 / 原始字节 ID）、DER 和标准 Z。
 - 新 SM2 密文固定 C1C3C2。
 - 新 SM4 数据使用 GCM/CCM 并保存 nonce、AAD、tag 和编码。
 - 新代码没有无前缀 TypeScript 别名、SHA-1 或旧 EEA3 入口。

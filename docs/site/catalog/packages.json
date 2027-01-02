@@ -4,10 +4,10 @@
     {
       "id": "typescript",
       "name": "gmkitx",
-      "status": "published",
+      "status": "candidate",
       "ecosystem": "npm",
       "coordinates": "gmkitx",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "tagPrefix": "ts-v",
       "guide": "/guide/typescript.html",
       "manual": "/manual/typescript/",
@@ -29,13 +29,14 @@
     {
       "id": "java",
       "name": "GMKit Java",
-      "status": "published",
+      "status": "candidate",
       "ecosystem": "maven",
       "coordinates": [
         "cn.gmkit:gmkit",
-        "cn.gmkit:gmkit-sm9"
+        "cn.gmkit:gmkit-sm9",
+        "cn.gmkit:gmkit-message"
       ],
-      "version": "0.11.0",
+      "version": "0.12.0",
       "tagPrefix": "java-v",
       "guide": "/guide/java.html",
       "manual": "/manual/java/",

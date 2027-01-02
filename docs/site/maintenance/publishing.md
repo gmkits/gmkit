@@ -15,17 +15,18 @@ TypeScript 发布制品只对应 `ts-v<package version>` 标签。标签 push �
 
 | 格式 | 文件 | package 入口 |
 |:--|:--|:--|
-| ESM | `dist/index.js` | `exports.import` |
-| CommonJS | `dist/index.cjs` | `exports.require` |
+| 浏览器/通用 ESM | `dist/index.js` 及 `dist/{gm,hash,aead,kdf,pqc,hybrid}.js` | `exports[*].import` |
+| Node 18+ ESM | `dist/node-index.js` 及 `dist/node-{gm,hash,aead,kdf,pqc,hybrid}.js` | `exports[*].node.import`（预注册 `node:crypto`） |
+| CommonJS | `dist/index.cjs` 及 `dist/{gm,hash,aead,kdf,pqc,hybrid}.cjs` | `exports[*].require` |
 | IIFE | `dist/index.global.js` | 全局 `GMKit` |
-| TypeScript | `dist/index.d.ts`、`dist/index.d.cts` | `types` |
-| 第三方声明 | `THIRD_PARTY_NOTICES.md` | tarball 文档 |
+| TypeScript | `dist/*.d.ts`、`dist/*.d.cts` | `exports[*].import.types` / `require.types` |
+| 第三方声明 | `THIRD_PARTY_NOTICES.md` | tarball 文档（记录四个 noble 组件的版本与 MIT 声明） |
 
-`packages/ts/package.json#files` 只允许 `dist`、`README.md`、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。源码、测试、文档站、fixture 和 Studio 不应进入 npm tarball。`@noble/curves` 与 `@noble/hashes` 已内联到三个 JavaScript 构建中，因此不声明为消费者运行时依赖；第三方 MIT 版权与许可证必须随 tarball 发布，类型声明不得导入 noble 类型。
+`packages/ts/package.json#files` 只允许 `dist`、`README.md`、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。源码、测试、文档站、fixture 和 Studio 不应进入 npm tarball。`@noble/curves`、`@noble/hashes`、`@noble/ciphers` 和 `@noble/post-quantum` 已随包构建，消费者无需另装。第三方版权与 MIT 许可证必须随 tarball 发布，类型声明不得导入 noble 类型。ESM 和 CommonJS 都有共享文件，部署时保留完整 `dist`。
 
 ## 版本准备
 
-1. 更新 `packages/ts/package.json` 与根版本；确认 lockfile 没有非预期依赖变化。
+1. 更新 `packages/ts/package.json` 与根版本，确认 lockfile 没有非预期依赖变化。`docs/site/catalog/packages.json` 中准备发布的版本使用 `candidate`。按语言确认 npm 或 Maven Central 对应版本和全部制品均可获取后，再改为 `published`。站点部署仍以远端制品检查为准。
 2. 在 `CHANGELOG.md` 记录行为变化、安全修复、弃用和迁移要求。
 3. 核对公开导出与 API 清单；旧兼容别名不能在小版本中静默删除。
 4. 确认文档示例使用当前参数和返回结构，没有真实密钥、token 或内部地址。
@@ -45,7 +46,7 @@ npm run docs:build
 ```
 
 `npm run verify` 包含 TS 类型/测试/构建、Java 测试、parity，以及真实 tarball 的临时安装和 ESM/CJS/IIFE 消费测试；它仍不包含 lint、包体积/文件白名单审计或文档门禁，因此后续命令不能省略。
-`audit:pack` 还会检查 9 个必需文件、第三方声明、source map、包体积、运行时依赖和 `.d.ts` 类型泄漏；只看压缩包大小不足以判断制品正确。
+`audit:pack` 检查 5 个固定文件及 7 个入口各 5 个构建文件，合计 40 个必需文件。脚本还检查相对导入的共享文件、第三方声明、source map、包体积、运行时依赖和类型泄漏。
 
 ## 自动创建标签并发布
 
@@ -68,9 +69,11 @@ Java 和 TypeScript 各自读取包版本。使用 `commit` 固定发布提交�
 5. 预发布版本发布到 npm `preview` dist-tag，普通版本发布到 `latest`。
 6. 稳定版发布成功后异步触发 [API 快照与主站同步](/maintenance/documentation-deployment.html#api-版本快照)。请单独核对快照工作流中的主站部署结果。
 
-普通 CI 在 Node.js 18、20、22、24 上执行同一个 tarball 消费脚本；正式发布固定使用 Node.js 24。这样既验证 `engines.node >=18` 的消费者边界，也避免仅从源码运行测试而漏掉 `exports`、`files` 或 CommonJS 入口错误。
+普通 CI 在 Node.js 22、24、26 上构建，在 Node.js 18、20、22、24、26 上消费同一个 tarball。18 和 20 仅作旧版兼容检查。正式发布固定使用 Node.js 24。这样既验证 `engines.node >=18` 的消费者边界，也避免仅从源码运行测试而漏掉 `exports`、`files` 或 CommonJS 入口错误。
 
 Trusted Publisher 未配置、OIDC 权限不足或发布失败时工作流直接失败，不会伪装成成功或跳过。完整本地门禁比 tag workflow 更广；不能因为 tag workflow 变绿就推断 parity 和文档 fixture 已在该工作流中执行，它们由其他 CI 和发布前人工门禁负责。
+
+兼容性检查保留 `0.10.1` 历史别名，并将 `0.11.0` 的 SM2 DER、混合加密与哈希示例按 NodeNext 编译成 ESM 和 CommonJS，分别运行。
 
 ## npm Trusted Publisher 配置
 

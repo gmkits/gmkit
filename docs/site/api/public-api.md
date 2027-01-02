@@ -12,7 +12,7 @@ tag: [API, TypeScript, Java]
 
 # 公共 API 覆盖数据
 
-本页是文档门禁使用的维护数据，列出 `gmkitx` 根入口和 Java 源码的公共类型。标注“源码版”的模块尚未发布。使用方法、默认值、失败行为和示例请阅读 [TypeScript API 说明书](/api/typescript/) 或 [Java API 说明书](/api/java/)。
+本页是文档门禁使用的维护数据，列出 `gmkitx` 根入口和 Java 模块的公共顶层类型。使用方法、默认值、失败行为和示例请阅读 [TypeScript API 说明书](/api/typescript/) 或 [Java API 说明书](/api/java/)。
 
 ## 边界定义
 
@@ -21,7 +21,7 @@ tag: [API, TypeScript, Java]
 | `gmkitx` | `package.json#exports` 开放的 `gmkitx`、`gmkitx/gm`、`gmkitx/hash`、`gmkitx/aead`、`gmkitx/kdf`、`gmkitx/pqc`、`gmkitx/hybrid` 与 `gmkitx/package.json` | `src/*`、`dist/chunk-*` 深度导入 |
 | `cn.gmkit:gmkit` | 发布 JAR 中 `cn.gmkit` 下的 public 类型和成员 | package-private 实现、测试源码 |
 | `cn.gmkit:gmkit-sm9` | 发布 JAR 中 `cn.gmkit.sm9` 的 public 类型和成员 | Java 后端、原生库桥接与加载器等内部实现 |
-| `cn.gmkit:gmkit-message`（源码版） | `cn.gmkit.message` 的 public 类型和成员 | ASN.1 内部编解码器、测试源码 |
+| `cn.gmkit:gmkit-message` | 发布 JAR 中 `cn.gmkit.message` 的 public 类型和成员 | ASN.1 内部编解码器、测试源码 |
 
 Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，不表示两端 API、ABI、异常或对象生命周期相同。
 
@@ -69,7 +69,7 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 | `CipherMode`, `CipherModeType` | SM4 的 ECB/CBC/CTR/CFB/OFB/GCM/CCM |
 | `SM2CipherMode`, `SM2CipherModeType` | C1C3C2 / C1C2C3 |
 | `OID` | SM2、SM2-with-SM3、SM3、SM4 与历史 EC 公钥 OID |
-| `DEFAULT_USER_ID` | 兼容默认值 `1234567812345678` |
+| `DEFAULT_USER_ID` | 标准默认身份 `1234567812345678`（`GB/T 35276-2017` / `GM/T 0009-2023` 第 10 章） |
 
 ### 编码、环境与底层工具
 
@@ -108,7 +108,7 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 
 ## Java 公共类型
 
-以下清单覆盖 `gmkit`、`gmkit-sm9` 和源码版 `gmkit-message`。各重载、Builder、异常和生命周期说明见 [Java API 说明书](/api/java/)。
+以下清单覆盖 `gmkit`、`gmkit-sm9` 和独立消息包 `gmkit-message`。各重载、Builder、异常和生命周期说明见 [Java API 说明书](/api/java/)。
 
 ### `cn.gmkit.core`
 
@@ -181,7 +181,7 @@ Java 与 TypeScript 独立版本化。共享向量只冻结指定协议字段，
 
 SM9 handle 类型都实现 `AutoCloseable`，详细生命周期见 [SM9](/algorithms/SM9.html)。
 
-### `cn.gmkit.message`（源码版）
+### `cn.gmkit.message`（gmkit-message）
 
 | 公共类型 | 用途 |
 |:--|:--|

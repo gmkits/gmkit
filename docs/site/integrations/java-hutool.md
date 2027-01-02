@@ -73,7 +73,7 @@ if (!"681edf34d206965e86b3e94f536e4246".equals(HexUtil.encodeHexStr(ciphertext))
 mvn dependency:tree -Dincludes=org.bouncycastle
 ```
 
-Java 主包和 `gmkit-sm9:0.11.0` 都通过 Maven 引入 `org.bouncycastle:bcprov-jdk18on:1.87`。`jdk18on` 对应 Java 8 及以上版本。若现有平台仍使用 `jdk15on` 或 `jdk15to18`，应在引入它的依赖项上排除旧制品，再通过 `dependencyManagement` 统一 `jdk18on` 版本并运行回归测试。
+Java 主包和 `gmkit-sm9:0.12.0` 都通过 Maven 引入 `org.bouncycastle:bcprov-jdk18on:1.87`。`jdk18on` 对应 Java 8 及以上版本。若现有平台仍使用 `jdk15on` 或 `jdk15to18`，应在引入它的依赖项上排除旧制品，再通过 `dependencyManagement` 统一 `jdk18on` 版本并运行回归测试。
 
 BC 1.87 使用多版本 JAR。根类面向 Java 8，`META-INF/versions/` 含 9、11、15、17、23 和 25 版目录。JVM 按类选择适用的实现。例如，JDK 23+ 可使用相应版本的 `org.bouncycastle.util.Pack`。采用多版本 JAR 本身不能说明某个算法使用了硬件指令，也不能推断吞吐量。
 

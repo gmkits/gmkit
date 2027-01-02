@@ -2,7 +2,7 @@
 
 GMKit 提供 Java、TypeScript/JavaScript 和独立的 [Rust 国密库](packages/rust/README.md)。项目在覆盖国密标准算法（`SM2`、`SM3`、`SM4`、`ZUC`、`SM9`）的基础上，针对 256 位素数域椭圆曲线数学风险与量子计算迁移需求，原生提供 **256 位现代认证加密（AEAD）**、**SHA-3 / SHAKE / HKDF / Argon2id 密钥派生** 以及 **NIST FIPS 203/204 后量子与经典+格密码双保险混合加密**，并通过共享向量库 [`vectors/interop.json`](vectors/interop.json) 保证 Java 与 TypeScript 字节级互通。
 
-当前 Java 与 TypeScript（`gmkitx`）最新版本均为 `0.11.0`。新增的 `hash`、`aead`、`kdf`、`pqc`、`hybrid` 模块直接采用 **`1.0` Bytes-First（原始字节优先）稳定 API 契约**；`0.x` 历史国密兼容入口在 `1.0.0` 切分前继续可用。详细演进计划见 [`docs/specs/plans/2026-12-31-v1.0-roadmap.md`](docs/specs/plans/2026-12-31-v1.0-roadmap.md) 与 [`docs/API_STABILITY.md`](docs/API_STABILITY.md)。
+当前 Java 与 TypeScript（`gmkitx`）最新版本均为 `0.12.0`。新增的 `hash`、`aead`、`kdf`、`pqc`、`hybrid` 模块直接采用 **`1.0` Bytes-First（原始字节优先）稳定 API 契约**；`0.x` 历史国密兼容入口在 `1.0.0` 切分前继续可用。详细演进计划见 [`docs/specs/plans/2026-12-31-v1.0-roadmap.md`](docs/specs/plans/2026-12-31-v1.0-roadmap.md) 与 [`docs/API_STABILITY.md`](docs/API_STABILITY.md)。
 
 ## 仓库拓扑
 
@@ -26,14 +26,14 @@ gmkit/
 | 类别 | 算法 / 协议 | Java (`cn.gmkit`) | TypeScript (`gmkitx`) | 关键说明 |
 |:--|:--|:--|:--|:--|
 | 国密公钥与标识 | `SM2` / `SM9` | `cn.gmkit.sm2` / `gmkit-sm9` | `gmkitx/gm`（仅 SM2） | SM2 固定 256 位 `sm2p256v1`；SM9 独立包提供标识签名、IBE、KEM、密钥交换与 PEM |
-| 国标消息（源码） | GB/T 35275—2026 与 GB/T 47471—2026 | [gmkit-message](packages/java/gmkit-message/README.md) | [独立 Wasm 加载器](packages/rust/gmkit-ffi/README.md) | [Rust 与 Java](packages/rust/gmkit-message/README.md) 均可处理数据、签名、数字信封、签封、加密、密钥协商信息、摘要及鉴别数字信封 |
+| 国标消息 | GB/T 35275—2026 与 GB/T 47471—2026 | [gmkit-message](packages/java/gmkit-message/README.md) | [独立 Wasm 加载器](packages/rust/gmkit-ffi/README.md) | [Rust 与 Java](packages/rust/gmkit-message/README.md) 均可处理数据、签名、数字信封、签封、加密、密钥协商信息、摘要及鉴别数字信封 |
 | 国密杂凑与对称 | `SM3` / `SM4` / `ZUC` | `cn.gmkit.{sm3,sm4,zuc}` | `gmkitx/gm` | SM3 摘要与 HMAC；SM4-GCM/CCM/CBC 等；ZUC-128 / EEA3 / EIA3 |
 | 256 位现代 AEAD | `AES-256-GCM` / `ChaCha20-Poly1305` / `XChaCha20-Poly1305` | `cn.gmkit.aead` | `gmkitx/aead` | 弥补 SM4 无 256 位密钥限制；支持合并 `seal/open` 与分离标签 |
 | 现代杂凑与 KDF | `SHA-2` / `SHA-3` / `SHAKE` / `HKDF` / `PBKDF2` / `Argon2id` | `cn.gmkit.{hash,kdf}` | `gmkitx/{hash,kdf}`、`sha` | `HKDF` 与 `PBKDF2` 同时支持 `SM3`、`SHA-2`、`SHA3-256`；`Argon2id` v0x13 |
 | 后量子与现代协商 | `ML-KEM-768/1024` / `ML-DSA-65/87` / `X25519` | `cn.gmkit.pqc` | `gmkitx/pqc` | NIST FIPS 203 格密钥封装、FIPS 204 格数字签名、RFC 7748 密钥协商 |
 | 抗 ECC 风险混合加密 | `SM2-MLKEM768` / `X25519-MLKEM768` + `GMH1` 信封 | `cn.gmkit.hybrid` | `gmkitx/hybrid` | 经典 ECDH + 格密码 KEM 双保险组合，头部与 KEM 密文强绑定防降级 |
 
-消息模块尚未发布，现有 Java 0.11.0 和 npm 包不包含该功能。两端共享 [48 项 OID 和公开样例](vectors/messages/README.md)。应用应单独校验证书、标识和吊销状态。
+国标消息模块随 Java `0.12.0`（`cn.gmkit:gmkit-message`）与本地 Rust / Wasm 提供；npm `gmkitx 0.12.0` 不内置该模块。两端共享 [48 项 OID 和公开样例](vectors/messages/README.md)。应用应单独校验证书、标识和吊销状态。
 
 ### 运行时与依赖
 

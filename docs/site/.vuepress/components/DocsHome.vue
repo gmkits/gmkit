@@ -4,8 +4,10 @@ import { RouteLink } from 'vuepress/client';
 import { packages } from '../../catalog/packages.json';
 import DocIcon from './DocIcon.vue';
 
-const tsVersion = packages.find(pkg => pkg.id === 'typescript')!.version;
-const javaVersion = packages.find(pkg => pkg.id === 'java')!.version;
+const tsPackage = packages.find(pkg => pkg.id === 'typescript')!;
+const javaPackage = packages.find(pkg => pkg.id === 'java')!;
+const tsVersion = tsPackage.version;
+const javaVersion = javaPackage.version;
 
 const installers = [
   { name: 'npm', code: 'npm install gmkitx@' + tsVersion },
@@ -95,6 +97,9 @@ const filtered = computed(() => features.filter(f => selected.value === '全部'
           </button>
         </div>
       </div>
+      <p v-if="(current.java ? javaPackage : tsPackage).status === 'candidate'">
+        安装示例对应本页版本。若公共仓库尚无此版本，请使用已发布版本或从同版源码构建。
+      </p>
       <p v-if="current.java">如需 SM9，请另加 <RouteLink to="/guide/java.html#sm9-依赖按需添加">gmkit-sm9 依赖</RouteLink>。</p>
     </section>
 

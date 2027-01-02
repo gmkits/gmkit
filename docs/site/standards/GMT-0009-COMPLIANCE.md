@@ -21,7 +21,7 @@ tag:
 | 项目 | 当前行为 |
 |:--|:--|
 | 曲线 | 仅支持标准 SM2 曲线；类型兼容保留的 `curveParams` 不能切换到自定义曲线 |
-| 用户 ID | `DEFAULT_USER_ID = '1234567812345678'`；省略值和空字符串均回落到该值 |
+| 用户 ID | `DEFAULT_USER_ID = '1234567812345678'`（依据 `GB/T 35276-2017` 与 `GM/T 0009-2023` 第 10 章）；字符串入口省略值和空字符串均选择该默认值 |
 | ENTL | 按 UTF-8 字节长度计算，拒绝 8192 字节及以上的 userId，避免 16-bit ENTL 溢出 |
 | 密文排列 | 默认 `C1C3C2`，也支持 `C1C2C3` |
 | 公钥 | 接受非压缩 `04 \|\| x \|\| y` 和压缩 `02/03 \|\| x` |
@@ -38,7 +38,9 @@ tag:
 options?.userId || DEFAULT_USER_ID
 ```
 
-因此 `{ userId: '' }` **不是**真实空 ID，而是选择 `DEFAULT_USER_ID`。跨系统签名必须显式约定同一个非空 userId，或者双方都使用默认值。
+因此字符串入口中的 `{ userId: '' }` **不是**零长度原始 ID（`ENTL = 0`），而是与省略 `userId` 一样采用标准 16 字节 `DEFAULT_USER_ID`。跨系统签名应显式约定同一个非空 `userId`，或双方明确统一采用标准默认 ID。
+
+若特定外部协议明确要求零长度原始 ID（`ENTL = 0`）或含非 UTF-8 字节的二进制 ID，Java 已提供 `SM2.signExact` / `verifyExact`、`SM2KeyExchangeOptions.Builder.selfIdBytes` / `peerIdBytes` 及 `cn.gmkit.message` 的 `Signer.sm2Exact` / `Verifier.sm2Exact`，Rust 已提供 `sign_exact` / `verify_exact` 与 `Exchange::new_exact` / `with_ephemeral_exact`；TypeScript `0.12.0` 的普通字符串签名入口不表示该语义（注意遵循 `GM/T 0016-2023` / `GM/T 0018-2023` 的 SKF/SDF 国密硬件接口在 `ID` 长度为 0 时不做 `Z` 预处理，无法互操作 0 字节 `ID`）。
 
 <!-- code-sample id="standards-gmt-0009-compliance-02" steps="准备参数|SM2 签名|SM2 验签|验签断言" -->
 ```ts
@@ -61,7 +63,7 @@ if (!verified) {
 }
 ```
 
-未来若需要表达真实空 ID，应增加显式新选项或新 API，不能修改现有空字符串回落语义。
+TypeScript 未来若需支持原始字节或零长度 ID，将通过独立的显式字节选项提供，不会改变现有字符串空值回落语义，避免把历史签名按另一套身份重新解释。
 
 ## 互操作检查项
 

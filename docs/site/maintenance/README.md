@@ -14,6 +14,10 @@ tag:
 
 本节面向贡献者和发布维护者。所有版本、API、文档和验证结论都应能回到仓库中的单一来源，避免手工复制形成漂移。
 
+## Central 发布状态恢复
+
+Java 发布工作流上传审核后的 ZIP 后会打印 `deploymentId`。状态查询遇到限流、暂时性服务错误或网络中断时会在总时限内退避重试。若查询超时，先核实部署编号。在已有 Central 凭据的受控环境执行 `node scripts/publish-central-bundle.mjs --deployment-id <编号>` 可继续查询，期间不会重新上传。未取得编号时先查 Central 门户确认是否受理，避免重复提交。
+
 ## 按任务进入
 
 <div class="doc-path-grid">

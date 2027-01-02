@@ -15,11 +15,13 @@ tag: [支持矩阵, TypeScript, Java]
 
 | 单元 | 使用场景 | 独立发布 | 不包含 |
 |:--|:--|:--|:--|
-| `gmkitx` | 浏览器、Node.js、受限 JavaScript 运行时 | npm | SM9、RSA、原生动态库 |
-| `cn.gmkit:gmkit` | JVM 后端和 Java 应用 | Maven | SM9、原生动态库 |
+| `gmkitx` | 浏览器、Node.js、受限 JavaScript 运行时（含根入口与 `gm`/`hash`/`aead`/`kdf`/`pqc`/`hybrid` 六个子路径） | npm | SM9、RSA、原生动态库、国标 CMS 消息容器 |
+| `cn.gmkit:gmkit` | JVM 后端和 Java 应用（国密、AEAD、哈希、KDF、PQC 与混合加密） | Maven | SM9、国标 CMS 消息容器、原生动态库 |
 | `cn.gmkit:gmkit-sm9` | Java SM9 协议与 BC 原语 | Maven | 原生动态库、SM2/SM3/SM4/ZUC 通用 API |
-| 技术文档 | API、协议边界和可执行示例 | GitHub Pages | 业务密钥管理方案 |
-| GMKit Studio | 独立工具站 | Web 应用 | 算法包发布承诺 |
+| `cn.gmkit:gmkit-message` | Java `GB/T 35275-2026`（SM2）与 `GB/T 47471-2026`（SM9）八类国标消息 | Maven | 证书信任链校验、KMS 密钥托管、原生动态库 |
+| Rust 工作区（`packages/rust`） | `gmkit`、`gmkit-sm9`、`gmkit-asn1`、`gmkit-message` 与 FFI/Wasm 适配器 | 源码工作区（暂未发布 crates.io） | Java 非国密 AEAD / PQC 模块 |
+| 技术文档 | API、协议边界和可执行示例 | 站点部署 | 业务密钥管理方案 |
+| GMKit Studio | 独立开发者工具站 | Web 应用 | 算法包发布承诺 |
 
 ## 算法矩阵
 
@@ -35,10 +37,10 @@ tag: [支持矩阵, TypeScript, Java]
 
 ## 运行环境
 
-- `gmkitx` 包声明 Node.js 18 及以上；CI 在 Node.js 18、20、22 上执行类型、测试和构建。
-- Monorepo 安装和文档构建使用 Node.js 22.15 及以上。
-- Java 主包保持 Java 8 API/字节码基线；CI 在 JDK 8、11、17、21、25 上测试。
-- 标准 `gmkit-sm9` JAR 在 Java 8+ 使用 BC 1.87，默认在 JVM 内运行。Rust 与 Wasm 在独立工作区开发，暂未单独发布。
+- `gmkitx` 包声明 `engines.node >= 18.0.0`（零运行时依赖）；CI 在 Node.js 18、20、22、24 上执行真实 tarball 包消费（ESM、CJS、浏览器 IIFE 与 6 个子路径）验证。
+- Monorepo 根工程安装、全量测试与文档站构建要求 Node.js 22.15 及以上（CI 在 Node.js 22 与 24 上执行完整构建门禁）。
+- Java 主包、`gmkit-sm9` 与 `gmkit-message` 均保持 Java 8 API/根字节码基线；CI 在 JDK 8、11、17、21、25 上验证运行与多版本 JAR 路由。
+- 标准 `gmkit-sm9` JAR 在 Java 8+ 使用 BC 1.87，默认在 JVM 内运行。Rust 工作区最低编译器基线为 `rust-version = "1.95"`，暂未单独发布至 crates.io。
 - 可选的原生构建覆盖 Linux x86_64/aarch64（glibc 2.34 及以上）、macOS x86_64/aarch64、Windows x86_64。该范围只适用于原生库。[SM9 启动检查](/manual/java/sm9.html#支持平台与启动检查)说明如何选择后端。
 
 ## 不作出的承诺

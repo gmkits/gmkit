@@ -14,9 +14,15 @@ tag: [SM2, SM9, Java]
 
 `cn.gmkit.message` 处理 GB/T 35275—2026 的 SM2 消息和 GB/T 47471—2026 的 SM9 消息。它把原始字节、身份、算法参数和签名等字段封装成可传输的 ASN.1 ContentInfo。
 
-::: tip 源码版
-Java `0.11.0` 尚未发布 `gmkit-message`。请使用同一份源码中的 `gmkit`、`gmkit-sm9` 和 `gmkit-message`。在仓库根目录运行 `mvn -f packages/java/pom.xml -pl gmkit-message -am test` 可构建依赖并执行测试。
-:::
+```xml
+<dependency>
+  <groupId>cn.gmkit</groupId>
+  <artifactId>gmkit-message</artifactId>
+  <version>0.12.0</version>
+</dependency>
+```
+
+`cn.gmkit:gmkit-message:0.12.0` 支持 Java 8+，Maven Central 正式版发布后会自动传递引入同版本的 `cn.gmkit:gmkit`、`cn.gmkit:gmkit-sm9` 与 `bcprov-jdk18on:1.87`（也可通过 `cn.gmkit:gmkit-bom:0.12.0` 统一管理版本）；若在源码分支候选阶段本地试用，先执行 `mvn -f packages/java/pom.xml -DskipTests install` 将同版本构件安装到本地仓库。
 
 ## 从一条分离摘要开始
 
@@ -69,7 +75,7 @@ Java `0.11.0` 尚未发布 `gmkit-message`。请使用同一份源码中的 `gmk
 
 `MessageIdentity.sm9(rawBytes, "20260507123456Z")` 使用原始标识和 UTC 生效时间。接收已有标识可用 `MessageIdentity.parse(Profile.SM9, identifierDer)` 保留扩展字段。密码运算只使用 `identityData()` 返回的原始字节副本。
 
-`Signer.sm9(id, key)` 核实签名私钥与标识的实际归属，已绑定的标签也必须匹配。旧版原生后端如果缺少私钥归属检查接口，导入 PEM 后创建签名者会失败。此时可使用默认的纯 Java 后端，或更新配套原生库。`Verifier.sm9(id, master)` 使用可信的签名主公钥。调用方负责保持密钥对象有效并在使用后关闭，详见 [SM9 二进制身份](./sm9.html#二进制身份-源码版)。
+`Signer.sm9(id, key)` 核实签名私钥与标识的实际归属，已绑定的标签也必须匹配。`RecipientKey.sm9(id, key)` 同样核实解密私钥与接收者标识的双线性配对归属。旧版原生后端如果缺少私钥归属检查接口，导入 PEM 后创建签名者或接收者密钥会失败。此时可使用默认的纯 Java 后端，或更新配套原生库。`Verifier.sm9(id, master)` 使用可信的签名主公钥。调用方负责保持密钥对象有效并在使用后关闭，详见 [SM9 二进制身份](./sm9.html#二进制身份)。
 
 ## 签名与信任判断
 

@@ -1,6 +1,6 @@
 ---
 title: Java SM2 + SM4 混合加密
-description: 使用 GMKit Java 0.11.0 组合 SM2 与 SM4-GCM 保护会话密钥和大消息。
+description: 使用 GMKit Java 0.12.0 组合 SM2 与 SM4-GCM 保护会话密钥和大消息。
 pageInfo: false
 contributors: false
 editLink: false

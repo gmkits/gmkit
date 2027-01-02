@@ -23,7 +23,7 @@ SM4 是 128 bit 分组密码：key 固定 16 字节，分组也固定 16 字节�
 新协议优先使用 GCM 或 CCM。它们同时保护机密性和完整性；CBC、CTR、CFB、OFB 只加密，不会阻止密文被篡改；ECB 会暴露重复分组，只用于明确要求它的既有格式。
 
 ::: tip 本页适用范围
-以下签名和默认值按 `gmkitx 0.11.0` 说明。key、IV、nonce 的字符串形式是 Hex；明文和 AAD 字符串按 UTF-8 编码。在默认 `'auto'` 后端模式下，Node 18~24+ 优先调用 OpenSSL 3 原生 `sm4-ecb/cbc/ctr/cfb/ofb`，且 `SM4-GCM` 在 Node 与浏览器均采用零拷贝查表加速 `GHASH`。
+以下签名和默认值按 `gmkitx 0.12.0` 说明。key、IV、nonce 的字符串形式是 Hex；明文和 AAD 字符串按 UTF-8 编码。在默认 `'auto'` 后端模式下，Node 18~24+ 优先调用 OpenSSL 3 原生 `sm4-ecb/cbc/ctr/cfb/ofb`，且 `SM4-GCM` 在 Node 与浏览器均采用零拷贝查表加速 `GHASH`。
 :::
 
 ::: tip 先完成认证加密闭环

@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.12.0 - 2027-01-02
+
+- **Java 与 Rust 国标消息模块（`gmkit-message`）与二进制身份支持**：
+  - 新增 `cn.gmkit:gmkit-message`（纳入 `gmkit-bom` 与 Maven 发布序列，先生成暂存包校验签名与候选哈希后再上传）及 Rust `gmkit-message` 与通用 `gmkit-ffi` / `gmkit.mjs` Wasm 适配器：Java 与 Rust 模块覆盖 `GB/T 35275-2026`（SM2）与 `GB/T 47471-2026`（SM9）八类消息、受限 BER 读取与多签名策略，`gmkit-ffi` Wasm 适配器提供一次性国密原语及单签/单接收者写入范围消息子集，并配套 `GB/T 33560-2026` / `35275-2026` / `47471-2026` 共 48 条 OID 与 DER 对照记录。
+  - Java `SM2` 新增 `signExact` / `verifyExact`，`SM2KeyExchangeOptions` 新增 `selfIdBytes` / `peerIdBytes`（允许显式零长度 `byte[0]` 与任意 `< 8192` 字节二进制 ID，同时更正 `GM/T 0009-2023` 第 10 章 16 字节默认用户标识说明）；`gmkit-sm9` 新增二进制身份接口（含 `decryptForId`、`kemDecapsulateForId`）及 `SM9SignKey.matchesIdentity` / `SM9EncKey.matchesIdentity` 双线性配对归属校验，并在 `RecipientKey.sm9` 中支持核验并解封无标签文件导入私钥。
+  - 修复 Java `SM4.decryptHex` 与 `ZUC.decryptHexToUtf8` / `decryptBase64ToUtf8` 对零长度空密文 `""` 的对称往返支持，并在 `SM4-CCM` 与消息信封中补充 RFC 3610 `q = 15 - ivLen` 载荷上限校验与 `GmkitException` 异常归一化。
+- **TypeScript `gmkitx 0.12.0` 运行时加固与子路径瘦身**：
+  - 新增 Node ESM 条件入口并通过 `createRequire` 预注册 `node:crypto`，消除模块导入阶段的随机数调用，使 Node 18.0+ ESM 与 CJS 均可在 `configureRNG('strict')` 下直接启用系统 CSPRNG；保持小程序默认 `'warn'` 兼容策略，将回退池升级为带 256 位持久熵池与 Fast-Key-Erasure 棘轮的 ChaCha20 DRBG，并隔离无 `console.warn` 宿主的日志调用异常。
+  - 拆分原生探测层为无依赖基础层、Argon2 层与后量子层，使 `gmkitx/gm`、`gmkitx/hash`、`gmkitx/aead` 与 `gmkitx/kdf` 浏览器分包不再牵连后量子模块体积；补齐聚合命名空间与默认导出对象属性的 `@deprecated` 类型声明提示。
+  - 所有 `*Async` 接口在首个 `await` 前同步快照调用方 `Uint8Array` 并在 `finally` 中清零口令/私钥副本；`SM2.prototype.verify` 放宽签名入参为 `BytesLike`；全量改用跨上下文内部槽位字节判定以兼容 `node:vm` 与浏览器 `iframe`；同步 `THIRD_PARTY_NOTICES.md` 锁定依赖版本与署名校验。
+- **Rust 与 GMKit Studio 修复**：
+  - Rust 工作区显式声明 `rust-version = "1.95"`，补齐 `gmkit`、`gmkit-sm9`、`gmkit-asn1`、`gmkit-message` 全量公开 API Rustdoc（开启 `-D missing_docs` CI 门禁），支持独立打包测试、精确原始身份会话测试与真实跨上下文 `WebAssembly.Module` 校验。
+  - GMKit Studio 对齐哈希/密钥工具页签与真实实现（补齐 RFC 2202 `HMAC-MD5`、保持 JSON 原文摘要/HMAC 语义、RSA `JWK <-> PEM` 完整性校验与 OpenSSH 密钥输出），在 `PEM/DER` 中基于 ASN.1 结构拦截私钥与公开标签冲突并全量覆盖敏感字段掩码/复制隔离，将 `web-tree-sitter` 两个 `.wasm` 资源随构建独立分发、按需预检二进制头加载以支持 `cURL` 转换与异常恢复，并按工具分类懒加载收缩首屏脚本体积。
+
 ## 0.11.0 - 2027-01-01
 
 - Java 独立包 `gmkit-sm9` 支持密钥封装、双向确认的密钥交换、四种 IBE 方案、压缩点和内存 PEM。保留 `0.10.3` 无选项 IBE 写入格式和长度限制。

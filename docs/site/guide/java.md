@@ -1,6 +1,6 @@
 ---
 title: Java 快速入门
-description: 安装 GMKit 0.11.0，检查 Java 8、Bouncy Castle Provider、安全上下文和 SM3 固定向量。
+description: 安装 GMKit 0.12.0，检查 Java 8、Bouncy Castle Provider、安全上下文和 SM3 固定向量。
 pageInfo: false
 contributors: false
 editLink: false
@@ -25,11 +25,11 @@ tag:
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
-Gradle 项目可在 `dependencies` 中加入 `implementation("cn.gmkit:gmkit:0.11.0")`。
+Gradle 项目可在 `dependencies` 中加入 `implementation("cn.gmkit:gmkit:0.12.0")`。
 
 ## 2. 运行最小验证
 
@@ -98,11 +98,11 @@ mvn -f packages/java/pom.xml -B -ntp \
 <dependency>
   <groupId>cn.gmkit</groupId>
   <artifactId>gmkit-sm9</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
-Gradle 项目可加入 `implementation("cn.gmkit:gmkit-sm9:0.11.0")`。仅使用 SM9 时无需再添加 `cn.gmkit:gmkit`。
+Gradle 项目可加入 `implementation("cn.gmkit:gmkit-sm9:0.12.0")`。仅使用 SM9 时无需再添加 `cn.gmkit:gmkit`。
 
 Java 8+ 默认在 JVM 内运行，标准 JAR 不含动态库。Maven 和 Gradle 会自动引入 `org.bouncycastle:bcprov-jdk18on:1.87`。手动部署时请将 BC 一并放到类路径上。无需配置原生访问参数。
 

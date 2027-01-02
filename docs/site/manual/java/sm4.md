@@ -1,6 +1,6 @@
 ---
 title: Java SM4 使用手册
-description: 使用 GMKit Java 0.11.0 完成 SM4-GCM、AAD、tag、二进制解密和认证失败验证。
+description: 使用 GMKit Java 0.12.0 完成 SM4-GCM、AAD、tag、二进制解密和认证失败验证。
 pageInfo: false
 contributors: false
 editLink: false
