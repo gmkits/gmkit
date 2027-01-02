@@ -7,10 +7,12 @@
 ## 安装与子路径导入
 
 ```bash
-npm install gmkitx@0.11.0
+npm install gmkitx@0.12.0
 ```
 
-支持 Node.js 18+（OpenSSL 3 原生加速 `SM3`/`SM4`/`SHA-2`/`SHA-3`，Node 24+ 自动启用原生 `ML-KEM`/`ML-DSA`/`Argon2id`）、现代浏览器（`WebCrypto` 与查表加速 `SM4-GCM`）、Edge Worker、ESM、CommonJS 与 IIFE：
+支持 Node.js 18+、现代浏览器和 Edge Worker。生产部署建议选择仍在维护的 Node LTS。Node 24 和 26 会按算法及密钥格式探测原生能力，硬件加速由 CPU 和运行时决定。
+
+ESM 与 CommonJS 各自在同一安装副本内共享随机源和后端配置。混用两种模块格式时需分别配置。手工部署请保留完整的 `dist` 目录，单脚本宿主可选 `dist/index.global.js`。
 
 | 导入路径 | 用途 | 代表导出 |
 |:--|:--|:--|

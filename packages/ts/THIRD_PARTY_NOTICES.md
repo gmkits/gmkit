@@ -2,8 +2,8 @@
 
 `gmkitx` 的 ESM、CommonJS 和 IIFE 构建产物内联了以下组件的代码（运行时 `dependencies` 为空）：
 
-- `@noble/curves` 2.2.0, <https://github.com/paulmillr/noble-curves>
-- `@noble/hashes` 2.2.0, <https://github.com/paulmillr/noble-hashes>
+- `@noble/curves` 2.5.2, <https://github.com/paulmillr/noble-curves>
+- `@noble/hashes` 2.5.1, <https://github.com/paulmillr/noble-hashes>
 - `@noble/ciphers` 2.5.0, <https://github.com/paulmillr/noble-ciphers>
 - `@noble/post-quantum` 0.8.2, <https://github.com/paulmillr/noble-post-quantum>
 
@@ -14,6 +14,7 @@
 The MIT License (MIT)
 
 Copyright (c) 2022-2026 Paul Miller (https://paulmillr.com)
+Copyright (c) 2016 Thomas Pornin <pornin@bolet.org>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
