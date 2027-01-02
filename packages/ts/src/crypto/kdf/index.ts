@@ -17,27 +17,32 @@ import {
   extract as nobleHkdfExtract,
   hkdf as nobleHkdf,
 } from '@noble/hashes/hkdf.js';
-import { hmac as nobleHmac } from '@noble/hashes/hmac.js';
 import { pbkdf2 as noblePbkdf2, pbkdf2Async as noblePbkdf2Async } from '@noble/hashes/pbkdf2.js';
 import {
   sha256 as nobleSha256,
   sha384 as nobleSha384,
   sha512 as nobleSha512,
 } from '@noble/hashes/sha2.js';
-import {
-  sha3_256 as nobleSha3_256,
-  sha3_384 as nobleSha3_384,
-  sha3_512 as nobleSha3_512,
-  shake128 as nobleShake128,
-  shake256 as nobleShake256,
-} from '@noble/hashes/sha3.js';
+import { sha3_256 as nobleSha3_256 } from '@noble/hashes/sha3.js';
+import { nodeSupportsArgon2id } from '../../core/runtime-crypto-argon2';
 import {
   getNodeCrypto,
   getSubtleCrypto,
-  nodeSupportsArgon2id,
   nodeSupportsHash,
-} from '../../core/runtime-crypto';
+} from '../../core/runtime-crypto-base';
+import { isBytes, toNativeBytes } from '../../core/utils';
 import { SM3HashState } from '../sm3';
+
+export {
+  hmacSha3_256,
+  hmacSha3_384,
+  hmacSha3_512,
+  sha3_256,
+  sha3_384,
+  sha3_512,
+  shake128,
+  shake256,
+} from './sha3';
 
 /** HKDF 与 PBKDF2 支持的底层伪随机哈希算法标识。 */
 export type KdfHashAlgorithm = 'sm3' | 'sha256' | 'sha384' | 'sha512' | 'sha3-256';
@@ -61,10 +66,11 @@ export interface Argon2idOptions {
 const SM3_OUTPUT_LEN = 32;
 const SM3_BLOCK_LEN = 64;
 
-function assertUint8Array(value: unknown, label: string): asserts value is Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+function ensureBytes(value: unknown, label: string): Uint8Array {
+  if (!isBytes(value)) {
     throw new Error(`Invalid ${label}: expected Uint8Array`);
   }
+  return toNativeBytes(value);
 }
 
 function assertPositiveInt(value: number, min: number, max: number, label: string): void {
@@ -193,136 +199,6 @@ function pbkdf2Sm3Fallback(password: Uint8Array, salt: Uint8Array, iterations: n
 }
 
 /**
- * 计算 FIPS 202 SHA3-256 摘要（32 字节）。Node.js 下优先委托 `node:crypto`。
- *
- * @param data - 输入原始字节
- * @returns 32 字节 SHA3-256 摘要
- * @throws `data` 不是 `Uint8Array` 时抛出错误
- */
-export function sha3_256(data: Uint8Array): Uint8Array {
-  assertUint8Array(data, 'SHA3-256 input');
-  if (nodeSupportsHash('sha3-256')) {
-    return new Uint8Array(getNodeCrypto().createHash('sha3-256').update(data).digest());
-  }
-  return nobleSha3_256(data);
-}
-
-/**
- * 计算 FIPS 202 SHA3-384 摘要（48 字节）。Node.js 下优先委托 `node:crypto`。
- *
- * @param data - 输入原始字节
- * @returns 48 字节 SHA3-384 摘要
- * @throws `data` 不是 `Uint8Array` 时抛出错误
- */
-export function sha3_384(data: Uint8Array): Uint8Array {
-  assertUint8Array(data, 'SHA3-384 input');
-  if (nodeSupportsHash('sha3-384')) {
-    return new Uint8Array(getNodeCrypto().createHash('sha3-384').update(data).digest());
-  }
-  return nobleSha3_384(data);
-}
-
-/**
- * 计算 FIPS 202 SHA3-512 摘要（64 字节）。Node.js 下优先委托 `node:crypto`。
- *
- * @param data - 输入原始字节
- * @returns 64 字节 SHA3-512 摘要
- * @throws `data` 不是 `Uint8Array` 时抛出错误
- */
-export function sha3_512(data: Uint8Array): Uint8Array {
-  assertUint8Array(data, 'SHA3-512 input');
-  if (nodeSupportsHash('sha3-512')) {
-    return new Uint8Array(getNodeCrypto().createHash('sha3-512').update(data).digest());
-  }
-  return nobleSha3_512(data);
-}
-
-/**
- * 计算 FIPS 202 SHAKE128 可扩展输出（XOF）。Node.js 下优先委托 `node:crypto`。
- *
- * @param data - 输入原始字节
- * @param outputLength - 输出字节长度（默认 `32`，范围 `1..65536`）
- * @returns 指定长度的 SHAKE128 输出字节
- * @throws 参数类型或 `outputLength` 越界时抛出错误
- */
-export function shake128(data: Uint8Array, outputLength = 32): Uint8Array {
-  assertUint8Array(data, 'SHAKE128 input');
-  assertPositiveInt(outputLength, 1, 65536, 'SHAKE128 outputLength');
-  if (nodeSupportsHash('shake128')) {
-    return new Uint8Array(getNodeCrypto().createHash('shake128', { outputLength }).update(data).digest());
-  }
-  return nobleShake128(data, { dkLen: outputLength });
-}
-
-/**
- * 计算 FIPS 202 SHAKE256 可扩展输出（XOF）。Node.js 下优先委托 `node:crypto`。
- *
- * @param data - 输入原始字节
- * @param outputLength - 输出字节长度（默认 `64`，范围 `1..65536`）
- * @returns 指定长度的 SHAKE256 输出字节
- * @throws 参数类型或 `outputLength` 越界时抛出错误
- */
-export function shake256(data: Uint8Array, outputLength = 64): Uint8Array {
-  assertUint8Array(data, 'SHAKE256 input');
-  assertPositiveInt(outputLength, 1, 65536, 'SHAKE256 outputLength');
-  if (nodeSupportsHash('shake256')) {
-    return new Uint8Array(getNodeCrypto().createHash('shake256', { outputLength }).update(data).digest());
-  }
-  return nobleShake256(data, { dkLen: outputLength });
-}
-
-/**
- * 计算 HMAC-SHA3-256（32 字节）。Node.js 下优先委托 `node:crypto`。
- *
- * @param key - HMAC 密钥字节
- * @param data - 待认证消息字节
- * @returns 32 字节消息认证码
- * @throws `key` 或 `data` 不是 `Uint8Array` 时抛出错误
- */
-export function hmacSha3_256(key: Uint8Array, data: Uint8Array): Uint8Array {
-  assertUint8Array(key, 'HMAC-SHA3-256 key');
-  assertUint8Array(data, 'HMAC-SHA3-256 data');
-  if (nodeSupportsHash('sha3-256')) {
-    return new Uint8Array(getNodeCrypto().createHmac('sha3-256', key).update(data).digest());
-  }
-  return nobleHmac(nobleSha3_256, key, data);
-}
-
-/**
- * 计算 HMAC-SHA3-384（48 字节）。Node.js 下优先委托 `node:crypto`。
- *
- * @param key - HMAC 密钥字节
- * @param data - 待认证消息字节
- * @returns 48 字节消息认证码
- * @throws `key` 或 `data` 不是 `Uint8Array` 时抛出错误
- */
-export function hmacSha3_384(key: Uint8Array, data: Uint8Array): Uint8Array {
-  assertUint8Array(key, 'HMAC-SHA3-384 key');
-  assertUint8Array(data, 'HMAC-SHA3-384 data');
-  if (nodeSupportsHash('sha3-384')) {
-    return new Uint8Array(getNodeCrypto().createHmac('sha3-384', key).update(data).digest());
-  }
-  return nobleHmac(nobleSha3_384, key, data);
-}
-
-/**
- * 计算 HMAC-SHA3-512（64 字节）。Node.js 下优先委托 `node:crypto`。
- *
- * @param key - HMAC 密钥字节
- * @param data - 待认证消息字节
- * @returns 64 字节消息认证码
- * @throws `key` 或 `data` 不是 `Uint8Array` 时抛出错误
- */
-export function hmacSha3_512(key: Uint8Array, data: Uint8Array): Uint8Array {
-  assertUint8Array(key, 'HMAC-SHA3-512 key');
-  assertUint8Array(data, 'HMAC-SHA3-512 data');
-  if (nodeSupportsHash('sha3-512')) {
-    return new Uint8Array(getNodeCrypto().createHmac('sha3-512', key).update(data).digest());
-  }
-  return nobleHmac(nobleSha3_512, key, data);
-}
-
-/**
  * 执行 RFC 5869 HKDF Extract 阶段，生成固定长度伪随机密钥（PRK）。
  *
  * @param hash - 底层哈希算法（`'sm3' | 'sha256' | 'sha384' | 'sha512' | 'sha3-256'`）
@@ -336,18 +212,18 @@ export function hkdfExtract(
   ikm: Uint8Array,
   salt?: Uint8Array,
 ): Uint8Array {
-  assertUint8Array(ikm, 'HKDF ikm');
-  if (salt !== undefined) assertUint8Array(salt, 'HKDF salt');
+  const nativeIkm = ensureBytes(ikm, 'HKDF ikm');
+  const nativeSalt = salt !== undefined ? ensureBytes(salt, 'HKDF salt') : undefined;
   const hLen = hashOutputLength(hash);
   if (nodeSupportsHash(hash)) {
-    const effectiveSalt = salt && salt.length > 0 ? salt : new Uint8Array(hLen);
-    return new Uint8Array(getNodeCrypto().createHmac(hash, effectiveSalt).update(ikm).digest());
+    const effectiveSalt = nativeSalt && nativeSalt.length > 0 ? nativeSalt : new Uint8Array(hLen);
+    return new Uint8Array(getNodeCrypto().createHmac(hash, effectiveSalt).update(nativeIkm).digest());
   }
   if (hash === 'sm3') {
-    return hkdfExtractSm3(ikm, salt);
+    return hkdfExtractSm3(nativeIkm, nativeSalt);
   }
   const h = resolveNobleHash(hash);
-  return nobleHkdfExtract(h, ikm, salt && salt.length > 0 ? salt : undefined);
+  return nobleHkdfExtract(h, nativeIkm, nativeSalt && nativeSalt.length > 0 ? nativeSalt : undefined);
 }
 
 /**
@@ -366,18 +242,18 @@ export function hkdfExpand(
   info: Uint8Array | undefined,
   length: number,
 ): Uint8Array {
-  assertUint8Array(prk, 'HKDF prk');
-  if (info !== undefined) assertUint8Array(info, 'HKDF info');
+  const nativePrk = ensureBytes(prk, 'HKDF prk');
+  const nativeInfo = info !== undefined ? ensureBytes(info, 'HKDF info') : undefined;
   const hLen = hashOutputLength(hash);
-  if (prk.length < hLen) {
+  if (nativePrk.length < hLen) {
     throw new Error(`Invalid HKDF PRK length: expected at least ${hLen} bytes`);
   }
   assertPositiveInt(length, 1, 255 * hLen, 'HKDF output length');
   if (hash === 'sm3') {
-    return hkdfExpandSm3(prk, info, length);
+    return hkdfExpandSm3(nativePrk, nativeInfo, length);
   }
   const h = resolveNobleHash(hash);
-  return nobleHkdfExpand(h, prk, info, length);
+  return nobleHkdfExpand(h, nativePrk, nativeInfo, length);
 }
 
 /**
@@ -398,9 +274,9 @@ export function hkdf(
   info: Uint8Array | undefined,
   length: number,
 ): Uint8Array {
-  assertUint8Array(ikm, 'HKDF ikm');
-  if (salt !== undefined) assertUint8Array(salt, 'HKDF salt');
-  if (info !== undefined) assertUint8Array(info, 'HKDF info');
+  const nativeIkm = ensureBytes(ikm, 'HKDF ikm');
+  const nativeSalt = salt !== undefined ? ensureBytes(salt, 'HKDF salt') : undefined;
+  const nativeInfo = info !== undefined ? ensureBytes(info, 'HKDF info') : undefined;
   const hLen = hashOutputLength(hash);
   assertPositiveInt(length, 1, 255 * hLen, 'HKDF output length');
 
@@ -408,19 +284,19 @@ export function hkdf(
   if (nc && typeof nc.hkdfSync === 'function' && nodeSupportsHash(hash)) {
     const buf = nc.hkdfSync(
       hash,
-      ikm,
-      salt ?? new Uint8Array(0),
-      info ?? new Uint8Array(0),
+      nativeIkm,
+      nativeSalt ?? new Uint8Array(0),
+      nativeInfo ?? new Uint8Array(0),
       length,
     );
     return new Uint8Array(buf);
   }
 
   if (hash === 'sm3') {
-    return hkdfExpandSm3(hkdfExtractSm3(ikm, salt), info, length);
+    return hkdfExpandSm3(hkdfExtractSm3(nativeIkm, nativeSalt), nativeInfo, length);
   }
   const h = resolveNobleHash(hash);
-  return nobleHkdf(h, ikm, salt && salt.length > 0 ? salt : undefined, info, length);
+  return nobleHkdf(h, nativeIkm, nativeSalt && nativeSalt.length > 0 ? nativeSalt : undefined, nativeInfo, length);
 }
 
 /**
@@ -441,29 +317,29 @@ export async function hkdfAsync(
   info: Uint8Array | undefined,
   length: number,
 ): Promise<Uint8Array> {
-  assertUint8Array(ikm, 'HKDF ikm');
-  if (salt !== undefined) assertUint8Array(salt, 'HKDF salt');
-  if (info !== undefined) assertUint8Array(info, 'HKDF info');
+  const ikmSnap = toSafeBufferSource(ensureBytes(ikm, 'HKDF ikm'));
+  const saltSnap = salt !== undefined ? toSafeBufferSource(ensureBytes(salt, 'HKDF salt')) : undefined;
+  const infoSnap = info !== undefined ? toSafeBufferSource(ensureBytes(info, 'HKDF info')) : undefined;
   const hLen = hashOutputLength(hash);
   assertPositiveInt(length, 1, 255 * hLen, 'HKDF output length');
 
   const webHash = webCryptoHashName(hash);
   const subtle = getSubtleCrypto();
-  if (subtle && webHash && ikm.length > 0) {
-    const baseKey = await subtle.importKey('raw', toSafeBufferSource(ikm), 'HKDF', false, ['deriveBits']);
+  if (subtle && webHash && ikmSnap.length > 0) {
+    const baseKey = await subtle.importKey('raw', ikmSnap, 'HKDF', false, ['deriveBits']);
     const bits = await subtle.deriveBits(
       {
         name: 'HKDF',
         hash: webHash,
-        salt: toSafeBufferSource(salt && salt.length > 0 ? salt : new Uint8Array(hLen)),
-        info: toSafeBufferSource(info ?? new Uint8Array(0)),
+        salt: saltSnap && saltSnap.length > 0 ? saltSnap : new Uint8Array(hLen),
+        info: infoSnap ?? new Uint8Array(0),
       },
       baseKey,
       length * 8,
     );
     return new Uint8Array(bits);
   }
-  return hkdf(hash, ikm, salt, info, length);
+  return hkdf(hash, ikmSnap, saltSnap, infoSnap, length);
 }
 
 /**
@@ -484,25 +360,25 @@ export function pbkdf2(
   iterations: number,
   length: number,
 ): Uint8Array {
-  assertUint8Array(password, 'PBKDF2 password');
-  assertUint8Array(salt, 'PBKDF2 salt');
+  const nativePassword = ensureBytes(password, 'PBKDF2 password');
+  const nativeSalt = ensureBytes(salt, 'PBKDF2 salt');
   hashOutputLength(hash);
-  if (salt.length < 8) {
-    throw new Error(`Invalid PBKDF2 salt length: expected at least 8 bytes, received ${salt.length}`);
+  if (nativeSalt.length < 8) {
+    throw new Error(`Invalid PBKDF2 salt length: expected at least 8 bytes, received ${nativeSalt.length}`);
   }
   assertPositiveInt(iterations, 1000, 100_000_000, 'PBKDF2 iterations');
   assertPositiveInt(length, 1, 1024, 'PBKDF2 output length');
 
   const nc = getNodeCrypto();
   if (nc && typeof nc.pbkdf2Sync === 'function' && nodeSupportsHash(hash)) {
-    return new Uint8Array(nc.pbkdf2Sync(password, salt, iterations, length, hash));
+    return new Uint8Array(nc.pbkdf2Sync(nativePassword, nativeSalt, iterations, length, hash));
   }
 
   if (hash === 'sm3') {
-    return pbkdf2Sm3Fallback(password, salt, iterations, length);
+    return pbkdf2Sm3Fallback(nativePassword, nativeSalt, iterations, length);
   }
   const h = resolveNobleHash(hash);
-  return noblePbkdf2(h, password, salt, { c: iterations, dkLen: length });
+  return noblePbkdf2(h, nativePassword, nativeSalt, { c: iterations, dkLen: length });
 }
 
 /**
@@ -523,54 +399,57 @@ export async function pbkdf2Async(
   iterations: number,
   length: number,
 ): Promise<Uint8Array> {
-  assertUint8Array(password, 'PBKDF2 password');
-  assertUint8Array(salt, 'PBKDF2 salt');
-  hashOutputLength(hash);
-  if (salt.length < 8) {
-    throw new Error(`Invalid PBKDF2 salt length: expected at least 8 bytes, received ${salt.length}`);
-  }
-  assertPositiveInt(iterations, 1000, 100_000_000, 'PBKDF2 iterations');
-  assertPositiveInt(length, 1, 1024, 'PBKDF2 output length');
+  const passwordSnap = toSafeBufferSource(ensureBytes(password, 'PBKDF2 password'));
+  try {
+    const saltSnap = toSafeBufferSource(ensureBytes(salt, 'PBKDF2 salt'));
+    hashOutputLength(hash);
+    if (saltSnap.length < 8) {
+      throw new Error(`Invalid PBKDF2 salt length: expected at least 8 bytes, received ${saltSnap.length}`);
+    }
+    assertPositiveInt(iterations, 1000, 100_000_000, 'PBKDF2 iterations');
+    assertPositiveInt(length, 1, 1024, 'PBKDF2 output length');
+    const webHash = webCryptoHashName(hash);
+    const subtle = getSubtleCrypto();
+    if (subtle && webHash && passwordSnap.length > 0) {
+      const baseKey = await subtle.importKey('raw', passwordSnap, 'PBKDF2', false, ['deriveBits']);
+      const bits = await subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          hash: webHash,
+          salt: saltSnap,
+          iterations,
+        },
+        baseKey,
+        length * 8,
+      );
+      return new Uint8Array(bits);
+    }
 
-  const webHash = webCryptoHashName(hash);
-  const subtle = getSubtleCrypto();
-  if (subtle && webHash && password.length > 0) {
-    const baseKey = await subtle.importKey('raw', toSafeBufferSource(password), 'PBKDF2', false, ['deriveBits']);
-    const bits = await subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        hash: webHash,
-        salt: toSafeBufferSource(salt),
-        iterations,
-      },
-      baseKey,
-      length * 8,
-    );
-    return new Uint8Array(bits);
-  }
-
-  const nc = getNodeCrypto();
-  if (nc && typeof nc.pbkdf2 === 'function' && nodeSupportsHash(hash)) {
-    return new Promise<Uint8Array>((resolve, reject) => {
-      nc.pbkdf2(password, salt, iterations, length, hash, (err: Error | null, derivedKey: Uint8Array) => {
-        if (err) reject(err);
-        else resolve(new Uint8Array(derivedKey));
+    const nc = getNodeCrypto();
+    if (nc && typeof nc.pbkdf2 === 'function' && nodeSupportsHash(hash)) {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        nc.pbkdf2(passwordSnap, saltSnap, iterations, length, hash, (err: Error | null, derivedKey: Uint8Array) => {
+          if (err) reject(err);
+          else resolve(new Uint8Array(derivedKey));
+        });
       });
-    });
-  }
+    }
 
-  if (hash === 'sm3') {
-    return pbkdf2Sm3Fallback(password, salt, iterations, length);
+    if (hash === 'sm3') {
+      return pbkdf2Sm3Fallback(passwordSnap, saltSnap, iterations, length);
+    }
+    const h = resolveNobleHash(hash);
+    return await noblePbkdf2Async(h, passwordSnap, saltSnap, { c: iterations, dkLen: length });
+  } finally {
+    passwordSnap.fill(0);
   }
-  const h = resolveNobleHash(hash);
-  return noblePbkdf2Async(h, password, salt, { c: iterations, dkLen: length });
 }
 
 function validateArgon2Params(password: Uint8Array, salt: Uint8Array, options: Argon2idOptions) {
-  assertUint8Array(password, 'Argon2id password');
-  assertUint8Array(salt, 'Argon2id salt');
-  if (salt.length < 8) {
-    throw new Error(`Invalid Argon2id salt length: expected at least 8 bytes, received ${salt.length}`);
+  const nativePassword = ensureBytes(password, 'Argon2id password');
+  const nativeSalt = ensureBytes(salt, 'Argon2id salt');
+  if (nativeSalt.length < 8) {
+    throw new Error(`Invalid Argon2id salt length: expected at least 8 bytes, received ${nativeSalt.length}`);
   }
   const timeCost = options.timeCost ?? 3;
   const parallelism = options.parallelism ?? 1;
@@ -581,10 +460,21 @@ function validateArgon2Params(password: Uint8Array, salt: Uint8Array, options: A
   assertPositiveInt(parallelism, 1, 255, 'Argon2id parallelism');
   assertPositiveInt(memoryCostKiB, 8 * parallelism, 4_194_304, 'Argon2id memoryCostKiB');
   assertPositiveInt(tagLength, 4, 1024, 'Argon2id tagLength');
-  if (options.secret !== undefined) assertUint8Array(options.secret, 'Argon2id secret');
-  if (options.associatedData !== undefined) assertUint8Array(options.associatedData, 'Argon2id associatedData');
+  const nativeSecret = options.secret !== undefined ? ensureBytes(options.secret, 'Argon2id secret') : undefined;
+  const nativeAd = options.associatedData !== undefined
+    ? ensureBytes(options.associatedData, 'Argon2id associatedData')
+    : undefined;
 
-  return { timeCost, parallelism, memoryCostKiB, tagLength };
+  return {
+    nativePassword,
+    nativeSalt,
+    nativeSecret,
+    nativeAd,
+    timeCost,
+    parallelism,
+    memoryCostKiB,
+    tagLength,
+  };
 }
 
 /**
@@ -602,31 +492,40 @@ export function argon2id(
   salt: Uint8Array,
   options: Argon2idOptions = {},
 ): Uint8Array {
-  const { timeCost, parallelism, memoryCostKiB, tagLength } = validateArgon2Params(password, salt, options);
+  const {
+    nativePassword,
+    nativeSalt,
+    nativeSecret,
+    nativeAd,
+    timeCost,
+    parallelism,
+    memoryCostKiB,
+    tagLength,
+  } = validateArgon2Params(password, salt, options);
 
   if (nodeSupportsArgon2id()) {
     const nc = getNodeCrypto();
     const res = nc.argon2Sync('argon2id', {
-      message: password,
-      nonce: salt,
+      message: nativePassword,
+      nonce: nativeSalt,
       parallelism,
       tagLength,
       memory: memoryCostKiB,
       passes: timeCost,
-      ...(options.secret ? { secret: options.secret } : {}),
-      ...(options.associatedData ? { associatedData: options.associatedData } : {}),
+      ...(nativeSecret ? { secret: nativeSecret } : {}),
+      ...(nativeAd ? { associatedData: nativeAd } : {}),
     });
     return new Uint8Array(res);
   }
 
-  return nobleArgon2id(password, salt, {
+  return nobleArgon2id(nativePassword, nativeSalt, {
     t: timeCost,
     m: memoryCostKiB,
     p: parallelism,
     dkLen: tagLength,
     version: 0x13,
-    ...(options.secret ? { key: options.secret } : {}),
-    ...(options.associatedData ? { personalization: options.associatedData } : {}),
+    ...(nativeSecret ? { key: nativeSecret } : {}),
+    ...(nativeAd ? { personalization: nativeAd } : {}),
   });
 }
 
@@ -644,40 +543,59 @@ export async function argon2idAsync(
   salt: Uint8Array,
   options: Argon2idOptions = {},
 ): Promise<Uint8Array> {
-  const { timeCost, parallelism, memoryCostKiB, tagLength } = validateArgon2Params(password, salt, options);
+  const {
+    nativePassword,
+    nativeSalt,
+    nativeSecret,
+    nativeAd,
+    timeCost,
+    parallelism,
+    memoryCostKiB,
+    tagLength,
+  } = validateArgon2Params(password, salt, options);
 
-  if (nodeSupportsArgon2id()) {
-    const nc = getNodeCrypto();
-    if (typeof nc.argon2 === 'function') {
-      return new Promise<Uint8Array>((resolve, reject) => {
-        nc.argon2(
-          'argon2id',
-          {
-            message: password,
-            nonce: salt,
-            parallelism,
-            tagLength,
-            memory: memoryCostKiB,
-            passes: timeCost,
-            ...(options.secret ? { secret: options.secret } : {}),
-            ...(options.associatedData ? { associatedData: options.associatedData } : {}),
-          },
-          (err: Error | null, derived: Uint8Array) => {
-            if (err) reject(err);
-            else resolve(new Uint8Array(derived));
-          },
-        );
-      });
+  const passwordSnap = toSafeBufferSource(nativePassword);
+  const saltSnap = toSafeBufferSource(nativeSalt);
+  const secretSnap = nativeSecret ? toSafeBufferSource(nativeSecret) : undefined;
+  const adSnap = nativeAd ? toSafeBufferSource(nativeAd) : undefined;
+
+  try {
+    if (nodeSupportsArgon2id()) {
+      const nc = getNodeCrypto();
+      if (typeof nc.argon2 === 'function') {
+        return await new Promise<Uint8Array>((resolve, reject) => {
+          nc.argon2(
+            'argon2id',
+            {
+              message: passwordSnap,
+              nonce: saltSnap,
+              parallelism,
+              tagLength,
+              memory: memoryCostKiB,
+              passes: timeCost,
+              ...(secretSnap ? { secret: secretSnap } : {}),
+              ...(adSnap ? { associatedData: adSnap } : {}),
+            },
+            (err: Error | null, derived: Uint8Array) => {
+              if (err) reject(err);
+              else resolve(new Uint8Array(derived));
+            },
+          );
+        });
+      }
     }
-  }
 
-  return nobleArgon2idAsync(password, salt, {
-    t: timeCost,
-    m: memoryCostKiB,
-    p: parallelism,
-    dkLen: tagLength,
-    version: 0x13,
-    ...(options.secret ? { key: options.secret } : {}),
-    ...(options.associatedData ? { personalization: options.associatedData } : {}),
-  });
+    return await nobleArgon2idAsync(passwordSnap, saltSnap, {
+      t: timeCost,
+      m: memoryCostKiB,
+      p: parallelism,
+      dkLen: tagLength,
+      version: 0x13,
+      ...(secretSnap ? { key: secretSnap } : {}),
+      ...(adSnap ? { personalization: adSnap } : {}),
+    });
+  } finally {
+    passwordSnap.fill(0);
+    secretSnap?.fill(0);
+  }
 }

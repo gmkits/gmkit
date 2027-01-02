@@ -61,4 +61,4 @@ export {
   hmacSha3_256,
   hmacSha3_384,
   hmacSha3_512,
-} from '../kdf';
+} from '../kdf/sha3';

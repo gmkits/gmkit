@@ -20,7 +20,7 @@ import {
   bytesToBase64,
   rotl,
 } from '../../core/utils';
-import { getNodeCrypto, nodeSupportsSm3 } from '../../core/runtime-crypto';
+import { getNodeCrypto, nodeSupportsSm3 } from '../../core/runtime-crypto-base';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';
 
 /**

@@ -12,7 +12,9 @@
 import {
   bytesToHex,
   getRandomBytes,
+  isBytes,
   stringToBytes,
+  toNativeBytes,
   uint32ToBytes4BE,
 } from '../../core/utils';
 import { CipherMode, PaddingMode } from '../../types/constants';
@@ -156,17 +158,19 @@ const SUITE_BY_ID = new Map<number, SuiteSpec>(
   Object.values(SUITE_BY_NAME).map((spec) => [spec.id, spec]),
 );
 
-function assertUint8Array(value: unknown, label: string): asserts value is Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+function ensureBytes(value: unknown, label: string): Uint8Array {
+  if (!isBytes(value)) {
     throw new Error(`Invalid ${label}: expected Uint8Array`);
   }
+  return toNativeBytes(value);
 }
 
-function assertExactLength(value: Uint8Array, expected: number, label: string): void {
-  assertUint8Array(value, label);
-  if (value.length !== expected) {
-    throw new Error(`Invalid ${label} length: expected ${expected} bytes, received ${value.length}`);
+function ensureExactLength(value: Uint8Array, expected: number, label: string): Uint8Array {
+  const native = ensureBytes(value, label);
+  if (native.length !== expected) {
+    throw new Error(`Invalid ${label} length: expected ${expected} bytes, received ${native.length}`);
   }
+  return native;
 }
 
 function concatBytes(...arrays: Uint8Array[]): Uint8Array {
@@ -182,8 +186,8 @@ function concatBytes(...arrays: Uint8Array[]): Uint8Array {
 }
 
 function parseSm2Scalar(secretBytes: Uint8Array, label: string): bigint {
-  assertExactLength(secretBytes, 32, label);
-  const scalar = hexToBigInt(bytesToHex(secretBytes));
+  const nativeSecret = ensureExactLength(secretBytes, 32, label);
+  const scalar = hexToBigInt(bytesToHex(nativeSecret));
   if (scalar <= 0n || scalar >= SM2_ORDER_N) {
     throw new Error(`Invalid ${label}: scalar must be in [1, n - 1]`);
   }
@@ -192,8 +196,9 @@ function parseSm2Scalar(secretBytes: Uint8Array, label: string): bigint {
 
 function generateSm2PrivateScalarBytes(seed?: Uint8Array): Uint8Array {
   if (seed !== undefined) {
-    parseSm2Scalar(seed, 'SM2 scalar seed');
-    return new Uint8Array(seed);
+    const nativeSeed = ensureExactLength(seed, 32, 'SM2 scalar seed');
+    parseSm2Scalar(nativeSeed, 'SM2 scalar seed');
+    return new Uint8Array(nativeSeed);
   }
   for (let attempt = 0; attempt < 16; attempt++) {
     const candidate = getRandomBytes(32);
@@ -206,11 +211,11 @@ function generateSm2PrivateScalarBytes(seed?: Uint8Array): Uint8Array {
 }
 
 function parseSm2UncompressedPoint(pointBytes: Uint8Array, label: string) {
-  assertExactLength(pointBytes, 65, label);
-  if (pointBytes[0] !== 0x04) {
+  const nativePoint = ensureExactLength(pointBytes, 65, label);
+  if (nativePoint[0] !== 0x04) {
     throw new Error(`Invalid ${label}: expected uncompressed point starting with 0x04`);
   }
-  const point = sm2Curve.Point.fromHex(bytesToHex(pointBytes));
+  const point = sm2Curve.Point.fromHex(bytesToHex(nativePoint));
   point.assertValidity();
   if (point.equals(sm2Curve.Point.ZERO)) {
     throw new Error(`Invalid ${label}: point at infinity`);
@@ -266,9 +271,9 @@ export function x25519MlKem768Encapsulate(
   publicKey: Uint8Array,
   seed?: HybridKemDeterministicSeed,
 ): KemEncapsulation {
-  assertExactLength(publicKey, X25519_MLKEM768_SIZES.publicKey, 'X25519-MLKEM768 publicKey');
-  const peerXPub = publicKey.subarray(0, X25519_KEY_LENGTH);
-  const peerPqPub = publicKey.subarray(X25519_KEY_LENGTH);
+  const nativePub = ensureExactLength(publicKey, X25519_MLKEM768_SIZES.publicKey, 'X25519-MLKEM768 publicKey');
+  const peerXPub = nativePub.subarray(0, X25519_KEY_LENGTH);
+  const peerPqPub = nativePub.subarray(X25519_KEY_LENGTH);
 
   const ephX = x25519Keygen(seed?.classicalSeed);
   const xSs = x25519SharedSecret(ephX.secretKey, peerXPub);
@@ -293,13 +298,13 @@ export function x25519MlKem768Encapsulate(
  * @throws 私钥/密文长度非法或 X25519 临时公钥为低阶点时抛出错误
  */
 export function x25519MlKem768Decapsulate(secretKey: Uint8Array, ciphertext: Uint8Array): Uint8Array {
-  assertExactLength(secretKey, X25519_MLKEM768_SIZES.secretKey, 'X25519-MLKEM768 secretKey');
-  assertExactLength(ciphertext, X25519_MLKEM768_SIZES.ciphertext, 'X25519-MLKEM768 ciphertext');
+  const nativeSecret = ensureExactLength(secretKey, X25519_MLKEM768_SIZES.secretKey, 'X25519-MLKEM768 secretKey');
+  const nativeCt = ensureExactLength(ciphertext, X25519_MLKEM768_SIZES.ciphertext, 'X25519-MLKEM768 ciphertext');
 
-  const xSk = secretKey.subarray(0, X25519_KEY_LENGTH);
-  const pqSk = secretKey.subarray(X25519_KEY_LENGTH);
-  const ephXPub = ciphertext.subarray(0, X25519_KEY_LENGTH);
-  const pqCt = ciphertext.subarray(X25519_KEY_LENGTH);
+  const xSk = nativeSecret.subarray(0, X25519_KEY_LENGTH);
+  const pqSk = nativeSecret.subarray(X25519_KEY_LENGTH);
+  const ephXPub = nativeCt.subarray(0, X25519_KEY_LENGTH);
+  const pqCt = nativeCt.subarray(X25519_KEY_LENGTH);
 
   const ownXPub = x25519PublicFromPrivate(xSk);
   const xSs = x25519SharedSecret(xSk, ephXPub);
@@ -343,9 +348,9 @@ export function sm2MlKem768Encapsulate(
   publicKey: Uint8Array,
   seed?: HybridKemDeterministicSeed,
 ): KemEncapsulation {
-  assertExactLength(publicKey, SM2_MLKEM768_SIZES.publicKey, 'SM2-MLKEM768 publicKey');
-  const peerSm2Pub = publicKey.subarray(0, 65);
-  const peerPqPub = publicKey.subarray(65);
+  const nativePub = ensureExactLength(publicKey, SM2_MLKEM768_SIZES.publicKey, 'SM2-MLKEM768 publicKey');
+  const peerSm2Pub = nativePub.subarray(0, 65);
+  const peerPqPub = nativePub.subarray(65);
 
   const ephSm2Sk = generateSm2PrivateScalarBytes(seed?.classicalSeed);
   const ephSm2Pub = sm2PublicFromPrivateBytes(ephSm2Sk);
@@ -371,13 +376,13 @@ export function sm2MlKem768Encapsulate(
  * @throws 私钥标量非法、临时公钥点不在 `sm2p256v1` 曲线上或长度错误时抛出错误
  */
 export function sm2MlKem768Decapsulate(secretKey: Uint8Array, ciphertext: Uint8Array): Uint8Array {
-  assertExactLength(secretKey, SM2_MLKEM768_SIZES.secretKey, 'SM2-MLKEM768 secretKey');
-  assertExactLength(ciphertext, SM2_MLKEM768_SIZES.ciphertext, 'SM2-MLKEM768 ciphertext');
+  const nativeSecret = ensureExactLength(secretKey, SM2_MLKEM768_SIZES.secretKey, 'SM2-MLKEM768 secretKey');
+  const nativeCt = ensureExactLength(ciphertext, SM2_MLKEM768_SIZES.ciphertext, 'SM2-MLKEM768 ciphertext');
 
-  const sm2Sk = secretKey.subarray(0, 32);
-  const pqSk = secretKey.subarray(32);
-  const ephSm2Pub = ciphertext.subarray(0, 65);
-  const pqCt = ciphertext.subarray(65);
+  const sm2Sk = nativeSecret.subarray(0, 32);
+  const pqSk = nativeSecret.subarray(32);
+  const ephSm2Pub = nativeCt.subarray(0, 65);
+  const pqCt = nativeCt.subarray(65);
 
   const ownSm2Pub = sm2PublicFromPrivateBytes(sm2Sk);
   const sm2Ss = sm2EcdhSharedXY(sm2Sk, ephSm2Pub, 'SM2-MLKEM768 ephemeral');
@@ -447,29 +452,29 @@ function sm4GcmOpenRaw(key: Uint8Array, nonce: Uint8Array, sealed: Uint8Array, a
 }
 
 function parseEnvelopeHeader(envelope: Uint8Array) {
-  assertUint8Array(envelope, 'GMH1 hybrid envelope');
-  if (envelope.length < 5) {
+  const nativeEnv = ensureBytes(envelope, 'GMH1 hybrid envelope');
+  if (nativeEnv.length < 5) {
     throw new Error('Invalid GMH1 hybrid envelope: truncated header');
   }
   for (let i = 0; i < 4; i++) {
-    if (envelope[i] !== GMH1_MAGIC[i]) {
+    if (nativeEnv[i] !== GMH1_MAGIC[i]) {
       throw new Error('Invalid GMH1 hybrid envelope: bad magic header');
     }
   }
-  const spec = SUITE_BY_ID.get(envelope[4]);
+  const spec = SUITE_BY_ID.get(nativeEnv[4]);
   if (!spec) {
-    throw new Error(`Unsupported GMH1 hybrid suite ID: 0x${envelope[4].toString(16).padStart(2, '0')}`);
+    throw new Error(`Unsupported GMH1 hybrid suite ID: 0x${nativeEnv[4].toString(16).padStart(2, '0')}`);
   }
   const minLength = 5 + spec.kemCtLength + spec.nonceLength + AEAD_TAG_LENGTH;
-  if (envelope.length < minLength) {
-    throw new Error(`Invalid GMH1 hybrid envelope: expected at least ${minLength} bytes, received ${envelope.length}`);
+  if (nativeEnv.length < minLength) {
+    throw new Error(`Invalid GMH1 hybrid envelope: expected at least ${minLength} bytes, received ${nativeEnv.length}`);
   }
-  const header = envelope.subarray(0, 5);
+  const header = nativeEnv.subarray(0, 5);
   const kemEnd = 5 + spec.kemCtLength;
   const nonceEnd = kemEnd + spec.nonceLength;
-  const encapsulatedKey = envelope.subarray(5, kemEnd);
-  const nonce = envelope.subarray(kemEnd, nonceEnd);
-  const aeadSealed = envelope.subarray(nonceEnd);
+  const encapsulatedKey = nativeEnv.subarray(5, kemEnd);
+  const nonce = nativeEnv.subarray(kemEnd, nonceEnd);
+  const aeadSealed = nativeEnv.subarray(nonceEnd);
   return { spec, header, encapsulatedKey, nonce, aeadSealed };
 }
 
@@ -487,31 +492,37 @@ export function hybridSeal(
   plaintext: Uint8Array,
   options?: HybridSealOptions,
 ): Uint8Array {
-  assertUint8Array(recipientPublicKey, 'Hybrid recipientPublicKey');
-  assertUint8Array(plaintext, 'Hybrid plaintext');
-  if (options?.aad !== undefined) assertUint8Array(options.aad, 'Hybrid aad');
+  const nativePub = ensureBytes(recipientPublicKey, 'Hybrid recipientPublicKey');
+  const nativePt = ensureBytes(plaintext, 'Hybrid plaintext');
+  const nativeAad = options?.aad !== undefined ? ensureBytes(options.aad, 'Hybrid aad') : undefined;
 
   const spec = resolveSuite(options?.suite);
   const kemRes = spec.kem === 'sm2-mlkem768'
-    ? sm2MlKem768Encapsulate(recipientPublicKey)
-    : x25519MlKem768Encapsulate(recipientPublicKey);
+    ? sm2MlKem768Encapsulate(nativePub)
+    : x25519MlKem768Encapsulate(nativePub);
 
-  const header = buildHeader(spec.id);
-  const nonce = getRandomBytes(spec.nonceLength);
-  const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
-  const aeadKey = hkdf(spec.kdfHash, kemRes.sharedSecret, nonce, sealInfo, spec.keyLength);
-  const effectiveAad = buildBoundAad(header, kemRes.ciphertext, options?.aad);
+  let aeadKey: Uint8Array | undefined;
+  try {
+    const header = buildHeader(spec.id);
+    const nonce = getRandomBytes(spec.nonceLength);
+    const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
+    aeadKey = hkdf(spec.kdfHash, kemRes.sharedSecret, nonce, sealInfo, spec.keyLength);
+    const effectiveAad = buildBoundAad(header, kemRes.ciphertext, nativeAad);
 
-  let aeadSealed: Uint8Array;
-  if (spec.aead === 'aes-256-gcm') {
-    aeadSealed = aes256GcmSeal(aeadKey, nonce, plaintext, effectiveAad);
-  } else if (spec.aead === 'sm4-gcm') {
-    aeadSealed = sm4GcmSealRaw(aeadKey, nonce, plaintext, effectiveAad);
-  } else {
-    aeadSealed = xchacha20Poly1305Seal(aeadKey, nonce, plaintext, effectiveAad);
+    let aeadSealed: Uint8Array;
+    if (spec.aead === 'aes-256-gcm') {
+      aeadSealed = aes256GcmSeal(aeadKey, nonce, nativePt, effectiveAad);
+    } else if (spec.aead === 'sm4-gcm') {
+      aeadSealed = sm4GcmSealRaw(aeadKey, nonce, nativePt, effectiveAad);
+    } else {
+      aeadSealed = xchacha20Poly1305Seal(aeadKey, nonce, nativePt, effectiveAad);
+    }
+
+    return concatBytes(header, kemRes.ciphertext, nonce, aeadSealed);
+  } finally {
+    kemRes.sharedSecret.fill(0);
+    aeadKey?.fill(0);
   }
-
-  return concatBytes(header, kemRes.ciphertext, nonce, aeadSealed);
 }
 
 /**
@@ -528,25 +539,31 @@ export function hybridOpen(
   envelope: Uint8Array,
   aad?: Uint8Array,
 ): Uint8Array {
-  assertUint8Array(recipientSecretKey, 'Hybrid recipientSecretKey');
-  if (aad !== undefined) assertUint8Array(aad, 'Hybrid aad');
+  const nativeSecret = ensureBytes(recipientSecretKey, 'Hybrid recipientSecretKey');
+  const nativeAad = aad !== undefined ? ensureBytes(aad, 'Hybrid aad') : undefined;
   const { spec, header, encapsulatedKey, nonce, aeadSealed } = parseEnvelopeHeader(envelope);
 
   const sharedSecret = spec.kem === 'sm2-mlkem768'
-    ? sm2MlKem768Decapsulate(recipientSecretKey, encapsulatedKey)
-    : x25519MlKem768Decapsulate(recipientSecretKey, encapsulatedKey);
+    ? sm2MlKem768Decapsulate(nativeSecret, encapsulatedKey)
+    : x25519MlKem768Decapsulate(nativeSecret, encapsulatedKey);
 
-  const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
-  const aeadKey = hkdf(spec.kdfHash, sharedSecret, nonce, sealInfo, spec.keyLength);
-  const effectiveAad = buildBoundAad(header, encapsulatedKey, aad);
+  let aeadKey: Uint8Array | undefined;
+  try {
+    const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
+    aeadKey = hkdf(spec.kdfHash, sharedSecret, nonce, sealInfo, spec.keyLength);
+    const effectiveAad = buildBoundAad(header, encapsulatedKey, nativeAad);
 
-  if (spec.aead === 'aes-256-gcm') {
-    return aes256GcmOpen(aeadKey, nonce, aeadSealed, effectiveAad);
+    if (spec.aead === 'aes-256-gcm') {
+      return aes256GcmOpen(aeadKey, nonce, aeadSealed, effectiveAad);
+    }
+    if (spec.aead === 'sm4-gcm') {
+      return sm4GcmOpenRaw(aeadKey, nonce, aeadSealed, effectiveAad);
+    }
+    return xchacha20Poly1305Open(aeadKey, nonce, aeadSealed, effectiveAad);
+  } finally {
+    sharedSecret.fill(0);
+    aeadKey?.fill(0);
   }
-  if (spec.aead === 'sm4-gcm') {
-    return sm4GcmOpenRaw(aeadKey, nonce, aeadSealed, effectiveAad);
-  }
-  return xchacha20Poly1305Open(aeadKey, nonce, aeadSealed, effectiveAad);
 }
 
 /**
@@ -563,21 +580,22 @@ export async function hybridSealAsync(
   plaintext: Uint8Array,
   options?: HybridSealOptions,
 ): Promise<Uint8Array> {
-  assertUint8Array(recipientPublicKey, 'Hybrid recipientPublicKey');
-  assertUint8Array(plaintext, 'Hybrid plaintext');
-  if (options?.aad !== undefined) assertUint8Array(options.aad, 'Hybrid aad');
+  const pubSnap = new Uint8Array(ensureBytes(recipientPublicKey, 'Hybrid recipientPublicKey'));
+  const plainSnap = new Uint8Array(ensureBytes(plaintext, 'Hybrid plaintext'));
+  const aadSnap = options?.aad !== undefined ? new Uint8Array(ensureBytes(options.aad, 'Hybrid aad')) : undefined;
 
   const spec = resolveSuite(options?.suite);
   let kemRes: KemEncapsulation;
   if (spec.kem === 'x25519-mlkem768') {
-    assertExactLength(recipientPublicKey, X25519_MLKEM768_SIZES.publicKey, 'X25519-MLKEM768 publicKey');
-    const peerXPub = recipientPublicKey.subarray(0, X25519_KEY_LENGTH);
-    const peerPqPub = recipientPublicKey.subarray(X25519_KEY_LENGTH);
+    ensureExactLength(pubSnap, X25519_MLKEM768_SIZES.publicKey, 'X25519-MLKEM768 publicKey');
+    const peerXPub = pubSnap.subarray(0, X25519_KEY_LENGTH);
+    const peerPqPub = pubSnap.subarray(X25519_KEY_LENGTH);
     const ephX = x25519Keygen();
     const [xSs, pqEnc] = await Promise.all([
       x25519SharedSecretAsync(ephX.secretKey, peerXPub),
       mlKem768EncapsulateAsync(peerPqPub),
     ]);
+    const ciphertext = concatBytes(ephX.publicKey, pqEnc.ciphertext);
     const sharedSecret = await hkdfAsync(
       'sha256',
       concatBytes(xSs, pqEnc.sharedSecret),
@@ -585,30 +603,33 @@ export async function hybridSealAsync(
       concatBytes(INFO_X25519_KEM, ephX.publicKey, peerXPub),
       32,
     );
-    kemRes = {
-      ciphertext: concatBytes(ephX.publicKey, pqEnc.ciphertext),
-      sharedSecret,
-    };
+    kemRes = { ciphertext, sharedSecret };
   } else {
-    kemRes = sm2MlKem768Encapsulate(recipientPublicKey);
+    kemRes = sm2MlKem768Encapsulate(pubSnap);
   }
 
-  const header = buildHeader(spec.id);
-  const nonce = getRandomBytes(spec.nonceLength);
-  const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
-  const aeadKey = await hkdfAsync(spec.kdfHash, kemRes.sharedSecret, nonce, sealInfo, spec.keyLength);
-  const effectiveAad = buildBoundAad(header, kemRes.ciphertext, options?.aad);
+  let aeadKey: Uint8Array | undefined;
+  try {
+    const header = buildHeader(spec.id);
+    const nonce = getRandomBytes(spec.nonceLength);
+    const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
+    aeadKey = await hkdfAsync(spec.kdfHash, kemRes.sharedSecret, nonce, sealInfo, spec.keyLength);
+    const effectiveAad = buildBoundAad(header, kemRes.ciphertext, aadSnap);
 
-  let aeadSealed: Uint8Array;
-  if (spec.aead === 'aes-256-gcm') {
-    aeadSealed = await aes256GcmSealAsync(aeadKey, nonce, plaintext, effectiveAad);
-  } else if (spec.aead === 'sm4-gcm') {
-    aeadSealed = sm4GcmSealRaw(aeadKey, nonce, plaintext, effectiveAad);
-  } else {
-    aeadSealed = xchacha20Poly1305Seal(aeadKey, nonce, plaintext, effectiveAad);
+    let aeadSealed: Uint8Array;
+    if (spec.aead === 'aes-256-gcm') {
+      aeadSealed = await aes256GcmSealAsync(aeadKey, nonce, plainSnap, effectiveAad);
+    } else if (spec.aead === 'sm4-gcm') {
+      aeadSealed = sm4GcmSealRaw(aeadKey, nonce, plainSnap, effectiveAad);
+    } else {
+      aeadSealed = xchacha20Poly1305Seal(aeadKey, nonce, plainSnap, effectiveAad);
+    }
+
+    return concatBytes(header, kemRes.ciphertext, nonce, aeadSealed);
+  } finally {
+    kemRes.sharedSecret.fill(0);
+    aeadKey?.fill(0);
   }
-
-  return concatBytes(header, kemRes.ciphertext, nonce, aeadSealed);
 }
 
 /**
@@ -625,40 +646,47 @@ export async function hybridOpenAsync(
   envelope: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  assertUint8Array(recipientSecretKey, 'Hybrid recipientSecretKey');
-  if (aad !== undefined) assertUint8Array(aad, 'Hybrid aad');
-  const { spec, header, encapsulatedKey, nonce, aeadSealed } = parseEnvelopeHeader(envelope);
+  const secSnap = new Uint8Array(ensureBytes(recipientSecretKey, 'Hybrid recipientSecretKey'));
+  let sharedSecret: Uint8Array | undefined;
+  let aeadKey: Uint8Array | undefined;
+  try {
+    const envSnap = new Uint8Array(ensureBytes(envelope, 'GMH1 hybrid envelope'));
+    const aadSnap = aad !== undefined ? new Uint8Array(ensureBytes(aad, 'Hybrid aad')) : undefined;
+    const { spec, header, encapsulatedKey, nonce, aeadSealed } = parseEnvelopeHeader(envSnap);
+    if (spec.kem === 'x25519-mlkem768') {
+      ensureExactLength(secSnap, X25519_MLKEM768_SIZES.secretKey, 'X25519-MLKEM768 secretKey');
+      const xSk = secSnap.subarray(0, X25519_KEY_LENGTH);
+      const pqSk = secSnap.subarray(X25519_KEY_LENGTH);
+      const ephXPub = encapsulatedKey.subarray(0, X25519_KEY_LENGTH);
+      const pqCt = encapsulatedKey.subarray(X25519_KEY_LENGTH);
+      const ownXPub = x25519PublicFromPrivate(xSk);
+      const xSs = await x25519SharedSecretAsync(xSk, ephXPub);
+      const pqSs = mlKem768Decapsulate(pqSk, pqCt);
+      sharedSecret = await hkdfAsync(
+        'sha256',
+        concatBytes(xSs, pqSs),
+        undefined,
+        concatBytes(INFO_X25519_KEM, ephXPub, ownXPub),
+        32,
+      );
+    } else {
+      sharedSecret = sm2MlKem768Decapsulate(secSnap, encapsulatedKey);
+    }
 
-  let sharedSecret: Uint8Array;
-  if (spec.kem === 'x25519-mlkem768') {
-    assertExactLength(recipientSecretKey, X25519_MLKEM768_SIZES.secretKey, 'X25519-MLKEM768 secretKey');
-    const xSk = recipientSecretKey.subarray(0, X25519_KEY_LENGTH);
-    const pqSk = recipientSecretKey.subarray(X25519_KEY_LENGTH);
-    const ephXPub = encapsulatedKey.subarray(0, X25519_KEY_LENGTH);
-    const pqCt = encapsulatedKey.subarray(X25519_KEY_LENGTH);
-    const ownXPub = x25519PublicFromPrivate(xSk);
-    const xSs = await x25519SharedSecretAsync(xSk, ephXPub);
-    const pqSs = mlKem768Decapsulate(pqSk, pqCt);
-    sharedSecret = await hkdfAsync(
-      'sha256',
-      concatBytes(xSs, pqSs),
-      undefined,
-      concatBytes(INFO_X25519_KEM, ephXPub, ownXPub),
-      32,
-    );
-  } else {
-    sharedSecret = sm2MlKem768Decapsulate(recipientSecretKey, encapsulatedKey);
-  }
+    const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
+    aeadKey = await hkdfAsync(spec.kdfHash, sharedSecret, nonce, sealInfo, spec.keyLength);
+    const effectiveAad = buildBoundAad(header, encapsulatedKey, aadSnap);
 
-  const sealInfo = concatBytes(INFO_SEAL_PREFIX, header);
-  const aeadKey = await hkdfAsync(spec.kdfHash, sharedSecret, nonce, sealInfo, spec.keyLength);
-  const effectiveAad = buildBoundAad(header, encapsulatedKey, aad);
-
-  if (spec.aead === 'aes-256-gcm') {
-    return aes256GcmOpenAsync(aeadKey, nonce, aeadSealed, effectiveAad);
+    if (spec.aead === 'aes-256-gcm') {
+      return await aes256GcmOpenAsync(aeadKey, nonce, aeadSealed, effectiveAad);
+    }
+    if (spec.aead === 'sm4-gcm') {
+      return sm4GcmOpenRaw(aeadKey, nonce, aeadSealed, effectiveAad);
+    }
+    return xchacha20Poly1305Open(aeadKey, nonce, aeadSealed, effectiveAad);
+  } finally {
+    secSnap.fill(0);
+    sharedSecret?.fill(0);
+    aeadKey?.fill(0);
   }
-  if (spec.aead === 'sm4-gcm') {
-    return sm4GcmOpenRaw(aeadKey, nonce, aeadSealed, effectiveAad);
-  }
-  return xchacha20Poly1305Open(aeadKey, nonce, aeadSealed, effectiveAad);
 }

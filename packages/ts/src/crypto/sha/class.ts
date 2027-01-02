@@ -4,7 +4,7 @@
 
 import { sha256 as nobleSha256, sha384 as nobleSha384, sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
 import { sha1 as nobleSha1 } from '@noble/hashes/legacy.js';
-import { getNodeCrypto, nodeSupportsSha2 } from '../../core/runtime-crypto';
+import { getNodeCrypto, nodeSupportsSha2 } from '../../core/runtime-crypto-base';
 import { sha256Bytes, sha384Bytes, sha512Bytes } from './index';
 import { normalizeInput, bytesToHex, bytesToBase64 } from '../../core/utils';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';

@@ -20,7 +20,7 @@ import {
   getNodeCrypto,
   nodeSupportsSm4Cipher,
   type NodeSm4CipherName,
-} from '../../core/runtime-crypto';
+} from '../../core/runtime-crypto-base';
 import {
   normalizeInput,
   hexToBytes,
@@ -32,6 +32,8 @@ import {
   uint32ToBytes4BE,
   isHexString,
   isBase64String,
+  isBytes,
+  toNativeBytes,
   type BytesLike
 } from '../../core/utils';
 import {
@@ -416,14 +418,14 @@ function resolveAadBytes(aad?: string | Uint8Array): Uint8Array {
   if (typeof aad === 'string') {
     return normalizeInput(aad);
   }
-  if (aad instanceof Uint8Array) {
+  if (isBytes(aad)) {
     return new Uint8Array(aad);
   }
   throw new Error('Invalid AAD: expected string or Uint8Array');
 }
 
 function isCipherResultObject(value: unknown): value is SM4CipherResult | SM4BytesCipherResult {
-  return typeof value === 'object' && value !== null && !(value instanceof Uint8Array) && 'ciphertext' in value;
+  return typeof value === 'object' && value !== null && !isBytes(value) && 'ciphertext' in value;
 }
 
 /**
@@ -693,7 +695,7 @@ function decodeStrictHex(input: string, label: string): Uint8Array {
 }
 
 function decodeStrictHexLike(input: BytesLike, label: string): Uint8Array {
-  return input instanceof Uint8Array ? input : decodeStrictHex(input, label);
+  return isBytes(input) ? toNativeBytes(input) : decodeStrictHex(input, label);
 }
 
 function decodeCipherString(input: string, format: InputFormatType | undefined, label: string): Uint8Array {
@@ -1060,7 +1062,7 @@ export function decryptBytes(
   }
 
   const decodeWithOptionalFormat = (input: BytesLike, format?: InputFormatType): Uint8Array => {
-    if (input instanceof Uint8Array) return input;
+    if (isBytes(input)) return toNativeBytes(input);
     return decodeCipherString(input, format, 'ciphertext');
   };
 
@@ -1077,13 +1079,13 @@ export function decryptBytes(
       if (!encryptedData.tag) {
         throw new Error(`${mode.toUpperCase()} mode requires authentication tag`);
       }
-      authTag = encryptedData.tag instanceof Uint8Array
-        ? encryptedData.tag
+      authTag = isBytes(encryptedData.tag)
+        ? toNativeBytes(encryptedData.tag)
         : decodeCipherString(encryptedData.tag, objectFormat || tagFormat || inputFormat, 'authentication tag');
-    } else if ((typeof encryptedData === 'string' || encryptedData instanceof Uint8Array) && options?.tag) {
+    } else if ((typeof encryptedData === 'string' || isBytes(encryptedData)) && options?.tag) {
       ciphertextInput = encryptedData;
-      authTag = options.tag instanceof Uint8Array
-        ? options.tag
+      authTag = isBytes(options.tag)
+        ? toNativeBytes(options.tag)
         : decodeCipherString(options.tag, tagFormat || inputFormat, 'authentication tag');
     } else {
       throw new Error(`${mode.toUpperCase()} mode requires authentication tag`);

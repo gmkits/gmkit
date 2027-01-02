@@ -16,7 +16,7 @@
 import { sha256 as nobleSha256, sha384 as nobleSha384, sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
 import { sha1 as nobleSha1 } from '@noble/hashes/legacy.js';
 import { hmac as nobleHmac } from '@noble/hashes/hmac.js';
-import { getNodeCrypto, getSubtleCrypto, nodeSupportsSha2 } from '../../core/runtime-crypto';
+import { getNodeCrypto, getSubtleCrypto, nodeSupportsSha2 } from '../../core/runtime-crypto-base';
 import { normalizeInput, bytesToHex, bytesToBase64 } from '../../core/utils';
 import { OutputFormat, type OutputFormatType } from '../../types/constants';
 
@@ -105,10 +105,10 @@ export function sha512Bytes(data: string | Uint8Array): Uint8Array {
  * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
  */
 export async function sha256BytesAsync(data: string | Uint8Array): Promise<Uint8Array> {
-  const bytes = normalizeInput(data);
+  const bytes = toSafeBufferSource(normalizeInput(data));
   const subtle = getSubtleCrypto();
   if (subtle && typeof subtle.digest === 'function') {
-    const buf = await subtle.digest('SHA-256', toSafeBufferSource(bytes));
+    const buf = await subtle.digest('SHA-256', bytes);
     return new Uint8Array(buf);
   }
   return sha256Bytes(bytes);
@@ -121,10 +121,10 @@ export async function sha256BytesAsync(data: string | Uint8Array): Promise<Uint8
  * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
  */
 export async function sha384BytesAsync(data: string | Uint8Array): Promise<Uint8Array> {
-  const bytes = normalizeInput(data);
+  const bytes = toSafeBufferSource(normalizeInput(data));
   const subtle = getSubtleCrypto();
   if (subtle && typeof subtle.digest === 'function') {
-    const buf = await subtle.digest('SHA-384', toSafeBufferSource(bytes));
+    const buf = await subtle.digest('SHA-384', bytes);
     return new Uint8Array(buf);
   }
   return sha384Bytes(bytes);
@@ -137,10 +137,10 @@ export async function sha384BytesAsync(data: string | Uint8Array): Promise<Uint8
  * @throws 输入类型不受支持或宿主文本编码器失败时抛出错误
  */
 export async function sha512BytesAsync(data: string | Uint8Array): Promise<Uint8Array> {
-  const bytes = normalizeInput(data);
+  const bytes = toSafeBufferSource(normalizeInput(data));
   const subtle = getSubtleCrypto();
   if (subtle && typeof subtle.digest === 'function') {
-    const buf = await subtle.digest('SHA-512', toSafeBufferSource(bytes));
+    const buf = await subtle.digest('SHA-512', bytes);
     return new Uint8Array(buf);
   }
   return sha512Bytes(bytes);
@@ -280,22 +280,22 @@ export function hmacSha512Bytes(key: string | Uint8Array, data: string | Uint8Ar
 
 async function webCryptoHmacSha2(
   webHash: 'SHA-256' | 'SHA-384' | 'SHA-512',
-  keyBytes: Uint8Array,
-  dataBytes: Uint8Array
+  safeKey: Uint8Array<ArrayBuffer>,
+  safeData: Uint8Array<ArrayBuffer>
 ): Promise<Uint8Array | null> {
-  if (keyBytes.length === 0) return null; // WebCrypto importKey rejects zero-length HMAC keys
+  if (safeKey.length === 0) return null; // WebCrypto importKey rejects zero-length HMAC keys
   const subtle = getSubtleCrypto();
   if (!subtle || typeof subtle.importKey !== 'function' || typeof subtle.sign !== 'function') {
     return null;
   }
   const cryptoKey = await subtle.importKey(
     'raw',
-    toSafeBufferSource(keyBytes),
+    safeKey,
     { name: 'HMAC', hash: webHash },
     false,
     ['sign']
   );
-  const sig = await subtle.sign('HMAC', cryptoKey, toSafeBufferSource(dataBytes));
+  const sig = await subtle.sign('HMAC', cryptoKey, safeData);
   return new Uint8Array(sig);
 }
 
@@ -307,10 +307,10 @@ async function webCryptoHmacSha2(
  * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
  */
 export async function hmacSha256BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array> {
-  const keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-  const webOut = await webCryptoHmacSha2('SHA-256', keyBytes, dataBytes);
-  return webOut ?? hmacSha256Bytes(keyBytes, dataBytes);
+  const safeKey = toSafeBufferSource(normalizeInput(key));
+  const safeData = toSafeBufferSource(normalizeInput(data));
+  const webOut = await webCryptoHmacSha2('SHA-256', safeKey, safeData);
+  return webOut ?? hmacSha256Bytes(safeKey, safeData);
 }
 
 /**
@@ -321,10 +321,10 @@ export async function hmacSha256BytesAsync(key: string | Uint8Array, data: strin
  * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
  */
 export async function hmacSha384BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array> {
-  const keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-  const webOut = await webCryptoHmacSha2('SHA-384', keyBytes, dataBytes);
-  return webOut ?? hmacSha384Bytes(keyBytes, dataBytes);
+  const safeKey = toSafeBufferSource(normalizeInput(key));
+  const safeData = toSafeBufferSource(normalizeInput(data));
+  const webOut = await webCryptoHmacSha2('SHA-384', safeKey, safeData);
+  return webOut ?? hmacSha384Bytes(safeKey, safeData);
 }
 
 /**
@@ -335,10 +335,10 @@ export async function hmacSha384BytesAsync(key: string | Uint8Array, data: strin
  * @throws key/data 类型不受支持或宿主文本编码器失败时抛出错误
  */
 export async function hmacSha512BytesAsync(key: string | Uint8Array, data: string | Uint8Array): Promise<Uint8Array> {
-  const keyBytes = normalizeInput(key);
-  const dataBytes = normalizeInput(data);
-  const webOut = await webCryptoHmacSha2('SHA-512', keyBytes, dataBytes);
-  return webOut ?? hmacSha512Bytes(keyBytes, dataBytes);
+  const safeKey = toSafeBufferSource(normalizeInput(key));
+  const safeData = toSafeBufferSource(normalizeInput(data));
+  const webOut = await webCryptoHmacSha2('SHA-512', safeKey, safeData);
+  return webOut ?? hmacSha512Bytes(safeKey, safeData);
 }
 
 /**
