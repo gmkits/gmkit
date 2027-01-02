@@ -108,7 +108,27 @@ impl<'a> Exchange<'a> {
         peer_id: &[u8],
         key_length_bytes: usize,
     ) -> Result<Self> {
-        Self::start(local, local_id, peer, peer_id, key_length_bytes, None)
+        Self::start(
+            local,
+            local_id,
+            peer,
+            peer_id,
+            key_length_bytes,
+            None,
+            false,
+        )
+    }
+
+    /// Generate a fresh ephemeral key using the exact supplied user IDs,
+    /// preserving a zero-length ID (`ENTL = 0`) instead of substituting [`super::DEFAULT_USER_ID`].
+    pub fn new_exact(
+        local: &'a PrivateKey,
+        local_id: &[u8],
+        peer: &PublicKey,
+        peer_id: &[u8],
+        key_length_bytes: usize,
+    ) -> Result<Self> {
+        Self::start(local, local_id, peer, peer_id, key_length_bytes, None, true)
     }
 
     /// Use an externally generated, single-use ephemeral private key.
@@ -129,6 +149,28 @@ impl<'a> Exchange<'a> {
             peer_id,
             key_length_bytes,
             Some(ephemeral),
+            false,
+        )
+    }
+
+    /// Use an externally generated, single-use ephemeral private key with exact user IDs
+    /// (preserving a zero-length ID instead of substituting [`super::DEFAULT_USER_ID`]).
+    pub fn with_ephemeral_exact(
+        local: &'a PrivateKey,
+        local_id: &[u8],
+        peer: &PublicKey,
+        peer_id: &[u8],
+        key_length_bytes: usize,
+        ephemeral: PrivateKey,
+    ) -> Result<Self> {
+        Self::start(
+            local,
+            local_id,
+            peer,
+            peer_id,
+            key_length_bytes,
+            Some(ephemeral),
+            true,
         )
     }
 
@@ -139,12 +181,21 @@ impl<'a> Exchange<'a> {
         peer_id: &[u8],
         key_length_bytes: usize,
         ephemeral: Option<PrivateKey>,
+        exact_ids: bool,
     ) -> Result<Self> {
         if !(1..=sm3::MAX_KDF_BYTES).contains(&key_length_bytes) {
             return Err(Error::InvalidLength);
         }
-        let local_z = local.public_key().compute_z(local_id)?;
-        let peer_z = peer.compute_z(peer_id)?;
+        let local_z = if exact_ids {
+            local.public_key().compute_z_exact(local_id)?
+        } else {
+            local.public_key().compute_z(local_id)?
+        };
+        let peer_z = if exact_ids {
+            peer.compute_z_exact(peer_id)?
+        } else {
+            peer.compute_z(peer_id)?
+        };
         let ephemeral = match ephemeral {
             Some(key) => key,
             None => PrivateKey::generate()?,

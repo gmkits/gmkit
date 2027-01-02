@@ -24,6 +24,114 @@ fn issuer_and_serial() {
     };
     let encoded = msg.encode().unwrap();
     assert_eq!(AgreementInfo::parse(&encoded).unwrap(), msg);
+
+    for wire_len in [0usize, 8191, 8192] {
+        let uid = vec![0x42; wire_len];
+        let boundary_msg = AgreementInfo::Sm2 {
+            point: &point,
+            certificate: cert,
+            user_id: &uid,
+        };
+        let der = boundary_msg.encode().unwrap();
+        assert_eq!(AgreementInfo::parse(&der).unwrap(), boundary_msg);
+        let pub_key = gmkit::sm2::PublicKey::from_sec1(&point).unwrap();
+        if wire_len < 8192 {
+            assert!(pub_key.compute_z_exact(&uid).is_ok());
+        } else {
+            assert!(pub_key.compute_z_exact(&uid).is_err());
+        }
+    }
+
+    let alice_static = gmkit::sm2::PrivateKey::generate().unwrap();
+    let bob_static = gmkit::sm2::PrivateKey::generate().unwrap();
+    for id_case in [Vec::new(), b"A\x00\xff".to_vec(), vec![0x42; 8191]] {
+        let alice_ex = gmkit::sm2::exchange::Exchange::new_exact(
+            &alice_static,
+            &id_case,
+            &bob_static.public_key(),
+            b"Bob",
+            16,
+        )
+        .unwrap();
+        let bob_ex = gmkit::sm2::exchange::Exchange::new_exact(
+            &bob_static,
+            b"Bob",
+            &alice_static.public_key(),
+            &id_case,
+            16,
+        )
+        .unwrap();
+        let rb = bob_ex.ephemeral_public_key();
+        let pending = bob_ex.respond(&alice_ex.ephemeral_public_key()).unwrap();
+        let confirmed = alice_ex.initiate(&rb, &pending.s1()).unwrap();
+        let bob_key = pending.confirm(&confirmed.s2).unwrap();
+        assert_eq!(bob_key.as_bytes(), confirmed.key.as_bytes());
+    }
+
+    // Empty wire ID (ENTL = 0) with with_ephemeral_exact must differ from DEFAULT_USER_ID substitution
+    let eph_a_bytes = gmkit::sm2::PrivateKey::generate().unwrap().to_bytes();
+    let eph_b_bytes = gmkit::sm2::PrivateKey::generate().unwrap().to_bytes();
+    let eph_a1 = gmkit::sm2::PrivateKey::from_bytes(&eph_a_bytes[..]).unwrap();
+    let eph_b1 = gmkit::sm2::PrivateKey::from_bytes(&eph_b_bytes[..]).unwrap();
+    let exact_a = gmkit::sm2::exchange::Exchange::with_ephemeral_exact(
+        &alice_static,
+        b"",
+        &bob_static.public_key(),
+        b"Bob",
+        16,
+        eph_a1,
+    )
+    .unwrap();
+    let exact_b = gmkit::sm2::exchange::Exchange::with_ephemeral_exact(
+        &bob_static,
+        b"Bob",
+        &alice_static.public_key(),
+        b"",
+        16,
+        eph_b1,
+    )
+    .unwrap();
+    let rb_exact = exact_b.ephemeral_public_key();
+    let pending_exact = exact_b.respond(&exact_a.ephemeral_public_key()).unwrap();
+    let confirmed_exact = exact_a.initiate(&rb_exact, &pending_exact.s1()).unwrap();
+    let key_exact = pending_exact.confirm(&confirmed_exact.s2).unwrap();
+
+    let eph_a2 = gmkit::sm2::PrivateKey::from_bytes(&eph_a_bytes[..]).unwrap();
+    let eph_b2 = gmkit::sm2::PrivateKey::from_bytes(&eph_b_bytes[..]).unwrap();
+    let def_a = gmkit::sm2::exchange::Exchange::with_ephemeral(
+        &alice_static,
+        b"",
+        &bob_static.public_key(),
+        b"Bob",
+        16,
+        eph_a2,
+    )
+    .unwrap();
+    let def_b = gmkit::sm2::exchange::Exchange::with_ephemeral(
+        &bob_static,
+        b"Bob",
+        &alice_static.public_key(),
+        b"",
+        16,
+        eph_b2,
+    )
+    .unwrap();
+    let rb_def = def_b.ephemeral_public_key();
+    let pending_def = def_b.respond(&def_a.ephemeral_public_key()).unwrap();
+    let confirmed_def = def_a.initiate(&rb_def, &pending_def.s1()).unwrap();
+    assert_ne!(key_exact.as_bytes(), confirmed_def.key.as_bytes());
+
+    let too_long = vec![0x42; 8192];
+    assert!(
+        gmkit::sm2::exchange::Exchange::new_exact(
+            &alice_static,
+            &too_long,
+            &bob_static.public_key(),
+            b"Bob",
+            16,
+        )
+        .is_err()
+    );
 }
 #[test]
 fn binary_id_and_times() {

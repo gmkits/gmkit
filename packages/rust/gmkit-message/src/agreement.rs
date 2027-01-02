@@ -16,7 +16,12 @@ pub enum AgreementInfo<'a> {
         point: &'a [u8],
         /// Participant's complete DER X.509 certificate with an SM2 public key.
         certificate: &'a [u8],
-        /// Raw user ID carried verbatim, including a possible zero-length ID.
+        /// Raw user ID octets carried verbatim on the wire, including a zero-length ID.
+        ///
+        /// Note that the wire `KeyAgreementInfo` format encodes `user_id` as an
+        /// arbitrary DER `OCTET STRING` within message size bounds, whereas feeding
+        /// `user_id` into an SM2 key-exchange session (`ZA`/`ZB`) requires
+        /// `user_id.len() < 8192` bytes (16-bit `ENTL` bit-length limit).
         user_id: &'a [u8],
     },
     /// Version 2 agreement fields for the SM9 participants.
