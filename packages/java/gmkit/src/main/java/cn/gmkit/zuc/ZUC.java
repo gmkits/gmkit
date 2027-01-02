@@ -194,7 +194,12 @@ public final class ZUC {
      * @return plaintext text
      */
     public static String decryptHexToUtf8(String keyHex, String ivHex, String ciphertextHex) {
-        byte[] plaintext = decrypt(decodeKey(keyHex), decodeIv(ivHex), HexCodec.decodeStrict(ciphertextHex, "ZUC ciphertext"));
+        byte[] key = decodeKey(keyHex);
+        byte[] iv = decodeIv(ivHex);
+        byte[] ciphertext = ciphertextHex != null && ciphertextHex.isEmpty()
+            ? new byte[0]
+            : HexCodec.decodeStrict(ciphertextHex, "ZUC ciphertext");
+        byte[] plaintext = decrypt(key, iv, ciphertext);
         return Texts.utf8(plaintext);
     }
 
@@ -207,7 +212,12 @@ public final class ZUC {
      * @return plaintext text
      */
     public static String decryptBase64ToUtf8(String keyHex, String ivHex, String ciphertextBase64) {
-        byte[] plaintext = decrypt(decodeKey(keyHex), decodeIv(ivHex), Base64Codec.decode(ciphertextBase64, "ZUC ciphertext"));
+        byte[] key = decodeKey(keyHex);
+        byte[] iv = decodeIv(ivHex);
+        byte[] ciphertext = ciphertextBase64 != null && ciphertextBase64.isEmpty()
+            ? new byte[0]
+            : Base64Codec.decode(ciphertextBase64, "ZUC ciphertext");
+        byte[] plaintext = decrypt(key, iv, ciphertext);
         return Texts.utf8(plaintext);
     }
 

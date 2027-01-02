@@ -29,6 +29,9 @@ public final class AgreementInfo {
 
     /**
      * 封装 SM2 临时 SEC1 点、用户证书及 ID。
+     * <p>
+     * 报文层按标准 OCTET STRING 承载原始 {@code id}；若后续送入 SM2 密钥协商（{@code ZA}/{@code ZB} 计算），
+     * 协议层要求 {@code id.length < 8192} 字节（双字节比特长度 {@code ENTL} 上限）。
      *
      * @param point 临时公钥原始点
      * @param certificateDer X.509 证书 DER

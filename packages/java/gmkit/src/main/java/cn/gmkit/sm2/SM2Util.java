@@ -19,17 +19,15 @@ import java.nio.charset.Charset;
 public final class SM2Util {
 
     /**
-     * 默认用户标识。
+     * 默认用户身份标识（16 字节 ASCII {@code "1234567812345678"}，依据 {@code GB/T 35276-2017} 与 {@code GM/T 0009-2023} 第 10 章）。
      */
     public static final String DEFAULT_USER_ID = SM2.DEFAULT_USER_ID;
 
     /**
-     * 2023 版规范下可选的空用户标识。
-     */
-    /**
-     * 历史空用户标识常量。
+     * 历史空字符串常量。
      *
-     * @deprecated 当前选项 Builder 会把空字符串映射为兼容默认身份，不能表达独立的空用户标识
+     * @deprecated 最迟见于 {@code java-v0.10.2}。字符串选项 Builder 会把空字符串映射为 {@link #DEFAULT_USER_ID}；
+     * 使用标准默认身份请改用 {@link #DEFAULT_USER_ID}，确需零长度或二进制原始身份请使用 {@link SM2#signExact} / {@link SM2#verifyExact}。
      */
     @Deprecated
     public static final String GM_2023_USER_ID = SM2.GM_2023_USER_ID;

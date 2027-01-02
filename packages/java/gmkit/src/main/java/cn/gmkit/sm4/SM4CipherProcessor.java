@@ -41,12 +41,13 @@ final class SM4CipherProcessor {
         }
         validateOptionCompatibility(resolved);
         byte[] prepared = SM4Paddings.apply(safeData, resolved.mode(), resolved.padding());
+        validateCcmPayloadLength(resolved, prepared.length);
         int tagLength = SM4Support.resolveTagLength(resolved.mode(), resolved.tagLength());
         Cipher cipher = initCipher(Cipher.ENCRYPT_MODE, safeKey, resolved, tagLength);
         try {
             byte[] encrypted = cipher.doFinal(prepared);
             return SM4AeadSupport.splitCiphertextAndTag(resolved.mode(), encrypted, tagLength);
-        } catch (GeneralSecurityException ex) {
+        } catch (GeneralSecurityException | IllegalStateException ex) {
             throw wrapCipherFailure(ex, true, resolved);
         }
     }
@@ -56,6 +57,7 @@ final class SM4CipherProcessor {
         byte[] safeKey = Bytes.requireLength(key, SM4Support.BLOCK_SIZE, "SM4 key");
         byte[] safeCiphertext = Bytes.requireNonNull(ciphertext, "Ciphertext");
         validateOptionCompatibility(resolved);
+        validateCcmPayloadLength(resolved, safeCiphertext.length);
         int tagLength = SM4Support.resolveTagLength(resolved.mode(), resolved.tagLength());
         byte[] cipherInput = SM4AeadSupport.appendTagIfNeeded(
             safeCiphertext,
@@ -66,7 +68,7 @@ final class SM4CipherProcessor {
         try {
             byte[] decrypted = cipher.doFinal(cipherInput);
             return SM4Paddings.strip(decrypted, resolved.mode(), resolved.padding());
-        } catch (GeneralSecurityException ex) {
+        } catch (GeneralSecurityException | IllegalStateException ex) {
             throw wrapCipherFailure(ex, false, resolved);
         }
     }
@@ -131,6 +133,24 @@ final class SM4CipherProcessor {
             throw new GmkitException(Messages.bilingual(
                 "SM4 的 AAD 仅在 GCM 或 CCM 模式下受支持",
                 "SM4 AAD is only supported in GCM or CCM mode"));
+        }
+    }
+
+    private static void validateCcmPayloadLength(SM4Options options, int plaintextLength) {
+        if (options.mode() != SM4CipherMode.CCM) {
+            return;
+        }
+        byte[] iv = requireIv(SM4CipherMode.CCM, options.ivUnsafe());
+        int q = 15 - iv.length;
+        if (q < 8) {
+            long maxPlaintextBytes = (1L << (q * 8)) - 1L;
+            if (plaintextLength > maxPlaintextBytes) {
+                throw new GmkitException(Messages.bilingual(
+                    "SM4 CCM 载荷长度 " + plaintextLength + " 超出当前 " + iv.length + " 字节 nonce 允许的上限（最多 "
+                        + maxPlaintextBytes + " 字节）",
+                    "SM4 CCM payload length " + plaintextLength + " exceeds maximum " + maxPlaintextBytes
+                        + " bytes allowed for a " + iv.length + "-byte nonce"));
+            }
         }
     }
 

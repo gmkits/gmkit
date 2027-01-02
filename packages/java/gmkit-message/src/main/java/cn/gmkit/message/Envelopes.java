@@ -125,6 +125,9 @@ public final class Envelopes {
     public static GmMessage authenticate(SM4CipherMode mode, byte[] authAttrsDer, byte[] data,
                                          Recipient... recipients) {
         require(mode == SM4CipherMode.GCM || mode == SM4CipherMode.CCM, "AEAD mode");
+        if (mode == SM4CipherMode.CCM) {
+            require(data.length <= 0xFF_FFFF, "CCM plaintext length");
+        }
         ASN1Set attrs = authAttrsDer == null ? null : attributes(set(read(authAttrsDer)));
         return create(data, recipients, (profile, infos, key, plaintext) -> {
             byte[] iv = nonce(12);
