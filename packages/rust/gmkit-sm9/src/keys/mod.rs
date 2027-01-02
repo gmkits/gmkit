@@ -92,6 +92,7 @@ pub struct SignMaster {
     base: Arc<OnceLock<Gt>>,
 }
 
+/// User SM9 signing key issued by a [`SignMaster`], paired with its master public key.
 pub struct SignUser {
     pub(crate) private: Zeroizing<G1>,
     pub(crate) public: G2,
@@ -111,6 +112,7 @@ impl SignUser {
 }
 
 impl SignMaster {
+    /// Generate a fresh SM9 signing master key pair using the secure random source.
     pub fn generate() -> Result<Self> {
         Ok(Self::from_scalar(random_scalar()?))
     }
@@ -124,6 +126,7 @@ impl SignMaster {
         }
     }
 
+    /// Derive the user signing private key for a non-empty raw identity `id`.
     pub fn extract(&self, id: &[u8]) -> Result<SignUser> {
         let x = guard(extract_scalar(&self.secret, id, HID_SIGN)?);
         let d = guard(G1::generator_mul(x.value));
@@ -142,6 +145,7 @@ pub struct EncMaster {
     base: Arc<OnceLock<Gt>>,
 }
 
+/// User SM9 decryption and key-agreement key issued by an [`EncMaster`].
 pub struct EncUser {
     pub(crate) private: Zeroizing<G2>,
     pub(crate) public: G1,
@@ -149,6 +153,7 @@ pub struct EncUser {
 }
 
 impl EncMaster {
+    /// Generate a fresh SM9 encryption master key pair using the secure random source.
     pub fn generate() -> Result<Self> {
         Ok(Self::from_scalar(random_scalar()?))
     }
@@ -162,6 +167,7 @@ impl EncMaster {
         }
     }
 
+    /// Derive the user decryption private key for a non-empty raw identity `id`.
     pub fn extract(&self, id: &[u8]) -> Result<EncUser> {
         self.extract_for(id, HID_ENC)
     }

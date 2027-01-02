@@ -66,9 +66,17 @@ class SM9BinaryIdPemTest {
             byte[] supplied = ID.clone();
             byte[] ct = master.encryptForId(DATA, ID, SM9EncryptOptions.defaults());
             try (SM9EncKey memory = SM9EncKey.fromEncryptedPemForId(PASSWORD, pem, supplied);
-                 SM9EncKey disk = SM9EncKey.importEncryptedPrivateKeyInfoPemForId(PASSWORD, file, supplied)) {
+                 SM9EncKey disk = SM9EncKey.importEncryptedPrivateKeyInfoPemForId(PASSWORD, file, supplied);
+                 SM9EncKey mislabeled = SM9EncKey.fromEncryptedPemForId(PASSWORD, pem, OTHER)) {
                 supplied[0] ^= 1;
+                assertTrue(original.matchesIdentity(ID));
+                assertFalse(original.matchesIdentity(OTHER));
+                assertThrows(SM9Exception.class, () -> original.matchesIdentity(new byte[0]));
+                assertTrue(mislabeled.matchesIdentity(ID));
+                assertFalse(mislabeled.matchesIdentity(OTHER));
                 for (SM9EncKey key : new SM9EncKey[]{memory, disk}) {
+                    assertTrue(key.matchesIdentity(ID));
+                    assertFalse(key.matchesIdentity(OTHER));
                     assertNull(key.getId());
                     key.getIdBytes()[0] ^= 1;
                     assertArrayEquals(ID, key.getIdBytes());

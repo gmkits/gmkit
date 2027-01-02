@@ -141,6 +141,48 @@ class SignatureMaterialsTest {
     }
 
     @Test
+    void importedSm9DecryptionKeyMustMatchTheActualUserAndCcmEnvelopeChecksBounds() throws Exception {
+        byte[] alice = {65, 0, -1};
+        byte[] bob = {66, 0, -1};
+        MessageIdentity a = MessageIdentity.sm9(alice, "20260101000000Z");
+        MessageIdentity b = MessageIdentity.sm9(bob, "20260101000000Z");
+        String password = "local-test-only";
+        java.nio.file.Path pemFile = java.nio.file.Files.createTempFile("gmkit-sm9-enc-", ".pem");
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+             SM9EncKey original = master.extractKeyForId(alice)) {
+            byte[] pem = original.toEncryptedPem(password);
+            original.exportEncryptedPrivateKeyInfoPem(password, pemFile.toString());
+            try (SM9EncKey labeled = SM9EncKey.fromEncryptedPemForId(password, pem, alice);
+                 SM9EncKey unlabeledFile = SM9EncKey.importEncryptedPrivateKeyInfoPem(password, pemFile.toString(), null);
+                 SM9EncKey mislabeled = SM9EncKey.fromEncryptedPemForId(password, pem, bob)) {
+                assertNull(unlabeledFile.getId());
+                assertNull(unlabeledFile.getIdBytes());
+
+                GmMessage sealedKem = Envelopes.seal(DATA, Recipient.kem(a, master));
+                GmMessage sealedIbe = Envelopes.seal(DATA, Recipient.sm9(a, master));
+                assertArrayEquals(DATA, Envelopes.open(sealedKem, RecipientKey.sm9(a, original)));
+                assertArrayEquals(DATA, Envelopes.open(sealedKem, RecipientKey.sm9(a, labeled)));
+                assertArrayEquals(DATA, Envelopes.open(sealedIbe, RecipientKey.sm9(a, labeled)));
+                assertArrayEquals(DATA, Envelopes.open(sealedKem, RecipientKey.sm9(a, unlabeledFile)));
+                assertArrayEquals(DATA, Envelopes.open(sealedIbe, RecipientKey.sm9(a, unlabeledFile)));
+
+                assertFalse(mislabeled.matchesIdentity(bob));
+                assertTrue(mislabeled.matchesIdentity(alice));
+                assertThrows(IllegalArgumentException.class, () -> RecipientKey.sm9(b, original));
+                assertThrows(IllegalArgumentException.class, () -> RecipientKey.sm9(b, labeled));
+                assertThrows(IllegalArgumentException.class, () -> RecipientKey.sm9(b, unlabeledFile));
+                assertThrows(IllegalArgumentException.class, () -> RecipientKey.sm9(b, mislabeled));
+                assertThrows(IllegalArgumentException.class, () -> RecipientKey.sm9(a, mislabeled));
+
+                assertThrows(IllegalArgumentException.class, () -> Envelopes.authenticate(
+                        cn.gmkit.core.SM4CipherMode.CCM, null, new byte[16 * 1024 * 1024], Recipient.sm9(a, master)));
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(pemFile);
+        }
+    }
+
+    @Test
     void sm9BinaryIdentityAndBothSignedEnvelopeVersionsArePreserved() {
         MessageIdentity id = MessageIdentity.sm9(DATA, "20260507123456Z");
         try (SM9SignMasterKey sig = SM9.generateSignMasterKey();

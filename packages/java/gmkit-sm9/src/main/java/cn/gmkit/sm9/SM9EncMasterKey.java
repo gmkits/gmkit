@@ -84,7 +84,7 @@ public final class SM9EncMasterKey implements AutoCloseable {
             if (keyHandle == 0L) {
                 throw new SM9Exception(SM9Messages.operationReturnedNull("enc master key extract"));
             }
-            return new SM9EncKey(keyHandle, userId, userId == null ? idBytes : null);
+            return SM9EncKey.derived(keyHandle, userId, idBytes);
         } finally {
             lock.readLock().unlock();
         }

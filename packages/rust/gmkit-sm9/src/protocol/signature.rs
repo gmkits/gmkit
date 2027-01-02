@@ -17,19 +17,23 @@ impl Default for SignContext {
 }
 
 impl SignContext {
+    /// Create a new streaming SM9 `H2` message hashing context.
     pub fn new() -> Self {
         Self(Sm3::new().chain_update([2]))
     }
 
+    /// Feed message bytes into the streaming SM9 signature context.
     pub fn update(&mut self, data: &[u8]) -> Result<()> {
         self.0.update(data);
         Ok(())
     }
 
+    /// Consume the context and produce a standard uncompressed-point ASN.1 DER SM9 signature.
     pub fn sign(self, user: &SignUser) -> Result<Vec<u8>> {
         self.sign_with(user, random_scalar, false)
     }
 
+    /// Consume the context and produce a compact compressed-point ASN.1 DER SM9 signature.
     pub fn sign_compressed(self, user: &SignUser) -> Result<Vec<u8>> {
         self.sign_with(user, random_scalar, true)
     }
@@ -55,6 +59,7 @@ impl SignContext {
         }
     }
 
+    /// Consume the context and verify an ASN.1 DER SM9 `signature` for raw identity `id`.
     pub fn verify(self, master: &SignMaster, id: &[u8], signature: &[u8]) -> Result<bool> {
         let hash = h1(id, HID_SIGN)?;
         let Ok((h, s)) = parse(signature) else {

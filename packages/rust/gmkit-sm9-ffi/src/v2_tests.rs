@@ -319,3 +319,27 @@ fn compressed_signing_queries_only_peek_and_the_real_call_consumes() {
     sign::free(ctx);
     SIGN_USERS.remove(key);
 }
+
+#[test]
+fn enc_user_identity_matching_checks_embedded_public_master() {
+    let h = master();
+    let user = extract(h, b"Alice\x00\xff");
+    assert_eq!(query(16, user, 0, b"Alice\x00\xff", &[]), 1);
+    assert_eq!(
+        call(16, user, 0, b"Alice\x00\xff", &[])
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(&[1u8][..])
+    );
+    assert_eq!(
+        call(16, user, 0, b"Bob\x00\xff", &[])
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(&[0u8][..])
+    );
+    assert!(call(16, user, 1, b"Alice\x00\xff", &[]).is_none());
+    assert!(call(16, user, 0, &[], &[]).is_none());
+    assert!(call(16, user, 0, b"Alice\x00\xff", &[1]).is_none());
+    ENC_USERS.remove(user);
+    ENC_MASTERS.remove(h);
+}

@@ -21,6 +21,8 @@ public final class SM9EncKey implements AutoCloseable {
 
     private final String id;
     private final byte[] binaryId;
+    // 仅派生路径的标识已由密钥生成过程确定。PEM 导入时的标识由调用者提供。
+    private final boolean derived;
 
     private long handle;
 
@@ -30,8 +32,17 @@ public final class SM9EncKey implements AutoCloseable {
         this(handle, id, null);
     }
 
-    SM9EncKey(long handle, String id, byte[] binaryId) {
+    private SM9EncKey(long handle, String id, byte[] binaryId) {
+        this(handle, id, binaryId, false);
+    }
+
+    static SM9EncKey derived(long handle, String id, byte[] identityData) {
+        return new SM9EncKey(handle, id, id == null ? identityData : null, true);
+    }
+
+    private SM9EncKey(long handle, String id, byte[] binaryId, boolean derived) {
         this.handle = handle;
+        this.derived = derived;
         this.id = id;
         this.binaryId = binaryId == null ? null : binaryId.clone();
     }
@@ -52,6 +63,30 @@ public final class SM9EncKey implements AutoCloseable {
     public byte[] getIdBytes() {
         if (binaryId != null) return binaryId.clone();
         return id == null ? null : SM9Checks.utf8Bytes(id);
+    }
+
+    /**
+     * 核实解密私钥是否对应指定标识。派生密钥直接比较派生时的标识，导入密钥则由后端用
+     * 私钥和内嵌主公钥执行双线性配对核实，独立于导入时提供的标签。调用方仍须确认主公钥可信。
+     *
+     * @param identityData 非空的原始用户标识字节
+     * @return 私钥与指定标识匹配时返回 true
+     * @throws SM9Exception 参数无效、密钥已关闭、后端不支持身份核验或核验过程失败
+     */
+    public boolean matchesIdentity(byte[] identityData) {
+        byte[] expected = SM9Checks.requireNonEmpty(identityData, "identityData").clone();
+        lock.readLock().lock();
+        try {
+            long current = handleLocked();
+            if (derived) return java.util.Arrays.equals(getIdBytes(), expected);
+            byte[] result = SM9V2.backend().sm9Call(SM9V2.ENC_KEY_MATCHES_ID, current, 0, expected, SM9V2.EMPTY);
+            if (result == null || result.length != 1 || (result[0] != 0 && result[0] != 1)) {
+                throw new SM9Exception("SM9 decryption key identity check failed or is unsupported by this backend");
+            }
+            return result[0] == 1;
+        } finally {
+            lock.readLock().unlock();
+        }
     }
 
     /**
@@ -114,10 +149,15 @@ public final class SM9EncKey implements AutoCloseable {
 
     /**
      * 从加密 PEM 文件导入用户解密私钥。
+     * <p>
+     * 不带显式标识参数的 {@link #decrypt(byte[])}、{@link #decrypt(byte[], SM9DecryptOptions)} 和
+     * {@link SM9#kemDecapsulate(SM9EncKey, byte[], int)} 要求导入时已绑定非空白标识；
+     * 若导入时 {@code id} 传 {@code null}，则须通过显式传入原始标识的 {@link #decryptForId(byte[], byte[], SM9DecryptOptions)}、
+     * {@link SM9#kemDecapsulateForId(SM9EncKey, byte[], byte[], int)}（或经 {@code RecipientKey.sm9} 核验归属后）解封。
      *
      * @param password 解密口令
      * @param file     PEM 文件路径
-     * @param id       该私钥对应的用户标识（解密时必填）
+     * @param id       该私钥对应的用户标识（使用隐式身份解密入口时必填）
      * @return 导入的解密私钥
      * @throws SM9Exception native 不可用、参数无效、口令错误或 PEM 读取失败时抛出
      */
@@ -235,6 +275,15 @@ public final class SM9EncKey implements AutoCloseable {
         return binaryId == null ? SM9V2.id(id) : binaryId.clone();
     }
 
+    byte[] resolveId(byte[] identityData) {
+        byte[] expected = SM9Checks.requireNonEmpty(identityData, "identityData").clone();
+        byte[] bound = getIdBytes();
+        if (bound != null && !java.util.Arrays.equals(bound, expected)) {
+            throw new SM9Exception("SM9 decryption key is bound to a different identity");
+        }
+        return expected;
+    }
+
     ReentrantReadWriteLock.ReadLock readLock() { return lock.readLock(); }
 
     /**
@@ -245,13 +294,26 @@ public final class SM9EncKey implements AutoCloseable {
      * @throws SM9Exception 参数无效、认证或解密失败
      */
     public byte[] decrypt(byte[] ciphertext, SM9DecryptOptions options) {
+        return decryptForId(ciphertext, requiredId(), options);
+    }
+
+    /**
+     * 按指定原始标识认证并解密 IBE 密文。若当前私钥已绑定标识，则要求与传入的原始标识一致。
+     * @param ciphertext DER 密文
+     * @param identityData 非空原始用户标识字节
+     * @param options 预先约定的解密参数
+     * @return 认证通过的明文
+     * @throws SM9Exception 参数无效、绑定的标识不一致、认证或解密失败
+     */
+    public byte[] decryptForId(byte[] ciphertext, byte[] identityData, SM9DecryptOptions options) {
         if (SM9Checks.requireNonEmpty(ciphertext, "ciphertext").length > SM9.MAX_SINGLE_IBE_CIPHERTEXT_BYTES) {
             throw new SM9Exception("SM9 input too large");
         }
         int flags = SM9Checks.requireNonNull(options, "options").flags();
+        byte[] resolvedId = resolveId(identityData);
         lock.readLock().lock();
         try {
-            return SM9V2.call(11, handleLocked(), flags, requiredId(), ciphertext);
+            return SM9V2.call(11, handleLocked(), flags, resolvedId, ciphertext);
         } finally {
             lock.readLock().unlock();
         }

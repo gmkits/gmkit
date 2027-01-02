@@ -224,12 +224,15 @@ fn read_public<T>(label: &str, pem: &[u8], parse: impl FnOnce(&[u8]) -> Result<T
 }
 
 impl SignMaster {
+    /// Export the signing master public key as an uncompressed PEM document.
     pub fn to_public_pem(&self) -> Result<Vec<u8>> {
         write_public(SIGN_PUBLIC, &self.public.to_uncompressed())
     }
+    /// Export the signing master public key as a compressed-point PEM document.
     pub fn to_public_pem_compressed(&self) -> Result<Vec<u8>> {
         write_public(SIGN_PUBLIC, &self.public.to_compressed())
     }
+    /// Import a public-only signing master key from PEM bytes.
     pub fn from_public_pem(pem: &[u8]) -> Result<Self> {
         Ok(Self {
             secret: None,
@@ -237,6 +240,7 @@ impl SignMaster {
             public: read_public(SIGN_PUBLIC, pem, points::g2)?,
         })
     }
+    /// Export the signing master key pair as a password-encrypted PKCS#8 PEM document.
     pub fn to_pem(&self, password: &[u8]) -> Result<Vec<u8>> {
         let private = unsigned(self.secret.as_ref().ok_or(Error::InvalidKey)?.as_ref())?;
         protect(
@@ -247,6 +251,7 @@ impl SignMaster {
             &self.public.to_uncompressed(),
         )
     }
+    /// Decrypt and import a signing master key pair from encrypted PEM bytes.
     pub fn from_pem(pem: &[u8], password: &[u8]) -> Result<Self> {
         unprotect(
             SIGN_MASTER,
@@ -266,12 +271,15 @@ impl SignMaster {
 }
 
 impl EncMaster {
+    /// Export the encryption master public key as an uncompressed PEM document.
     pub fn to_public_pem(&self) -> Result<Vec<u8>> {
         write_public(ENC_PUBLIC, &self.public.to_uncompressed())
     }
+    /// Export the encryption master public key as a compressed-point PEM document.
     pub fn to_public_pem_compressed(&self) -> Result<Vec<u8>> {
         write_public(ENC_PUBLIC, &self.public.to_compressed())
     }
+    /// Import a public-only encryption master key from PEM bytes.
     pub fn from_public_pem(pem: &[u8]) -> Result<Self> {
         Ok(Self {
             secret: None,
@@ -279,6 +287,7 @@ impl EncMaster {
             public: read_public(ENC_PUBLIC, pem, points::g1)?,
         })
     }
+    /// Export the encryption master key pair as a password-encrypted PKCS#8 PEM document.
     pub fn to_pem(&self, password: &[u8]) -> Result<Vec<u8>> {
         let private = unsigned(self.secret.as_ref().ok_or(Error::InvalidKey)?.as_ref())?;
         protect(
@@ -289,6 +298,7 @@ impl EncMaster {
             &self.public.to_uncompressed(),
         )
     }
+    /// Decrypt and import an encryption master key pair from encrypted PEM bytes.
     pub fn from_pem(pem: &[u8], password: &[u8]) -> Result<Self> {
         unprotect(
             ENC_MASTER,
@@ -308,6 +318,7 @@ impl EncMaster {
 }
 
 impl SignUser {
+    /// Export the user signing key as a password-encrypted PKCS#8 PEM document.
     pub fn to_pem(&self, password: &[u8]) -> Result<Vec<u8>> {
         let encoded = Zeroizing::new(self.private.to_uncompressed());
         let private = Zeroizing::new(bits(encoded.as_ref())?);
@@ -319,6 +330,7 @@ impl SignUser {
             &self.public.to_uncompressed(),
         )
     }
+    /// Decrypt and import a user signing key from encrypted PEM bytes.
     pub fn from_pem(pem: &[u8], password: &[u8]) -> Result<Self> {
         unprotect(
             SIGN_PRIVATE,
@@ -338,6 +350,7 @@ impl SignUser {
     }
 }
 impl EncUser {
+    /// Export the user decryption key as a password-encrypted PKCS#8 PEM document.
     pub fn to_pem(&self, password: &[u8]) -> Result<Vec<u8>> {
         let encoded = Zeroizing::new(self.private.to_uncompressed());
         let private = Zeroizing::new(bits(encoded.as_ref())?);
@@ -349,6 +362,7 @@ impl EncUser {
             &self.public.to_uncompressed(),
         )
     }
+    /// Decrypt and import a user decryption key from encrypted PEM bytes.
     pub fn from_pem(pem: &[u8], password: &[u8]) -> Result<Self> {
         unprotect(
             ENC_PRIVATE,

@@ -43,21 +43,26 @@ public final class RecipientKey {
     }
 
     /**
-     * 提供完整标识和绑定到 identityData 的 SM9 解密私钥。
+     * 创建前核实解密私钥与 identityData 的实际归属。导入 PEM 时如提供了标识标签，也须与实际身份一致。
+     * 调用方负责验证加密主公钥的可信来源。
      *
      * @param id 用户标识
      * @param key SM9 用户解密私钥
      * @return 用于解封的接收者密钥
      */
     public static RecipientKey sm9(MessageIdentity id, SM9EncKey key) {
-        require(id.profile() == Profile.SM9 && Arrays.equals(id.identityData(), key.getIdBytes()),
+        require(id.profile() == Profile.SM9, "SM9 recipient");
+        Objects.requireNonNull(key, "key");
+        byte[] bound = key.getIdBytes();
+        byte[] expected = id.identityData();
+        require((bound == null || Arrays.equals(bound, expected)) && key.matchesIdentity(expected),
                 "SM9 recipient identity");
         return new RecipientKey(id, info -> {
             ASN1Encodable wrapped = info.getObjectAt(3);
             if (GmOids.SM9_KEM.equals(algorithmId(info.getObjectAt(2)))) {
-                return SM9.kemDecapsulate(key, bits(wrapped), 16);
+                return SM9.kemDecapsulateForId(key, expected, bits(wrapped), 16);
             }
-            return key.decrypt(encode(wrapped), SM9DecryptOptions.defaults());
+            return key.decryptForId(encode(wrapped), expected, SM9DecryptOptions.defaults());
         });
     }
 
