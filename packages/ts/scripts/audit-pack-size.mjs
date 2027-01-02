@@ -1,14 +1,17 @@
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
+const require = createRequire(import.meta.url);
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-const maxPackedKB = Number(process.env.PACK_MAX_KB || 520);
-const maxUnpackedKB = Number(process.env.UNPACKED_MAX_KB || 1650);
+const maxPackedKB = Number(process.env.PACK_MAX_KB || 540);
+const maxUnpackedKB = Number(process.env.UNPACKED_MAX_KB || 1800);
+const maxGmSubpathKB = Number(process.env.GM_SUBPATH_MAX_KB || 135);
 const allowSourceMap = process.env.ALLOW_SOURCEMAP === '1';
 
 let stdout = '';
@@ -72,6 +75,7 @@ const requiredFiles = [
   'package.json',
   ...subpaths.flatMap((name) => [
     `dist/${name}.js`,
+    `dist/node-${name}.js`,
     `dist/${name}.cjs`,
     `dist/${name}.d.ts`,
     `dist/${name}.d.cts`,
@@ -83,11 +87,77 @@ for (const requiredFile of requiredFiles) {
   }
 }
 
+function collectModuleGraph(entryRelPath) {
+  const visited = new Map();
+  const queue = [entryRelPath];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (visited.has(current)) continue;
+    const absPath = path.join(root, current);
+    if (!packedPaths.has(current)) {
+      violations.push(`module graph dependency missing from pack: ${current}`);
+      continue;
+    }
+    const code = readFileSync(absPath, 'utf8');
+    visited.set(current, code);
+    const importRegex = /\b(?:from\s*|import\s*|require\s*\(\s*)['"](\.[^'"]+)['"]/g;
+    let match;
+    while ((match = importRegex.exec(code)) !== null) {
+      const spec = match[1];
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(current), spec));
+      if (!visited.has(resolved)) {
+        queue.push(resolved);
+      }
+    }
+  }
+  return visited;
+}
+
+for (const name of subpaths) {
+  // CJS 与 ESM 都使用包内共享文件，缺失任一文件会导致已发布入口在加载时失败。
+  collectModuleGraph(`dist/${name}.cjs`);
+  collectModuleGraph(`dist/node-${name}.js`);
+  const graph = collectModuleGraph(`dist/${name}.js`);
+  for (const [chunkPath, code] of graph.entries()) {
+    if (/\bfrom\s*['"]node:|import\s*['"]node:/.test(code)) {
+      violations.push(`browser ESM graph for dist/${name}.js contains node:* builtin import in ${chunkPath}`);
+    }
+  }
+  if (name === 'gm' || name === 'hash' || name === 'aead' || name === 'kdf') {
+    let totalBytes = 0;
+    for (const [chunkPath, code] of graph.entries()) {
+      totalBytes += Buffer.byteLength(code, 'utf8');
+      if (/ml-kem-768|ml-dsa-65/.test(code)) {
+        violations.push(`non-PQC subpath dist/${name}.js unexpectedly pulls PQC code via ${chunkPath}`);
+      }
+      if (name !== 'kdf' && /argon2Sync/.test(code)) {
+        violations.push(`lightweight subpath dist/${name}.js unexpectedly pulls Argon2 code via ${chunkPath}`);
+      }
+    }
+    if (name === 'gm' || name === 'hash' || name === 'aead') {
+      console.log(`- gmkitx/${name} browser ESM graph: ${(totalBytes / 1024).toFixed(2)} KB (${graph.size} file(s))`);
+    }
+    if (name === 'gm' && totalBytes / 1024 > maxGmSubpathKB) {
+      violations.push(`gmkitx/gm browser ESM graph ${(totalBytes / 1024).toFixed(2)} KB exceeds ${maxGmSubpathKB} KB`);
+    }
+  }
+}
+
+const notices = readFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8');
+const bundledDependencies = ['@noble/curves', '@noble/hashes', '@noble/ciphers', '@noble/post-quantum'];
 const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-for (const dependency of ['@noble/curves', '@noble/hashes', '@noble/ciphers', '@noble/post-quantum']) {
+for (const dependency of bundledDependencies) {
   if (manifest.dependencies?.[dependency]) {
     violations.push(`${dependency} must not be a runtime dependency because it is bundled into dist`);
   }
+  const depPkgPath = path.join(path.dirname(require.resolve(dependency)), 'package.json');
+  const installedVersion = JSON.parse(readFileSync(depPkgPath, 'utf8')).version;
+  if (!notices.includes(`\`${dependency}\` ${installedVersion}`)) {
+    violations.push(`THIRD_PARTY_NOTICES.md is out of sync with installed ${dependency}@${installedVersion}`);
+  }
+}
+if (!notices.includes('Thomas Pornin')) {
+  violations.push('THIRD_PARTY_NOTICES.md is missing @noble/ciphers copyright attribution');
 }
 
 const declarationFiles = files

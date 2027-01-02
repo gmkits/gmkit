@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -231,6 +231,17 @@ try {
     cwd: consumerDir,
     stdio: 'inherit',
   });
+
+  // 同一份 0.11.0 消费代码分别走 NodeNext 的 import 和 require 类型声明，并运行实际输出。
+  const fixture = path.join(scriptDir, 'fixtures', 'consumer-0.11.0.ts');
+  const sources = ['consumer-0.11.0.mts', 'consumer-0.11.0.cts'];
+  for (const file of sources) await copyFile(fixture, path.join(consumerDir, file));
+  const options = { cwd: consumerDir, stdio: 'inherit' };
+  execFileSync(process.execPath, [tscBin, '--strict', '--module', 'NodeNext', '--target', 'ES2022', ...sources], options);
+  for (const file of ['consumer-0.11.0.mjs', 'consumer-0.11.0.cjs']) {
+    execFileSync(process.execPath, [file], options);
+  }
+  console.log('[compat-0.11.0-ts] PASS: NodeNext ESM/CJS, hash, SM2 DER and authenticated envelope');
 
   // 2) ESM 与 CJS 旧调用运行时行为检查
   await writeFile(path.join(consumerDir, 'compat.mjs'), esmRuntimeCompat, 'utf8');

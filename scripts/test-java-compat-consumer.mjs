@@ -148,7 +148,85 @@ public final class LegacyJava0101Consumer {
 }
 `;
 
-const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'gmkit-java-compat-0101-'));
+const legacyJava0110ConsumerSource = `
+import cn.gmkit.sm9.SM9;
+import cn.gmkit.sm9.SM9EncKey;
+import cn.gmkit.sm9.SM9EncMasterKey;
+import cn.gmkit.sm9.SM9KeyPackage;
+import cn.gmkit.sm9.Sm9KemEncapsulation;
+
+import java.util.Arrays;
+
+public final class LegacyJava0110Consumer {
+    private static final int KEY_LENGTH = 32;
+
+    public static void main(String[] args) {
+        // Recompile the shared core calls against 0.11.0 as well.
+        LegacyJava0101Consumer.main(args);
+        String id = "compat-0.11.0@gmkit.cn";
+        try (SM9EncMasterKey master = SM9.generateEncMasterKey();
+             SM9EncKey receiver = master.extractKey(id);
+             Sm9KemEncapsulation raw = SM9.kemEncapsulate(master, id, KEY_LENGTH);
+             Sm9KemEncapsulation compressed = SM9.kemEncapsulate(master, id, KEY_LENGTH, true)) {
+            checkKem(receiver, raw, 65);
+            checkKem(receiver, compressed, 33);
+        }
+    }
+
+    private static void checkKem(SM9EncKey receiver, Sm9KemEncapsulation result, int pointLength) {
+        byte[] point = result.ciphertextBytes();
+        byte[] der = result.ciphertextDer();
+        if (point.length != pointLength || !Arrays.equals(der, SM9KeyPackage.toDer(point))
+                || !Arrays.equals(point, SM9KeyPackage.fromDer(der))) {
+            throw new IllegalStateException("SM9 KEM raw point / DER compatibility broken");
+        }
+        byte[] expected = result.keyBytes();
+        byte[] actual = null;
+        try {
+            actual = SM9.kemDecapsulate(receiver, point, KEY_LENGTH);
+            if (expected.length != KEY_LENGTH || !Arrays.equals(expected, actual)) {
+                throw new IllegalStateException("SM9 KEM roundtrip failed");
+            }
+        } finally {
+            Arrays.fill(expected, (byte) 0);
+            if (actual != null) Arrays.fill(actual, (byte) 0);
+        }
+    }
+}
+`;
+
+async function compileAndRun(sources, mainClass, outputDir, compileCp, runtimeCp) {
+  await mkdir(outputDir, { recursive: true });
+  execFileSync(javaTool('javac'), [
+    '-Xlint:-options', '--release', '8', '-proc:none', '-encoding', 'UTF-8',
+    '-cp', compileCp, '-d', outputDir, ...sources,
+  ], { stdio: 'inherit' });
+  execFileSync(javaTool('java'), [
+    '-cp', [outputDir, runtimeCp].join(path.delimiter), mainClass,
+  ], { stdio: 'inherit' });
+}
+
+async function checkLegacyConsumer(tempRoot, baseline, sources, mainClass, depClasspath, candidateCp) {
+  const dir = path.join(tempRoot, baseline);
+  await mkdir(dir);
+  const jars = [];
+  for (const artifactId of ['gmkit', 'gmkit-sm9']) {
+    runMaven([
+      '-B', '-ntp', '-q',
+      'org.apache.maven.plugins:maven-dependency-plugin:3.7.1:copy',
+      `-Dartifact=cn.gmkit:${artifactId}:${baseline}:jar`,
+      `-DoutputDirectory=${dir}`,
+    ]);
+    jars.push(path.join(dir, `${artifactId}-${baseline}.jar`));
+  }
+  // 各版本的二进制与源码验证使用独立输出目录。运行时始终只放候选版本。
+  const baselineCp = [...jars, depClasspath].join(path.delimiter);
+  await compileAndRun(sources, mainClass, path.join(dir, 'binary'), baselineCp, candidateCp);
+  await compileAndRun(sources, mainClass, path.join(dir, 'source'), candidateCp, candidateCp);
+  console.log(`[compat-${baseline}-java] PASS: Java 8 binary replacement and source recompilation`);
+}
+
+const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'gmkit-java-compat-'));
 try {
   // 1) 构建候选 JAR 与依赖 classpath（使用 -Dmdep.appendOutput=true 防止多模块相互覆盖后做去重）
   const cpFile = path.join(tempRoot, 'compile-cp.txt');
@@ -159,7 +237,7 @@ try {
     '-DskipTests',
     'package',
     'dependency:build-classpath',
-    // 禁止 gmkit-message 的同仓依赖混入 0.10.1 编译基线。
+    // 禁止 gmkit-message 的同仓依赖混入历史版本编译基线。
     '-DexcludeGroupIds=cn.gmkit',
     `-Dmdep.outputFile=${cpFile}`,
     '-Dmdep.appendOutput=true',
@@ -170,6 +248,9 @@ try {
       .flatMap((line) => line.trim().split(path.delimiter))
       .filter(Boolean),
   )].join(path.delimiter);
+  for (const dep of depClasspath.split(path.delimiter)) {
+    assert.doesNotMatch(path.basename(dep), /^gmkit(?:-sm9|-message)?-.*\.jar$/iu, '编译基线混入项目 JAR');
+  }
 
   const pomText = await readFile(javaPom, 'utf8');
   const version = pomText.match(/<artifactId>gmkit-parent<\/artifactId>\s*<version>([^<]+)<\/version>/)?.[1];
@@ -215,64 +296,16 @@ try {
     }
   }
 
-  // 3) 直接拉取 Maven Central 已发布的 cn.gmkit:gmkit:0.10.1 与 cn.gmkit:gmkit-sm9:0.10.1 制品作为不可变编译基线
-  const centralDir = path.join(tempRoot, 'central-0.10.1');
-  await mkdir(centralDir, { recursive: true });
-  for (const artifactId of ['gmkit', 'gmkit-sm9']) {
-    runMaven([
-      '-B', '-ntp', '-q',
-      'org.apache.maven.plugins:maven-dependency-plugin:3.7.1:copy',
-      `-Dartifact=cn.gmkit:${artifactId}:0.10.1:jar`,
-      `-DoutputDirectory=${centralDir}`,
-    ]);
-  }
-  const baselineCoreJar = path.join(centralDir, 'gmkit-0.10.1.jar');
-  const baselineSm9Jar = path.join(centralDir, 'gmkit-sm9-0.10.1.jar');
+  // 3) 以各历史版本的 JAR 编译旧客户端，换包运行后再按候选 JAR 重编并运行。
+  const coreSource = path.join(tempRoot, 'LegacyJava0101Consumer.java');
+  const kemSource = path.join(tempRoot, 'LegacyJava0110Consumer.java');
+  await writeFile(coreSource, legacyJavaConsumerSource, 'utf8');
+  await writeFile(kemSource, legacyJava0110ConsumerSource, 'utf8');
+  const candidateCp = [candidateJars.get('gmkit'), candidateJars.get('gmkit-sm9'), depClasspath].join(path.delimiter);
+  await checkLegacyConsumer(tempRoot, '0.10.1', [coreSource], 'LegacyJava0101Consumer', depClasspath, candidateCp);
+  await checkLegacyConsumer(tempRoot, '0.11.0', [coreSource, kemSource], 'LegacyJava0110Consumer', depClasspath, candidateCp);
 
-  // 4) 二进制兼容：客户端仅针对 Central 0.10.1 官方 JAR 编译，不重新编译而直接替换候选 JAR 运行
-  const consumerSrcDir = path.join(tempRoot, 'consumer-src');
-  const binaryClassesDir = path.join(tempRoot, 'consumer-binary-classes');
-  const sourceClassesDir = path.join(tempRoot, 'consumer-source-classes');
-  await mkdir(consumerSrcDir, { recursive: true });
-  await mkdir(binaryClassesDir, { recursive: true });
-  await mkdir(sourceClassesDir, { recursive: true });
-
-  const consumerFile = path.join(consumerSrcDir, 'LegacyJava0101Consumer.java');
-  await writeFile(consumerFile, legacyJavaConsumerSource, 'utf8');
-
-  execFileSync(javaTool('javac'), [
-    '-Xlint:-options',
-    '-source', '1.8',
-    '-target', '1.8',
-    '-encoding', 'UTF-8',
-    '-cp', [baselineCoreJar, baselineSm9Jar, depClasspath].join(path.delimiter),
-    '-d', binaryClassesDir,
-    consumerFile,
-  ], { stdio: 'inherit' });
-
-  const candidateRuntimeCp = [candidateJars.get('gmkit'), candidateJars.get('gmkit-sm9'), depClasspath].join(path.delimiter);
-  execFileSync(javaTool('java'), [
-    '-cp', [binaryClassesDir, candidateRuntimeCp].join(path.delimiter),
-    'LegacyJava0101Consumer',
-  ], { stdio: 'inherit' });
-
-  // 5) 源码兼容：同一旧客户端直接针对候选 JAR 重新按 Java 8 编译并运行
-  execFileSync(javaTool('javac'), [
-    '-Xlint:-options',
-    '-source', '1.8',
-    '-target', '1.8',
-    '-encoding', 'UTF-8',
-    '-cp', candidateRuntimeCp,
-    '-d', sourceClassesDir,
-    consumerFile,
-  ], { stdio: 'inherit' });
-
-  execFileSync(javaTool('java'), [
-    '-cp', [sourceClassesDir, candidateRuntimeCp].join(path.delimiter),
-    'LegacyJava0101Consumer',
-  ], { stdio: 'inherit' });
-
-  // 6) 针对打包后 Multi-Release JAR 的现代算法与版本层真实激活验证
+  // 4) 针对打包后 Multi-Release JAR 的现代算法与版本层真实激活验证
   const modernMrProbeSource = `
 import cn.gmkit.aead.ChaCha20Poly1305;
 import cn.gmkit.hash.Sha3;
@@ -393,26 +426,11 @@ public final class PackagedMultiReleaseConsumer {
     }
 }
 `;
-  const mrProbeFile = path.join(consumerSrcDir, 'PackagedMultiReleaseConsumer.java');
+  const mrProbeFile = path.join(tempRoot, 'PackagedMultiReleaseConsumer.java');
   const packagedCp = [...candidateJars.values(), depClasspath].join(path.delimiter);
   await writeFile(mrProbeFile, modernMrProbeSource, 'utf8');
-  execFileSync(javaTool('javac'), [
-    '-Xlint:-options',
-    '-source', '1.8',
-    '-target', '1.8',
-    '-encoding', 'UTF-8',
-    '-cp', packagedCp,
-    '-d', sourceClassesDir,
-    mrProbeFile,
-  ], { stdio: 'inherit' });
-  execFileSync(javaTool('java'), [
-    '-cp', [sourceClassesDir, packagedCp].join(path.delimiter),
-    'PackagedMultiReleaseConsumer',
-  ], { stdio: 'inherit' });
-
-  console.log(
-    '[compat-0.10.1-java] PASS: Java 8 classfile baseline (major=52), 0.10.1 binary drop-in replacement, and source recompilation verified',
-  );
+  await compileAndRun([mrProbeFile], 'PackagedMultiReleaseConsumer', path.join(tempRoot, 'mr'), packagedCp, packagedCp);
+  console.log('[compat-java] PASS: Java 8 classfile baseline (major=52) and Multi-Release JAR runtime layers');
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }
